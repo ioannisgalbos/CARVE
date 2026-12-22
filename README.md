@@ -1,0 +1,1051 @@
+# CARVE — Cisco Automated Reconciliation and Verification Engine
+
+> **Open-source, Git-backed, YAML-declarative Infrastructure-as-Code for Cisco ASA.** CARVE reads the live `show running-config`, compares it with the desired state in Git, validates every cross-reference before it touches a device, plans the exact CLI in dependency order, snapshots the device, applies the change, and verifies that the device really ended up where the YAML says it should be.
+
+**Status:** pre-release. CARVE is developed from scratch as **`v1.0.0`** and stays at `v1.0.0` until it is fully ready for public release. No intermediate public versions are published.
+
+**Badges:** `v1.0.0` · `Tier 1: Generic Spec Engine` · `Tier 2: Specialized Plugins` · `AI-Native` · `Cisco ASA 9.16+` · `Multi-Platform Ready`
+
+---
+
+## Table of Contents
+
+1. [Project Overview and Philosophy](#1-project-overview-and-philosophy)
+2. [Package Layout and Config Repository](#2-package-layout-and-config-repository)
+3. [Plugin Interface and Two-Phase Dependency DAG](#3-plugin-interface-and-two-phase-dependency-dag)
+4. [Tier-1 Declarative Spec Schema](#4-tier-1-declarative-spec-schema)
+5. [Tier-2 Specialized Plugins, MVP Sections and Milestones](#5-tier-2-specialized-plugins-mvp-sections-and-milestones)
+6. [Local Test ASA Setup on macOS](#6-local-test-asa-setup-on-macos)
+7. [Roadmap Beyond v1.0.0](#7-roadmap-beyond-v100)
+8. [License, Contributing and Disclaimer](#8-license-contributing-and-disclaimer)
+
+---
+
+## 1. Project Overview and Philosophy
+
+### 1.1 What CARVE is
+
+CARVE (**C**isco **A**utomated **R**econciliation and **V**erification **E**ngine) is an open-source framework that lets network engineers manage Cisco ASA firewalls as code:
+
+- **Git-backed source of truth.** Every configuration section lives in its own YAML file, versioned, reviewed, and approved through normal pull/merge requests.
+- **Declarative YAML per section.** You describe *what* the device should look like (`ntp`, `ssh`, `objects`, `access-lists`, `nat`, `group-policies`, `dap`, …), never *how* to get there.
+- **Live-state reconciliation.** CARVE reads `show running-config` from the device and diffs it against the desired state computed from YAML. It does not rely on Git diffs alone, so out-of-band changes made by hand or by other tools are detected as drift and corrected.
+- **Pre-flight cross-reference validation.** Before any device is contacted, CARVE checks that every referenced object, object-group, ACL, AAA server group, address pool, group-policy, tunnel-group and DAP exists and is valid, and that every section conforms to its schema.
+- **ASA-native snapshots.** Before applying changes, CARVE saves a timestamped copy of the running-config on the device itself (`disk0:/carve-backup-YYYYMMDD_HHMMSS.cfg`), independent of Git, as an instant restore point.
+- **Post-deploy verification.** After applying, CARVE re-reads the running-config and re-runs the diff. If the ASA silently normalised, ignored, or rejected anything, the run is reported as drift and fails.
+- **One orchestrator, dependency-aware.** A single CLI (`carve`) runs every section in the correct order, forward for adds and updates, reverse for deletes.
+
+Typical workflow:
+
+```bash
+carve validate                                   # offline: schemas + cross-references
+carve plan   --host lab-asav1                    # read-only: exact CLI diff + risk flags
+carve apply  --host lab-asav1                    # snapshot -> apply -> verify
+carve verify --host lab-asav1                    # read-only drift check at any time
+carve import --host lab-asav1 --out config/      # onboard an existing ASA into YAML
+```
+
+### 1.2 Why CARVE exists
+
+| Approach | Strengths | Limitations for real ASA automation |
+|---|---|---|
+| **Cisco Security Manager (CSM)** | Broad feature coverage, GUI policy model | Legacy monolith platform; heavy server footprint; GUI-centric; not Git-native or declarative; hard to integrate into CI/CD; not designed for AI-assisted workflows. |
+| **ASA REST API** | Programmatic access without screen-scraping | Limited and incomplete coverage of ASA features; deprecated on newer releases; no transactional config replace; inconsistent behaviour across versions. |
+| **Generic config tools (Ansible, Terraform, NAPALM, Netmiko scripts)** | Familiar tooling, good for pushing lines | Mostly "push lines" rather than reconcile; weak or no cross-section dependency handling; limited understanding of ASA ordering (ACLs, NAT) and reference locks; drift detection is bolted on. |
+| **CARVE** | Git + YAML, live reconciliation, dependency DAG, pre-flight validation, snapshots, post-deploy verification, structured output | New project; `v1.0.0` in development. |
+
+CARVE treats the ASA CLI as the complete, authoritative interface to the device, because it is the one interface that covers every feature, and builds a reconciliation engine around it.
+
+### 1.3 Core design principles
+
+1. **Desired state lives in Git.** The YAML is the truth; the device is converged toward it.
+2. **Always diff against live state.** Never assume the device matches the last commit.
+3. **Validate before connecting, verify after changing.** Fail early, prove success.
+4. **Dependencies are declared, not hardcoded.** Sections declare what they need; the engine computes the order.
+5. **Specs over scripts where possible.** Most sections are data (a declarative spec), not code.
+6. **Safe by default.** `plan` is read-only, risky changes are flagged, snapshots are taken automatically, `write memory` is verified.
+7. **Machine-readable everywhere.** Every command can emit deterministic JSON.
+8. **Platform-agnostic core.** ASA first, IOS/IOS-XE next, without rewriting the engine.
+
+### 1.4 AI-Native by design
+
+Automation with AI is only as safe as the guardrails underneath it. CARVE is designed so that an engineer, a CI pipeline, or an AI agent (for example through an MCP server) all go through the same deterministic loop:
+
+```
+  edit YAML  ->  carve validate  ->  carve plan  ->  human approval  ->  carve apply  ->  carve verify
+  (human/AI)     (schemas + refs)   (exact CLI,      (review JSON)      (snapshot,       (drift = 0?)
+                                     risk flags)                          DAG order)
+```
+
+- **Strict JSON Schema per section.** Every section, Tier 1 or Tier 2, exports a JSON Schema (`carve schema <section>`). An AI agent can be given the schema and generate YAML that is valid by construction; anything invalid is rejected by `carve validate` before it can reach a device.
+- **Deterministic `--json` output** for `validate`, `plan`, `apply` and `verify`: stable key ordering, sorted changes within each section, no timestamps inside the comparable payload (run metadata is kept in a separate `meta` object), and secrets always masked.
+- **Explicit risk flags** on every plan: management-plane changes (SSH/HTTP access, management interface), removals, ACL or NAT reorders, failover changes, boot-image changes, and changes that require a reload.
+- **Read-only by default.** `validate`, `plan` and `verify` never change a device. `apply` can require an approved plan file (`carve apply --plan plan.json`) so that what is applied is exactly what was reviewed.
+- **No free-form CLI from agents.** Agents propose YAML; only CARVE renders CLI, and only from validated, schema-checked input.
+
+### 1.5 Multi-platform ready
+
+CARVE separates *engine* from *platform*:
+
+- **`carve/core/`** is platform-agnostic: layered config merge, secrets, dependency DAG, planning, risk evaluation, reporting, snapshots orchestration.
+- **`carve/transport/`** provides SSH (Netmiko) and SCP sessions shared by all platforms.
+- **`carve/generic/`** is the Tier-1 spec engine, driven by per-platform spec files.
+- **`carve/platforms/cisco_asa/`** contains everything ASA-specific: Tier-1 specs, Tier-2 plugins, parsers, the ASA session behaviour (enable mode, `terminal pager 0`, `write memory`), and `disk0:` snapshots.
+- **`carve/platforms/cisco_ios/`** is reserved for IOS/IOS-XE routers. IOS shares the same routine baseline (SSH CLI, running-config, `show` commands), so adding it later means adding specs and plugins, not changing the core.
+
+---
+
+## 2. Package Layout and Config Repository
+
+CARVE deliberately separates two repositories (or two top-level directories):
+
+1. **The CARVE tool** — the Python package that is installed (`pip install carve` once released).
+2. **The GitOps config repository** — owned by the user, holding YAML desired state, schemas lock, secrets references and the CI pipeline.
+
+### 2.1 The `carve` Python package
+
+```text
+carve/                                   # CARVE tool repository
+├── pyproject.toml
+├── README.md
+├── LICENSE
+├── docs/
+│   ├── architecture.md
+│   ├── specs.md                         # how to write a Tier-1 spec
+│   ├── plugins.md                       # how to write a Tier-2 plugin
+│   ├── lab-macos.md                     # local ASAv test lab
+│   └── ai-contracts.md                  # JSON output contracts for agents / MCP
+├── src/
+│   └── carve/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── cli.py                       # carve validate | plan | apply | verify | import | schema | snapshot
+│       ├── core/
+│       │   ├── config_merge.py          # defaults -> envs -> groups -> devices layering
+│       │   ├── inventory.py             # hosts, platforms, connection settings
+│       │   ├── registry.py              # discovers section plugins per platform
+│       │   ├── plugin.py                # SectionPlugin protocol + base classes
+│       │   ├── dag.py                   # two-phase dependency DAG (topological ordering)
+│       │   ├── models.py                # Plan, SectionPlan, Change, RiskFlag, VerifyResult
+│       │   ├── validation.py            # schema validation + cross-reference checks
+│       │   ├── risk.py                  # risk flag rules
+│       │   ├── snapshot.py              # pre-apply snapshot orchestration + pruning
+│       │   ├── secrets.py               # secret backend interface + resolvers
+│       │   ├── report.py                # human text and deterministic JSON renderers
+│       │   └── redact.py                # secret masking for logs and output
+│       ├── transport/
+│       │   ├── ssh.py                   # one persistent Netmiko session per device per run
+│       │   └── scp.py                   # SCP upload/download (dap.xml, profiles, images)
+│       ├── generic/
+│       │   ├── spec.py                  # Tier-1 spec loader + spec meta-schema
+│       │   ├── engine.py                # GenericSectionPlugin (flat_lines, hierarchical_block)
+│       │   ├── parser.py                # running-config -> structured records
+│       │   ├── renderer.py              # structured records -> CLI (add / update / remove)
+│       │   └── importer.py              # reverse parsing for "carve import"
+│       └── platforms/
+│           ├── cisco_asa/
+│           │   ├── __init__.py
+│           │   ├── session.py           # ASA login, enable, pager, error detection, write memory
+│           │   ├── version.py           # "show version" parsing, version constraints
+│           │   ├── specs/               # Tier-1 declarative specs
+│           │   │   ├── ntp.yaml
+│           │   │   ├── ssh.yaml
+│           │   │   ├── http.yaml
+│           │   │   ├── ssl.yaml
+│           │   │   ├── logging.yaml
+│           │   │   ├── snmp.yaml
+│           │   │   ├── dns.yaml
+│           │   │   ├── timeout.yaml
+│           │   │   ├── same_security_traffic.yaml
+│           │   │   ├── route.yaml
+│           │   │   ├── object_network.yaml
+│           │   │   ├── object_service.yaml
+│           │   │   ├── object_group.yaml
+│           │   │   ├── class_map.yaml
+│           │   │   ├── policy_map.yaml
+│           │   │   ├── service_policy.yaml
+│           │   │   ├── aaa_server.yaml
+│           │   │   ├── ldap.yaml
+│           │   │   └── cert_map.yaml
+│           │   ├── plugins/             # Tier-2 specialized plugins
+│           │   │   ├── interface.py
+│           │   │   ├── access_list.py
+│           │   │   ├── nat.py
+│           │   │   ├── group_policy.py
+│           │   │   ├── tunnel_group.py
+│           │   │   ├── dap.py
+│           │   │   ├── webvpn.py
+│           │   │   ├── crypto_pki.py
+│           │   │   ├── failover.py
+│           │   │   └── boot_image.py
+│           │   └── schemas/             # exported JSON Schemas (generated from specs + plugins)
+│           └── cisco_ios/               # planned after v1.0.0 (placeholder)
+│               └── __init__.py
+└── tests/
+    ├── unit/
+    ├── fixtures/                        # captured running-configs from lab ASAvs
+    └── integration/                     # runs against the local ASAv lab
+```
+
+### 2.2 The user's GitOps config repository
+
+```text
+carve-config/                            # user's Git repository (desired state)
+├── carve.yaml                           # project settings: platform, secret backend, snapshot retention
+├── inventory.yaml                       # devices: hostname, mgmt address, port, env, groups, platform
+├── config/
+│   ├── defaults/                        # baseline shared by every device
+│   │   ├── ntp.yaml
+│   │   ├── ssh.yaml
+│   │   ├── logging.yaml
+│   │   ├── snmp.yaml
+│   │   └── objects.yaml
+│   ├── envs/                            # per-environment overrides
+│   │   ├── lab/
+│   │   │   ├── ntp.yaml
+│   │   │   └── logging.yaml
+│   │   ├── staging/
+│   │   └── prod/
+│   ├── groups/                          # per-role or per-site overrides
+│   │   ├── vpn-edge/
+│   │   │   ├── group-policies.yaml
+│   │   │   ├── tunnel-groups.yaml
+│   │   │   └── dap.yaml
+│   │   └── dc-firewall/
+│   │       ├── access-lists.yaml
+│   │       └── nat.yaml
+│   └── devices/                         # per-device configuration (highest precedence)
+│       ├── lab-asav1.yaml
+│       └── vpn-prod-01.yaml
+├── files/                               # artefacts pushed over SCP
+│   ├── dap/dap.xml
+│   ├── anyconnect-profiles/
+│   └── images/
+├── secrets/
+│   ├── secrets.gpg.yaml                 # or secrets.sops.yaml; never plaintext
+│   └── README.md
+├── schemas/                             # pinned copy of CARVE JSON Schemas for editor support
+├── plans/                               # optional: reviewed plan files for "apply --plan"
+├── .github/workflows/carve.yml          # CI: validate on every PR, plan on PR, apply on merge
+└── README.md
+```
+
+### 2.3 Layered config merge order
+
+Each section is assembled for each device by merging four layers, lowest precedence first:
+
+```text
+config/defaults/  ->  config/envs/<env>/  ->  config/groups/<role|site>/  ->  config/devices/<hostname>/
+   (lowest)                                                                              (highest)
+```
+
+| Layer | Purpose | Example |
+|---|---|---|
+| `defaults` | Baseline identical for all devices | NTP servers, logging defaults, standard objects |
+| `envs/<env>` | Environment differences | Lab uses `192.0.2.123` as NTP, prod uses internal NTP servers |
+| `groups/<role\|site>` | Role or site differences | `vpn-edge` group-policies and tunnel-groups; `dc-firewall` ACLs and NAT |
+| `devices/<hostname>` | Device-specific values | Hostname, interfaces, management IP, local pools |
+
+Merge rules:
+
+- **Mappings** merge recursively; a higher layer overrides only the keys it defines.
+- **Named lists** (for example objects, ACLs, group-policies) merge by their identity key (`name`), so a device can override a single object without repeating all of them.
+- **Ordered lists** (ACL entries, manual NAT rules) are replaced as a whole when overridden, because partial merges would change ordering semantics.
+- **Explicit removal:** a higher layer can delete an inherited named item with `_state: absent`.
+- **Ownership:** by default CARVE only manages items declared in YAML. Unmanaged device configuration is reported as drift but left alone unless a section is set to `mode: enforce`, which removes undeclared items.
+
+### 2.4 Pluggable secret backends
+
+Secrets are referenced from YAML by name, for example `password: "{{ secret:snmp_v3_auth }}"`, and resolved at runtime. The backend is chosen in `carve.yaml`:
+
+| Backend | How it works | Best for |
+|---|---|---|
+| **GPG** | Encrypted `secrets.gpg.yaml`, decrypted with the user's or CI's private key | Small teams already using GPG |
+| **SOPS** | `secrets.sops.yaml` encrypted with age, GPG or a cloud KMS | GitOps teams, multi-recipient encryption |
+| **HashiCorp Vault** | Secrets read at runtime from Vault paths using AppRole or token auth | Centralised enterprise secret management |
+| **Environment variables** | `CARVE_SECRET_<NAME>` | CI runners, quick lab setups |
+
+Resolved secrets are kept in memory only, masked in all logs and in `--json` output (`"********"`), and never written back to Git.
+
+---
+
+## 3. Plugin Interface and Two-Phase Dependency DAG
+
+### 3.1 Section plugin interface
+
+Every ASA section, whether served by the generic Tier-1 engine or implemented as a Tier-2 plugin, satisfies the same interface:
+
+```python
+# carve/core/plugin.py
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any, Literal, Protocol, runtime_checkable
+
+from carve.core.models import (
+    ApplyResult,
+    DeviceState,
+    PlanContext,
+    SectionConfig,
+    SectionPlan,
+    ValidationContext,
+    ValidationIssue,
+    VerifyResult,
+)
+from carve.transport.ssh import DeviceSession
+
+
+@runtime_checkable
+class SectionPlugin(Protocol):
+    """Contract implemented by every CARVE configuration section."""
+
+    name: str                                   # e.g. "ntp", "access-list", "dap"
+    platform: str                               # e.g. "cisco_asa"
+    tier: Literal[1, 2]                         # 1 = generic spec engine, 2 = specialized plugin
+    depends_on: tuple[str, ...]                 # sections that must be applied before this one
+
+    def schema(self) -> dict[str, Any]:
+        """Return the JSON Schema for this section's YAML."""
+        ...
+
+    def validate(
+        self, desired: SectionConfig, context: ValidationContext
+    ) -> list[ValidationIssue]:
+        """Offline checks: schema, value ranges, cross-references to other sections."""
+        ...
+
+    def fetch(self, session: DeviceSession) -> DeviceState:
+        """Read and parse the live state of this section from the device."""
+        ...
+
+    def plan(
+        self, desired: SectionConfig, current: DeviceState, context: PlanContext
+    ) -> SectionPlan:
+        """Compute the ordered CLI changes (adds, updates, deletes) and risk flags."""
+        ...
+
+    def apply(self, plan: SectionPlan, session: DeviceSession) -> ApplyResult:
+        """Send the planned CLI (and any SCP file transfers) to the device."""
+        ...
+
+    def verify(self, desired: SectionConfig, session: DeviceSession) -> VerifyResult:
+        """Re-read live state and report any remaining drift. Read-only."""
+        ...
+
+
+class BaseSectionPlugin(ABC):
+    """Optional convenience base class with shared defaults."""
+
+    name: str
+    platform: str = "cisco_asa"
+    tier: Literal[1, 2] = 2
+    depends_on: tuple[str, ...] = ()
+
+    @abstractmethod
+    def schema(self) -> dict[str, Any]: ...
+
+    def validate(self, desired, context) -> list[ValidationIssue]:
+        return []                               # schema validation is done by the core
+
+    @abstractmethod
+    def fetch(self, session: DeviceSession) -> DeviceState: ...
+
+    @abstractmethod
+    def plan(self, desired, current, context) -> SectionPlan: ...
+
+    def apply(self, plan: SectionPlan, session: DeviceSession) -> ApplyResult:
+        return session.send_config(plan.commands())
+
+    @abstractmethod
+    def verify(self, desired, session: DeviceSession) -> VerifyResult: ...
+```
+
+A Tier-1 section does not need its own class at all: `GenericSectionPlugin` implements this interface once and is instantiated per spec file.
+
+### 3.2 Plan, Change and RiskFlag models
+
+```python
+# carve/core/models.py
+from __future__ import annotations
+
+from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Action(str, Enum):
+    ADD = "add"
+    UPDATE = "update"
+    DELETE = "delete"
+    REORDER = "reorder"
+
+
+class Severity(str, Enum):
+    INFO = "info"
+    WARNING = "warning"
+    HIGH = "high"
+
+
+class RiskFlag(BaseModel):
+    code: str                     # e.g. "MGMT_ACCESS", "REMOVAL", "ACL_REORDER", "REQUIRES_RELOAD"
+    severity: Severity
+    message: str
+    section: str
+    commands: list[str] = Field(default_factory=list)
+
+
+class Change(BaseModel):
+    action: Action
+    section: str
+    target: str                   # identity of the affected item, e.g. "object network WEB-01"
+    commands: list[str]           # exact CLI to send, secrets masked
+    before: list[str] = Field(default_factory=list)   # current CLI on the device
+    after: list[str] = Field(default_factory=list)    # desired CLI
+    phase: Literal["forward", "reverse"] = "forward"
+    risks: list[RiskFlag] = Field(default_factory=list)
+
+
+class SectionPlan(BaseModel):
+    section: str
+    tier: Literal[1, 2]
+    order: int                    # position in the execution sequence
+    phase: Literal["forward", "reverse"]
+    changes: list[Change] = Field(default_factory=list)
+
+    def commands(self) -> list[str]:
+        return [cmd for change in self.changes for cmd in change.commands]
+
+
+class PlanSummary(BaseModel):
+    add: int = 0
+    update: int = 0
+    delete: int = 0
+    reorder: int = 0
+    risks: int = 0
+
+
+class Plan(BaseModel):
+    carve_version: str
+    platform: str
+    host: str
+    asa_version: str | None = None
+    sections: list[SectionPlan] = Field(default_factory=list)   # in execution order
+    summary: PlanSummary = Field(default_factory=PlanSummary)
+    risks: list[RiskFlag] = Field(default_factory=list)
+    requires_approval: bool = False
+```
+
+### 3.3 Example `carve plan --json` output
+
+```bash
+carve plan --host lab-asav1 --json > plans/lab-asav1.json
+```
+
+```json
+{
+  "carve_version": "1.0.0",
+  "host": "lab-asav1",
+  "platform": "cisco_asa",
+  "asa_version": "9.20(3)",
+  "requires_approval": true,
+  "risks": [
+    {
+      "code": "MGMT_ACCESS",
+      "commands": ["no ssh 192.0.2.0 255.255.255.0 management"],
+      "message": "Removes an SSH management access rule; confirm the deployment host keeps access.",
+      "section": "ssh",
+      "severity": "high"
+    }
+  ],
+  "sections": [
+    {
+      "changes": [
+        {
+          "action": "add",
+          "after": ["object network WEB-01", " host 192.0.2.80"],
+          "before": [],
+          "commands": ["object network WEB-01", "host 192.0.2.80"],
+          "phase": "forward",
+          "risks": [],
+          "section": "object",
+          "target": "object network WEB-01"
+        }
+      ],
+      "order": 1,
+      "phase": "forward",
+      "section": "object",
+      "tier": 1
+    },
+    {
+      "changes": [
+        {
+          "action": "add",
+          "after": ["access-list OUTSIDE-IN line 10 extended permit tcp any object WEB-01 eq https"],
+          "before": [],
+          "commands": ["access-list OUTSIDE-IN line 10 extended permit tcp any object WEB-01 eq https"],
+          "phase": "forward",
+          "risks": [],
+          "section": "access-list",
+          "target": "access-list OUTSIDE-IN line 10"
+        }
+      ],
+      "order": 2,
+      "phase": "forward",
+      "section": "access-list",
+      "tier": 2
+    },
+    {
+      "changes": [
+        {
+          "action": "delete",
+          "after": [],
+          "before": ["ssh 192.0.2.0 255.255.255.0 management"],
+          "commands": ["no ssh 192.0.2.0 255.255.255.0 management"],
+          "phase": "reverse",
+          "risks": [
+            {
+              "code": "MGMT_ACCESS",
+              "commands": ["no ssh 192.0.2.0 255.255.255.0 management"],
+              "message": "Removes an SSH management access rule; confirm the deployment host keeps access.",
+              "section": "ssh",
+              "severity": "high"
+            }
+          ],
+          "section": "ssh",
+          "target": "ssh 192.0.2.0 255.255.255.0 management"
+        }
+      ],
+      "order": 3,
+      "phase": "reverse",
+      "section": "ssh",
+      "tier": 1
+    }
+  ],
+  "summary": {"add": 2, "delete": 1, "reorder": 0, "risks": 1, "update": 0}
+}
+```
+
+### 3.4 Two-phase dependency DAG
+
+ASA refuses to remove configuration that something else still references. For example:
+
+- an **object** cannot be deleted while an **object-group**, **ACL** or **NAT** rule uses it;
+- an **object-group** cannot be deleted while an **ACL** uses it;
+- an **ACL** cannot be deleted while a **DAP**, **group-policy** (VPN filter / split tunnel), **access-group**, **class-map** or **crypto map** uses it;
+- a **group-policy** cannot be deleted while a **tunnel-group** or **DAP** assigns it;
+- an **interface** `nameif` cannot be removed while routes, ACLs, NAT or SSH/HTTP rules bind to it.
+
+So adds must happen *before* the things that depend on them, and deletes must happen *after* the things that depend on them are gone. CARVE models this once as a directed acyclic graph in which each section declares `depends_on`, then runs it in two phases:
+
+```text
+DEPENDENCIES (each line:  section  <--  sections it depends on)
+
+  interface
+  object
+  object-group     <--  object
+  ldap
+  aaa-server       <--  ldap, interface
+  access-list      <--  object, object-group
+  nat              <--  object, object-group, interface
+  access-group     <--  access-list, interface
+  class-map        <--  access-list
+  policy-map       <--  class-map
+  service-policy   <--  policy-map, interface
+  group-policy     <--  access-list
+  tunnel-group     <--  group-policy, aaa-server
+  dap              <--  access-list, group-policy, tunnel-group
+
+
+PHASE 1 - FORWARD: topological order (dependencies first), adds and updates
+
+  interface -> object -> object-group -> ldap -> aaa-server -> access-list
+    -> nat -> access-group -> class-map -> policy-map -> service-policy
+    -> group-policy -> tunnel-group -> dap -> ...
+
+  parents are created before the children that reference them
+
+
+PHASE 2 - REVERSE: reverse topological order (dependants first), deletes
+
+  ... -> dap -> tunnel-group -> group-policy -> service-policy -> policy-map
+    -> class-map -> access-group -> nat -> access-list -> aaa-server -> ldap
+    -> object-group -> object -> interface
+
+  children are removed before the parents they reference
+```
+
+| Phase | Order | What runs | Why |
+|---|---|---|---|
+| **1. Forward** | Topological order (dependencies first) | Adds and updates of every section; file uploads that new config references | A child item can only be created once its parents exist |
+| **2. Reverse** | Reverse topological order (dependants first) | Deletes of every section; file removals | A parent item can only be removed once nothing references it |
+
+This generalises the well-known "two-pass" pattern (apply ACLs, then DAPs, then clean up ACLs) to **every** ASA dependency chain: interfaces, objects, object-groups, ACLs, NAT, service-policy, group-policies, tunnel-groups and DAPs. A section that both adds and deletes is simply visited in both phases: its adds in phase 1, its deletes in phase 2. Cycles (for example webvpn profiles registered early but bound late) are handled by allowing a section to declare ordered **stages**, each with its own dependencies, so the DAG stays acyclic.
+
+Example execution sequence for a change that adds a new web server and retires an old VPN ACL:
+
+```text
+FORWARD : interface -> object (+ WEB-01) -> object-group -> access-list (+ OUTSIDE-IN line 10)
+          -> nat -> group-policy -> tunnel-group -> dap
+REVERSE : dap -> tunnel-group -> group-policy (- vpn-filter OLD-VPN-FILTER)
+          -> access-list (- OLD-VPN-FILTER) -> object-group -> object -> ssh (- old mgmt rule)
+```
+
+### 3.5 Session layer, SCP, snapshots and verified save
+
+- **One persistent SSH session per device per run.** CARVE opens a single Netmiko connection to each device and reuses it for `fetch`, snapshot, `apply` and `verify` across all sections. This avoids one login per section and keeps device-side AAA/accounting load low.
+- **SCP wrapper.** Files that are not CLI (`dap.xml`, AnyConnect profiles, images) are transferred over SCP. SCP on ASA requires `ssh scopy enable` in the bootstrap.
+- **ASA-native snapshots.** Before the first change, CARVE saves the running-config on the device:
+
+```text
+copy running-config disk0:/carve-backup-YYYYMMDD_HHMMSS.cfg
+```
+
+  After a successful run, CARVE keeps the newest N snapshots (default 10) and prunes older `carve-backup-*.cfg` files; files with other names are never touched. Restore is done by copying the snapshot to startup-config and reloading (copying it to running-config would merge rather than replace):
+
+```text
+copy disk0:/carve-backup-YYYYMMDD_HHMMSS.cfg startup-config
+reload
+```
+
+- **Fail-fast.** If any section fails, CARVE stops, reports which commands were applied, and prints the snapshot restore instructions.
+- **Verified `write memory`.** After a successful apply and verify, CARVE saves to startup-config and confirms the save: the ASA must report `[OK]`, or the running-config and startup-config checksums (`show checksum`) must match if the prompt was late. A slow save is not treated as failure when it actually completed.
+
+---
+
+## 4. Tier-1 Declarative Spec Schema
+
+### 4.1 One engine, many specs
+
+Most ASA sections are regular: a set of independent command lines, or a named parent command with indented sub-commands. For these, CARVE uses **one shared generic engine** (`carve/generic/`) driven by **declarative YAML specs** derived from the syntax in the *Cisco ASA Series Command Reference*. Roughly **70–80%** of ASA sections fit this model.
+
+Each spec is used for all of the following, so there is only one description of a section's syntax:
+
+| Use | How the spec drives it |
+|---|---|
+| **Forward CLI rendering** | Turns YAML desired state into exact ASA CLI for adds, updates and deletes |
+| **Validation** | Generates a Pydantic model and a JSON Schema (`carve schema <section>`) for YAML and editor support |
+| **Version constraints** | `min_asa_version` / `max_asa_version` at spec or field level; unsupported keywords are rejected in `validate` with the detected ASA version |
+| **Secret masking** | Fields marked `secret: true` are masked in plans, logs and JSON output |
+| **Negation rules** | Describes how each command is removed (`no <line>`, `no <parent>`, or a specific inverse) |
+| **Reverse onboarding** | `carve import` parses `show running-config` with the same spec and writes YAML |
+
+### 4.2 Spec modes
+
+| Mode | Shape on the ASA | Examples |
+|---|---|---|
+| `flat_lines` | Independent global command lines, optionally repeated | `ntp server ...`, `ssh ...`, `logging ...`, `route ...`, `timeout ...` |
+| `hierarchical_block` | A named parent line followed by indented sub-commands | `object network X`, `object-group ...`, `class-map ...`, `policy-map ...`, `aaa-server ...`, `crypto ca certificate map ...` |
+
+### 4.3 Example: `flat_lines` spec (`ntp.yaml`)
+
+```yaml
+# carve/platforms/cisco_asa/specs/ntp.yaml
+spec_version: 1
+section: ntp
+platform: cisco_asa
+mode: flat_lines
+config_key: ntp                     # key used in the user's YAML
+min_asa_version: "9.16"
+depends_on: [interface]
+
+commands:
+  - id: ntp_server
+    syntax: "ntp server {address} [key {key_id}] [source {source_if}] [prefer]"
+    match: '^ntp server (?P<address>\S+)(?: key (?P<key_id>\d+))?(?: source (?P<source_if>\S+))?(?P<prefer> prefer)?$'
+    identity: [address]             # one entry per NTP server
+    repeatable: true
+    negate: "no ntp server {address}"
+    fields:
+      address:   { type: [ipv4, ipv6, hostname], required: true }
+      key_id:    { type: integer, min: 1, max: 4294967295 }
+      source_if: { type: string, references: interface.nameif }
+      prefer:    { type: boolean, default: false }
+
+  - id: ntp_authenticate
+    syntax: "ntp authenticate"
+    match: '^ntp authenticate$'
+    negate: "no ntp authenticate"
+    fields:
+      enabled: { type: boolean, default: false }
+
+  - id: ntp_trusted_key
+    syntax: "ntp trusted-key {key_id}"
+    match: '^ntp trusted-key (?P<key_id>\d+)$'
+    identity: [key_id]
+    repeatable: true
+    negate: "no ntp trusted-key {key_id}"
+    fields:
+      key_id: { type: integer, min: 1, max: 4294967295 }
+
+  - id: ntp_authentication_key
+    syntax: "ntp authentication-key {key_id} {algorithm} {key_value}"
+    match: '^ntp authentication-key (?P<key_id>\d+) (?P<algorithm>md5|sha1|sha256|sha512|cmac) (?P<key_value>\S+)$'
+    identity: [key_id]
+    repeatable: true
+    negate: "no ntp authentication-key {key_id}"
+    fields:
+      key_id:    { type: integer, min: 1, max: 4294967295 }
+      algorithm: { type: enum, values: [md5, sha1, sha256, sha512, cmac], default: md5 }
+      key_value: { type: secret_ref, secret: true }
+```
+
+Corresponding user config:
+
+```yaml
+# config/defaults/ntp.yaml
+ntp:
+  authenticate: true
+  servers:
+    - address: 192.0.2.123
+      key_id: 1
+      source_if: management
+      prefer: true
+    - address: 198.51.100.123
+      key_id: 1
+      source_if: management
+  trusted_keys: [1]
+  authentication_keys:
+    - key_id: 1
+      algorithm: sha256
+      key_value: "{{ secret:ntp_key_1 }}"
+```
+
+Rendered CLI:
+
+```text
+ntp authenticate
+ntp trusted-key 1
+ntp authentication-key 1 sha256 ********
+ntp server 192.0.2.123 key 1 source management prefer
+ntp server 198.51.100.123 key 1 source management
+```
+
+### 4.4 Example: `hierarchical_block` spec (`object_network.yaml`)
+
+```yaml
+# carve/platforms/cisco_asa/specs/object_network.yaml
+spec_version: 1
+section: object
+subsection: network
+platform: cisco_asa
+mode: hierarchical_block
+config_key: objects.network
+min_asa_version: "9.16"
+depended_on_by: [object-group, access-list, nat]   # informational; children declare depends_on
+
+block:
+  parent:
+    syntax: "object network {name}"
+    match: '^object network (?P<name>\S+)$'
+    identity: [name]
+    negate: "no object network {name}"            # ASA refuses while the object is referenced
+  fields:
+    name:        { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$', required: true }
+    description: { type: string, max_length: 200 }
+  children:
+    - id: host
+      syntax: "host {address}"
+      match: '^ host (?P<address>\S+)$'
+      group: address_form                         # exactly one address form per object
+      fields:
+        address: { type: [ipv4, ipv6], required: true }
+
+    - id: subnet
+      syntax: "subnet {network} {netmask}"
+      match: '^ subnet (?P<network>\S+) (?P<netmask>\S+)$'
+      group: address_form
+      fields:
+        network: { type: [ipv4, ipv6], required: true }
+        netmask: { type: [netmask, prefix_length], required: true }
+
+    - id: range
+      syntax: "range {start} {end}"
+      match: '^ range (?P<start>\S+) (?P<end>\S+)$'
+      group: address_form
+      fields:
+        start: { type: [ipv4, ipv6], required: true }
+        end:   { type: [ipv4, ipv6], required: true }
+
+    - id: fqdn
+      syntax: "fqdn [v4|v6] {fqdn}"
+      match: '^ fqdn(?: (?P<family>v4|v6))? (?P<fqdn>\S+)$'
+      group: address_form
+      fields:
+        fqdn:   { type: hostname, required: true }
+        family: { type: enum, values: [v4, v6] }
+
+  rules:
+    exactly_one_of_group: address_form
+```
+
+Corresponding user config:
+
+```yaml
+# config/defaults/objects.yaml
+objects:
+  network:
+    - name: WEB-01
+      description: Lab web server
+      host: 192.0.2.80
+    - name: APP-SUBNET
+      subnet: { network: 198.51.100.0, netmask: 255.255.255.0 }
+    - name: DHCP-POOL-RANGE
+      range: { start: 203.0.113.100, end: 203.0.113.150 }
+    - name: PORTAL
+      fqdn: { fqdn: vpn-prod-01.example.com, family: v4 }
+```
+
+Rendered CLI:
+
+```text
+object network WEB-01
+ description Lab web server
+ host 192.0.2.80
+object network APP-SUBNET
+ subnet 198.51.100.0 255.255.255.0
+object network DHCP-POOL-RANGE
+ range 203.0.113.100 203.0.113.150
+object network PORTAL
+ fqdn v4 vpn-prod-01.example.com
+```
+
+### 4.5 Keyword protection
+
+A typo in a command keyword is dangerous: the engine would see the correct line on the device as "stale" and remove it, then fail to add the misspelled line. Tier-1 specs make this class of error impossible for users, because users write structured YAML, and the CLI keywords come only from the spec. Specs themselves are checked in CI against their meta-schema and against captured lab running-configs.
+
+---
+
+## 5. Tier-2 Specialized Plugins, MVP Sections and Milestones
+
+### 5.1 Why Tier 2 exists
+
+Some ASA behaviour cannot be derived from CLI syntax alone:
+
+- **Ordering matters:** firewall ACL entries (a `deny` must precede a later `permit`), `access-group` bindings, and manual NAT sections and sequence numbers.
+- **Reference locks and multi-step flows:** objects, ACLs, group-policies and tunnel-groups cannot be removed while referenced.
+- **State outside running-config:** DAP policies live in `disk0:/dap.xml` and are referenced from CLI.
+- **Interactive or file-based operations:** crypto/PKI enrolment and certificate import, boot image changes.
+- **High-impact operations:** interfaces, failover.
+
+These sections get dedicated Tier-2 plugins that still implement the same `SectionPlugin` interface and export JSON Schemas.
+
+### 5.2 `v1.0.0` MVP section list
+
+| Tier | Section | Mode / handling | Key dependencies | Notes |
+|---|---|---|---|---|
+| **Tier 1** | `ntp` | flat_lines | interface | Servers, authentication keys (secret) |
+| **Tier 1** | `ssh` | flat_lines | interface | Management access; removals raise `MGMT_ACCESS` risk |
+| **Tier 1** | `http` | flat_lines | interface | ASDM/HTTPS management access |
+| **Tier 1** | `ssl` | flat_lines | – | TLS versions, ciphers, DH group |
+| **Tier 1** | `logging` | flat_lines | interface | Buffered, host, trap levels, logging lists |
+| **Tier 1** | `snmp` | flat_lines | interface | Hosts, groups, users; community strings masked |
+| **Tier 1** | `dns` | hierarchical_block (`dns server-group`) + flat_lines | interface | Domain lookup per interface |
+| **Tier 1** | `timeout` | flat_lines | – | Connection and session timeouts |
+| **Tier 1** | `same-security-traffic` | flat_lines | – | Intra/inter-interface permit |
+| **Tier 1** | `route` | flat_lines | interface | Static routes |
+| **Tier 1** | `object` | hierarchical_block | – | Network and service objects |
+| **Tier 1** | `object-group` | hierarchical_block | object, object-group | Network, service, protocol, ICMP-type groups; nested groups |
+| **Tier 1** | `class-map` | hierarchical_block | access-list | Traffic classification |
+| **Tier 1** | `policy-map` | hierarchical_block | class-map | Inspection and QoS policies |
+| **Tier 1** | `service-policy` | flat_lines | policy-map, interface | Global or per-interface binding |
+| **Tier 1** | `aaa-server` | hierarchical_block | ldap, interface | Server groups and hosts; keys masked |
+| **Tier 1** | `ldap` | hierarchical_block (`ldap attribute-map`) | – | Attribute maps referenced by AAA servers |
+| **Tier 1** | `cert-map` | hierarchical_block (`crypto ca certificate map`) | – | Certificate-to-tunnel-group mapping |
+| **Tier 2** | `interface` | Specialized | – | Nameif, security level, IP, shutdown state; `MGMT_INTERFACE` risk |
+| **Tier 2** | `access-list` + `access-group` | Specialized, two modes | object, object-group, interface | **Ordered firewall mode** with `line <N>` to keep exact ACE order; **unordered VPN-filter mode** for permit-only filter/split-tunnel ACLs |
+| **Tier 2** | `nat` | Specialized, ordered | object, object-group, interface | Auto NAT (object NAT) and manual NAT (twice NAT) with section and sequence ordering |
+| **Tier 2** | `group-policy` | Specialized | access-list, address pools | Internal attributes, VPN filters, split tunnelling |
+| **Tier 2** | `tunnel-group` | Specialized | group-policy, aaa-server, address pools | General and webvpn attributes, aliases |
+| **Tier 2** | `dap` | Specialized, CLI + `dap.xml` via SCP | access-list, group-policy, tunnel-group | Manages `dap.xml` on `disk0:` and the `dynamic-access-policy-record` CLI |
+| **Tier 2** | `webvpn` | Specialized, staged | tunnel-group, cert-map, group-policy | Enable per interface, AnyConnect images and profiles (SCP) |
+| **Tier 2** | `crypto-pki` | Specialized | interface | Trustpoints and certificate presence; private keys never exported |
+| **Tier 2** | `failover` | Specialized | interface | HA settings; high-risk, plan-only by default |
+| **Tier 2** | `boot-image` | Specialized | – | `boot system` selection; `REQUIRES_RELOAD` risk |
+
+### 5.3 Phased build milestones
+
+The version stays at **`v1.0.0`** through all milestones; milestones are internal and are not published as releases.
+
+| Milestone | Scope | Exit criteria |
+|---|---|---|
+| **Milestone 1 — Core Engine and Session Layer** | CLI skeleton, layered config merge, secret backend interface, plugin registry, two-phase DAG, Plan/Change/RiskFlag models, text + JSON reporting, single persistent Netmiko session, SCP wrapper, `disk0:/carve-backup-*` snapshots, verified `write memory`, local ASAv lab | `carve plan` connects to the lab ASAv over one session, takes a snapshot, and prints an empty plan in text and JSON |
+| **Milestone 2 — Tier-1 Generic Engine and Specs** | Spec meta-schema, `flat_lines` and `hierarchical_block` modes, parser, renderer, negation rules, version constraints, secret masking, generated JSON Schemas, all 18 Tier-1 sections, cross-reference validation | All Tier-1 sections converge the lab ASAv from YAML and report zero drift in `verify` |
+| **Milestone 3 — Tier-2 Stateful Plugins** | interface, ordered/unordered access-list + access-group, nat, group-policy, tunnel-group, dap (CLI + `dap.xml`), webvpn, crypto-pki, failover, boot-image; two-phase add/delete handling across all dependencies | Reference-lock scenarios (delete referenced objects/ACLs) succeed without ASA errors; DAP round-trips through SCP |
+| **Milestone 4 — `carve import`, Docs, AI/JSON Contracts and `v1.0.0` Release** | Reverse onboarding with the same specs, brownfield import tests, documentation site/README, stable JSON contracts, optional MCP wrapper, packaging and public release | Existing lab ASA imported into YAML, re-planned with zero diff; docs complete; **`v1.0.0`** published |
+
+---
+
+## 6. Local Test ASA Setup on macOS
+
+CARVE is developed and tested against a local **Cisco ASAv** virtual firewall (`x86_64`, distributed as a `qcow2` image).
+
+### 6.1 Getting the ASAv image legally
+
+- **Easiest official option: Cisco Modeling Labs (CML) Personal / Personal Plus.** A paid personal subscription that includes downloadable reference platform images, including **ASAv**, and also **IOSv / IOS-XEv / CSR1000v**, which will be useful later when CARVE adds IOS support.
+- **Cisco Software Download** also offers ASAv images, but typically requires a Cisco service contract or entitlement.
+- Do not use images from unofficial sources.
+
+Extract the downloaded reference platform bundle and locate the ASAv disk image, for example `asav-9-20-3.qcow2` (the exact name depends on the version).
+
+### 6.2 Which option to choose
+
+| Option | Best for | Apple Silicon (M1/M2/M3/M4) | Intel Mac |
+|---|---|---|---|
+| **A. UTM** (recommended for development) | Fastest loop with a single ASAv; VM snapshots for instant resets | Works by **emulating** `x86_64` (slower boot, fine for config testing) | Works by **virtualizing** `x86_64` (fast) |
+| **B. GNS3 + GNS3 VM**, or **CML Personal** | Multi-device topologies: HA failover pairs, ASA + IOS routers | GNS3 VM runs `x86_64` guests under emulation or via a supported hypervisor | Native-speed virtualization |
+
+### 6.3 Option A — UTM (recommended)
+
+1. **Install UTM:**
+
+```bash
+brew install --cask utm
+```
+
+2. **Create the VM:** UTM → **Create a New Virtual Machine** → **Emulate** on Apple Silicon, **Virtualize** on Intel → **Other**.
+3. **Import the disk:** skip ISO boot, then attach `asav-*.qcow2` as an IDE or SATA drive (IDE is the most compatible for first boot). Use the `qcow2` directly; conversion is not required.
+4. **Resources:** **2 vCPU**, **2048 MB RAM**.
+5. **Serial console:** enable a serial port shown in a terminal window. ASAv boots to its console here; this is where the bootstrap is typed.
+6. **Networking:** add at least the management NIC.
+   - **Port forwarding (simplest):** Shared Network mode, forward host `127.0.0.1:2222` → guest port `22`. CARVE then connects to `127.0.0.1:2222`.
+   - **Host-only or bridged:** give Management0/0 a reachable address (for example `192.0.2.10/24` in a host-only lab network).
+   - Add further NICs (GigabitEthernet0/0, 0/1, …) if you want to test inside/outside interfaces, ACLs and NAT.
+7. **Snapshots:** once the bootstrap is done, take a UTM snapshot named `clean-bootstrap`. Restoring it resets the ASAv to a known state in seconds, which is ideal between CARVE test runs.
+
+> Apple Silicon note: `x86_64` emulation is noticeably slower than native virtualization, but ASAv only needs to answer SSH and apply configuration, so it is perfectly usable for CARVE development.
+
+### 6.4 Option B — GNS3 or CML for multi-device topologies
+
+**GNS3:**
+
+```bash
+brew install --cask gns3
+```
+
+- Install the **GNS3 VM** in a hypervisor. **VMware Fusion** is free for personal use; UTM or VirtualBox can also be used depending on your Mac.
+- In GNS3 → Preferences → **QEMU VMs** → add a new QEMU VM of type **Cisco ASAv**, using the GNS3 VM as the server, and select the `asav-*.qcow2` image.
+- Build topologies such as an active/standby failover pair or ASA + IOSv routers, and connect to each node's console from GNS3.
+
+**CML Personal:** import the CML VM into your hypervisor, or use CML's own topology UI to start ASAv (and IOSv) nodes directly. This is convenient if you already use CML to obtain the images.
+
+### 6.5 Minimal ASAv bootstrap for CARVE
+
+On the ASAv console (default login `admin` with an empty or default password on first boot; set your own immediately):
+
+```text
+enable
+configure terminal
+hostname lab-asav1
+
+interface Management0/0
+ nameif management
+ security-level 100
+ ip address 192.0.2.10 255.255.255.0
+ no shutdown
+
+username carve password <choose-a-strong-password> privilege 15
+enable password <choose-a-strong-enable-password>
+
+aaa authentication ssh console LOCAL
+
+crypto key generate rsa modulus 2048
+ssh version 2
+ssh 192.0.2.0 255.255.255.0 management
+ssh timeout 30
+ssh scopy enable
+
+write memory
+```
+
+Notes:
+
+- `ssh scopy enable` is required for SCP transfers (`dap.xml`, profiles, images).
+- If you use UTM port forwarding, the source address the ASAv sees may be the Shared Network gateway rather than your Mac. Either allow the Shared Network subnet in the `ssh` line or use host-only/bridged networking.
+- If you use port forwarding, test with: `ssh -p 2222 carve@127.0.0.1`.
+- Replace `<choose-a-strong-password>` with real lab passwords and store them through a CARVE secret backend, never in Git.
+
+### 6.6 Sample device file
+
+```yaml
+# config/devices/lab-asav1.yaml
+device:
+  hostname: lab-asav1
+  platform: cisco_asa
+  environment: lab
+  groups: [vpn-edge]
+  connection:
+    host: 127.0.0.1          # UTM port forwarding; use 192.0.2.10 for host-only/bridged
+    port: 2222               # 22 for host-only/bridged
+    username: carve
+    password: "{{ secret:lab_asav1_password }}"
+    enable_password: "{{ secret:lab_asav1_enable }}"
+  management_interface: management
+
+interfaces:
+  - name: Management0/0
+    nameif: management
+    security_level: 100
+    ip_address: 192.0.2.10
+    netmask: 255.255.255.0
+    management_only: true
+    shutdown: false
+```
+
+```yaml
+# inventory.yaml
+devices:
+  lab-asav1:
+    file: config/devices/lab-asav1.yaml
+```
+
+### 6.7 Smoke-test commands
+
+```bash
+# 1. Install CARVE (from source during development)
+git clone https://github.com/<your-org>/carve.git carve && cd carve
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+
+# 2. Point CARVE at your config repository
+cd ../carve-config
+export CARVE_SECRET_LAB_ASAV1_PASSWORD='...'     # env-var backend for the lab
+export CARVE_SECRET_LAB_ASAV1_ENABLE='...'
+
+# 3. Offline validation: schemas + cross-references
+carve validate
+
+# 4. Read-only plan: exact CLI diff and risk flags
+carve plan --host lab-asav1
+carve plan --host lab-asav1 --json > plans/lab-asav1.json
+
+# 5. Apply: snapshot -> two-phase apply -> verify -> write memory
+carve apply --host lab-asav1
+# or apply exactly the reviewed plan
+carve apply --host lab-asav1 --plan plans/lab-asav1.json
+
+# 6. Read-only drift check
+carve verify --host lab-asav1
+
+# 7. Brownfield onboarding test
+carve import --host lab-asav1 --out imported/
+```
+
+A successful smoke test ends with `verify` reporting **no drift** for every section, and a new `disk0:/carve-backup-YYYYMMDD_HHMMSS.cfg` visible in `dir disk0:`.
+
+---
+
+## 7. Roadmap Beyond `v1.0.0`
+
+- **Cisco IOS / IOS-XE platform module** (`platforms/cisco_ios/`) reusing the core, session layer, DAG and Tier-1 engine.
+- **MCP server** exposing `validate`, `plan` and `verify` as read-only tools and `apply` behind explicit approval.
+- **More secret backends** and external inventory sources.
+- **Additional ASA sections** beyond the MVP list (for example VPN load balancing, threat detection, dynamic routing).
+
+---
+
+## 8. License, Contributing and Disclaimer
+
+- **License:** Apache-2.0 (see `LICENSE`).
+- **Contributing:** guidelines will be published with `v1.0.0`. New Tier-1 sections should be added as specs; Tier-2 plugins must implement `SectionPlugin` and ship JSON Schemas and lab tests.
+- **Disclaimer:** CARVE is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Cisco Systems, Inc. Cisco, ASA and IOS are trademarks of Cisco Systems, Inc. Always review `carve plan` output and keep snapshots before applying changes to production devices.

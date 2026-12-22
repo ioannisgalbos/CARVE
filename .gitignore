@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local secrets & keys
+secrets/*.key
+secrets/*.txt
+secrets/*.asc
+.env
+.env.*
+
+# Local lab images & snapshots
+*.qcow2
+*.bin
+*.ova
+*.vmdk
+*.cfg.bak
+
+# OS & editors
+.DS_Store
+.vscode/
+.idea/
