@@ -14,6 +14,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionApplyResult,
@@ -350,3 +351,25 @@ class WebvpnPlugin(AsaTier2Plugin):
             commands_sent=plan.commands(),
             output=output,
         )
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[dict[str, Any] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict):
+            return None, [], []
+        out: dict[str, Any] = {}
+        if current.get("enable_interfaces"):
+            out["enable_interfaces"] = list(current["enable_interfaces"])
+        if current.get("anyconnect_enable"):
+            out["anyconnect_enable"] = True
+        if current.get("tunnel_group_list_enable"):
+            out["tunnel_group_list_enable"] = True
+        if current.get("anyconnect_images"):
+            out["anyconnect_images"] = [dict(img) for img in current["anyconnect_images"]]
+        if current.get("anyconnect_profiles"):
+            out["anyconnect_profiles"] = [dict(p) for p in current["anyconnect_profiles"]]
+        if current.get("certificate_group_maps"):
+            out["certificate_group_maps"] = [
+                dict(m) for m in current["certificate_group_maps"]
+            ]
+        return (out if out else None), [], []

@@ -15,11 +15,14 @@ from carve.core.models import (
     REDACTED,
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionApplyResult,
     SectionPlan,
     ValidationIssue,
+    secret_env_var,
+    secret_placeholder,
 )
 from carve.core.plugin import PlanContext, ValidationContext
 from carve.platforms.cisco_asa.plugins._common import (
@@ -414,3 +417,53 @@ class TunnelGroupPlugin(AsaTier2Plugin):
             commands_sent=plan.commands(),
             output=output,
         )
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[list[dict[str, Any]] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict) or not current:
+            return None, [], []
+        items: list[dict[str, Any]] = []
+        secrets: list[ImportedSecret] = []
+        for idx, name in enumerate(sorted(current)):
+            raw = current[name]
+            if not isinstance(raw, dict):
+                continue
+            item: dict[str, Any] = {"name": name}
+            if raw.get("type"):
+                item["type"] = raw["type"]
+            gen = list(raw.get("general-attributes") or [])
+            if gen:
+                item["general_attributes"] = gen
+            wv = list(raw.get("webvpn-attributes") or [])
+            if wv:
+                item["webvpn_attributes"] = wv
+            ipsec_plain: list[str] = []
+            for line in raw.get("ipsec-attributes") or []:
+                _, prefix, val = _mask_psk_line(line)
+                if prefix is not None and val is not None:
+                    lower = prefix.lower()
+                    if "ikev2 remote-authentication" in lower:
+                        field_name = "ikev2_remote_psk"
+                    elif "ikev2 local-authentication" in lower:
+                        field_name = "ikev2_local_psk"
+                    else:
+                        field_name = "pre_shared_key"
+                    placeholder = secret_placeholder(
+                        host, self.name, f"{name}_{field_name}", idx
+                    )
+                    item[field_name] = placeholder
+                    secrets.append(
+                        ImportedSecret(
+                            section=self.name,
+                            path=f"[{idx}].{field_name}",
+                            placeholder=placeholder,
+                            env_var=secret_env_var(placeholder),
+                        )
+                    )
+                else:
+                    ipsec_plain.append(line)
+            if ipsec_plain:
+                item["ipsec_attributes"] = ipsec_plain
+            items.append(item)
+        return (items if items else None), secrets, []

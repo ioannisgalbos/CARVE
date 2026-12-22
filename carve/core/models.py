@@ -283,3 +283,74 @@ class DeviceConfig(_Strict):
 
 def utc_now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
+
+# ------------------------------------------------------------- brownfield import
+def secret_placeholder(
+    host: str, section: str, field: str, index: int | None = None
+) -> str:
+    """Build a deterministic ``{{ secret:... }}`` placeholder for an imported secret."""
+    parts = [host or "device", section, field]
+    if index is not None:
+        parts.append(str(index))
+    token = "_".join(
+        "".join(ch if ch.isalnum() else "_" for ch in p).strip("_").upper()
+        for p in parts
+        if p
+    )
+    return "{{ secret:" + token + " }}"
+
+
+def secret_env_var(placeholder: str) -> str:
+    """Convert ``{{ secret:FOO_BAR }}`` to ``CARVE_SECRET_FOO_BAR``."""
+    inner = placeholder.strip().removeprefix("{{").removesuffix("}}").strip()
+    if inner.startswith("secret:"):
+        inner = inner.split(":", 1)[1].strip()
+    clean = "".join(ch if ch.isalnum() else "_" for ch in inner).strip("_").upper()
+    return f"CARVE_SECRET_{clean}"
+
+
+class ImportedSecret(_Strict):
+    section: str
+    path: str
+    placeholder: str
+    env_var: str
+    reason: str = "Secret masked on live device; populate in secret backend before apply"
+
+
+class SectionImportResult(_Strict):
+    section: str
+    tier: Literal[1, 2]
+    imported: bool = False
+    item_count: int = 0
+    file: str | None = None
+    secrets: list[ImportedSecret] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ImportSummary(_Strict):
+    sections_scanned: int = 0
+    sections_imported: int = 0
+    sections_empty: int = 0
+    secrets_detected: int = 0
+    warnings: int = 0
+
+
+class ImportResult(_Strict):
+    schema_version: str = "1.0"
+    host: str
+    platform: str
+    out_dir: str
+    device_file: str | None = None
+    secrets_file: str | None = None
+    sections: list[SectionImportResult] = Field(default_factory=list)
+    secrets: list[ImportedSecret] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    summary: ImportSummary = Field(default_factory=ImportSummary)
+
+
+class SectionInfo(_Strict):
+    name: str
+    platform: str
+    tier: Literal[1, 2]
+    depends_on: list[str] = Field(default_factory=list)
+    description: str = ""

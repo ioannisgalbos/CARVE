@@ -13,6 +13,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionPlan,
@@ -181,3 +182,15 @@ class BootImagePlugin(AsaTier2Plugin):
                     )
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[dict[str, Any] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict):
+            return None, [], []
+        out: dict[str, Any] = {}
+        if current.get("boot_system"):
+            out["boot_system"] = list(current["boot_system"])
+        if current.get("asdm_image"):
+            out["asdm_image"] = current["asdm_image"]
+        return (out if out else None), [], []

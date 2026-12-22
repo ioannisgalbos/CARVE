@@ -10,6 +10,7 @@ from typing import Any, Literal, Protocol, TypeAlias, runtime_checkable
 from carve.core.errors import RegistryError
 from carve.core.models import (
     DeviceConfig,
+    ImportedSecret,
     SectionApplyResult,
     SectionPlan,
     SectionVerifyResult,
@@ -114,6 +115,16 @@ class BaseSectionPlugin(ABC):
 
     @abstractmethod
     def verify(self, desired: SectionConfig, session: SessionProtocol) -> SectionVerifyResult: ...
+
+    def export_state(
+        self, current: DeviceState, host: str = ""
+    ) -> tuple[SectionConfig | None, list[ImportedSecret], list[str]]:
+        """Convert parsed live state from ``fetch()`` into schema-valid YAML desired state.
+
+        Returns ``(desired_or_None, imported_secrets, warnings)``.
+        Returning ``None`` indicates the section has no live configuration to export.
+        """
+        return None, [], []
 
 
 class PluginRegistry:

@@ -16,11 +16,14 @@ from typing import Any
 from carve.core.models import (
     REDACTED,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionApplyResult,
     SectionPlan,
     ValidationIssue,
+    secret_env_var,
+    secret_placeholder,
 )
 from carve.core.plugin import PlanContext, ValidationContext
 from carve.platforms.cisco_asa.plugins._common import (
@@ -278,3 +281,46 @@ class FailoverPlugin(AsaTier2Plugin):
             commands_sent=plan.commands(),
             output=output,
         )
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[dict[str, Any] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict):
+            return None, [], []
+        has_any = bool(
+            current.get("enabled")
+            or current.get("lan_unit")
+            or current.get("lan_interface")
+            or current.get("link_interface")
+            or current.get("key")
+            or current.get("interface_ips")
+        )
+        if not has_any:
+            return None, [], []
+        out: dict[str, Any] = {}
+        secrets: list[ImportedSecret] = []
+        if current.get("enabled"):
+            out["enabled"] = True
+        if current.get("lan_unit"):
+            out["lan_unit"] = current["lan_unit"]
+        if current.get("lan_interface"):
+            out["lan_interface"] = dict(current["lan_interface"])
+        if current.get("link_interface"):
+            out["link_interface"] = dict(current["link_interface"])
+        if current.get("key"):
+            placeholder = secret_placeholder(host, self.name, "key")
+            out["key"] = placeholder
+            secrets.append(
+                ImportedSecret(
+                    section=self.name,
+                    path="key",
+                    placeholder=placeholder,
+                    env_var=secret_env_var(placeholder),
+                )
+            )
+        if current.get("interface_ips"):
+            out["interface_ips"] = [
+                dict(current["interface_ips"][k])
+                for k in sorted(current["interface_ips"])
+            ]
+        return out, secrets, []

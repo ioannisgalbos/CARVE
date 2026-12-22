@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import yaml
 from pydantic import ValidationError
 
 from carve import __version__
@@ -18,8 +19,13 @@ from carve.core.models import (
     ApplyResult,
     ChangeAction,
     DeviceConfig,
+    ImportedSecret,
+    ImportResult,
+    ImportSummary,
     Plan,
     SectionApplyResult,
+    SectionImportResult,
+    SectionInfo,
     SectionPlan,
     ValidationIssue,
     ValidationReport,
@@ -33,7 +39,7 @@ from carve.core.plugin import (
     ValidationContext,
     default_registry,
 )
-from carve.core.secrets import contains_secret_ref, redact_structure, resolver_from_settings
+from carve.core.secrets import contains_secret_ref, resolver_from_settings
 from carve.transport.session import NetmikoSession, SessionProtocol
 
 SessionFactory = Callable[[DeviceConfig], SessionProtocol]
@@ -132,8 +138,9 @@ class Engine:
     def _filter(names: Iterable[str] | None) -> list[str] | None:
         if names is None:
             return None
-        names = [names] if isinstance(names, str) else list(names)
-        return names or None
+        raw = [names] if isinstance(names, str) else list(names)
+        parsed = [part.strip() for item in raw for part in item.split(",") if part.strip()]
+        return parsed or None
 
     def _resolver(self):
         return resolver_from_settings(self.repo.settings, self.repo.root)
@@ -443,12 +450,251 @@ class Engine:
                 )
         return results
 
+
+    # -------------------------------------------------------------- import
+    def import_device(
+        self,
+        device: DeviceConfig,
+        session: SessionProtocol,
+        out_dir: str | Path,
+        sections: Iterable[str] | None = None,
+        *,
+        split: bool = False,
+        include_empty: bool = False,
+    ) -> ImportResult:
+        """Read live state from a device and export schema-valid YAML."""
+        out_path = Path(out_dir)
+        out_path.mkdir(parents=True, exist_ok=True)
+        platform = device.metadata.platform
+        requested = self._filter(sections)
+        dag = self._dag(platform)
+        ordered_names = dag.forward_order(requested)
+        if requested:
+            req_set = set(requested)
+            ordered_names = [n for n in ordered_names if n in req_set]
+
+        imported_sections: dict[str, Any] = {}
+        section_results: list[SectionImportResult] = []
+        all_secrets: list[ImportedSecret] = []
+        all_warnings: list[str] = []
+
+        for name in ordered_names:
+            plugin = self.registry.get(platform, name)
+            try:
+                current = plugin.fetch(session)
+            except Exception as exc:  # noqa: BLE001
+                warn = f"{name}: fetch failed ({exc}); skipped"
+                all_warnings.append(warn)
+                section_results.append(
+                    SectionImportResult(
+                        section=name,
+                        tier=plugin.tier,
+                        imported=False,
+                        item_count=0,
+                        warnings=[warn],
+                    )
+                )
+                continue
+
+            export_fn = getattr(plugin, "export_state", None)
+            if export_fn is None:
+                warn = f"{name}: plugin does not implement export_state; skipped"
+                all_warnings.append(warn)
+                section_results.append(
+                    SectionImportResult(
+                        section=name,
+                        tier=plugin.tier,
+                        imported=False,
+                        item_count=0,
+                        warnings=[warn],
+                    )
+                )
+                continue
+
+            exported, sec_secrets, sec_warnings = export_fn(current, host=device.hostname)
+            all_secrets.extend(sec_secrets)
+            all_warnings.extend(sec_warnings)
+
+            if exported is None:
+                if include_empty:
+                    section_results.append(
+                        SectionImportResult(
+                            section=name,
+                            tier=plugin.tier,
+                            imported=False,
+                            item_count=0,
+                            secrets=sec_secrets,
+                            warnings=sec_warnings,
+                        )
+                    )
+                continue
+
+            item_count = len(exported) if isinstance(exported, (list, dict)) else 1
+            imported_sections[name] = exported
+            sec_file: str | None = None
+            if split:
+                host_dir = out_path / device.hostname
+                host_dir.mkdir(parents=True, exist_ok=True)
+                sec_path = host_dir / f"{name}.yaml"
+                sec_path.write_text(
+                    yaml.safe_dump(
+                        {name: exported},
+                        sort_keys=False,
+                        default_flow_style=False,
+                        allow_unicode=True,
+                    ),
+                    encoding="utf-8",
+                )
+                sec_file = str(sec_path)
+
+            section_results.append(
+                SectionImportResult(
+                    section=name,
+                    tier=plugin.tier,
+                    imported=True,
+                    item_count=item_count,
+                    file=sec_file,
+                    secrets=sec_secrets,
+                    warnings=sec_warnings,
+                )
+            )
+
+        # Build device metadata block (never write plaintext credentials)
+        meta_doc: dict[str, Any] = {
+            "hostname": device.hostname,
+            "platform": platform,
+            "environment": device.metadata.environment,
+        }
+        if device.metadata.groups:
+            meta_doc["groups"] = list(device.metadata.groups)
+        if device.metadata.asa_version:
+            meta_doc["asa_version"] = device.metadata.asa_version
+        conn_doc: dict[str, Any] = {
+            "host": device.metadata.ip,
+            "port": device.metadata.port,
+            "username": device.metadata.username,
+        }
+        raw_dev = self.repo.load_device(device.hostname, resolve_secrets=False)
+        raw_meta = raw_dev.metadata
+        if raw_meta.password:
+            conn_doc["password"] = raw_meta.password
+        if raw_meta.enable_password:
+            conn_doc["enable_password"] = raw_meta.enable_password
+        meta_doc["connection"] = conn_doc
+
+        if split:
+            host_dir = out_path / device.hostname
+            host_dir.mkdir(parents=True, exist_ok=True)
+            dev_path = host_dir / "device.yaml"
+            dev_doc: dict[str, Any] = {"metadata": meta_doc}
+        else:
+            devices_dir = out_path / "devices"
+            devices_dir.mkdir(parents=True, exist_ok=True)
+            dev_path = devices_dir / f"{device.hostname}.yaml"
+            dev_doc = {"metadata": meta_doc, **imported_sections}
+
+        dev_path.write_text(
+            yaml.safe_dump(
+                dev_doc,
+                sort_keys=False,
+                default_flow_style=False,
+                allow_unicode=True,
+            ),
+            encoding="utf-8",
+        )
+
+        secrets_file: str | None = None
+        if all_secrets:
+            seen_vars: dict[str, ImportedSecret] = {}
+            for s in all_secrets:
+                seen_vars.setdefault(s.env_var, s)
+            lines = [
+                "# Populate these environment variables before running 'carve apply'",
+                "# (or store them in your configured secret backend).",
+                "",
+            ]
+            for env_var in sorted(seen_vars):
+                sec = seen_vars[env_var]
+                lines.append(f"# {sec.section}.{sec.path} -> {sec.placeholder}")
+                lines.append(f"export {env_var}='CHANGE_ME'")
+            sec_env_path = out_path / "secrets.env.example"
+            sec_env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            secrets_file = str(sec_env_path)
+
+        imported_count = sum(1 for r in section_results if r.imported)
+        scanned_count = len(ordered_names)
+        summary = ImportSummary(
+            sections_scanned=scanned_count,
+            sections_imported=imported_count,
+            sections_empty=scanned_count - imported_count,
+            secrets_detected=len(all_secrets),
+            warnings=len(all_warnings),
+        )
+        return ImportResult(
+            host=device.hostname,
+            platform=platform,
+            out_dir=str(out_path),
+            device_file=str(dev_path),
+            secrets_file=secrets_file,
+            sections=section_results,
+            secrets=all_secrets,
+            warnings=all_warnings,
+            summary=summary,
+        )
+
+    def import_hosts(
+        self,
+        out_dir: str | Path,
+        env: str | None = None,
+        host: str | list[str] | None = None,
+        sections: Iterable[str] | None = None,
+        *,
+        split: bool = False,
+        include_empty: bool = False,
+    ) -> list[ImportResult]:
+        results: list[ImportResult] = []
+        for hostname in self.hosts(env, host):
+            device = self._device(hostname)
+            with self.session_factory(device) as session:
+                results.append(
+                    self.import_device(
+                        device,
+                        session,
+                        out_dir,
+                        sections,
+                        split=split,
+                        include_empty=include_empty,
+                    )
+                )
+        return results
+
+    # ------------------------------------------------------------ sections
+    def list_sections(
+        self, platform: str = "cisco_asa", tier: int | None = None
+    ) -> list[SectionInfo]:
+        infos: list[SectionInfo] = []
+        for p in self.registry.list(platform):
+            if tier is not None and p.tier != tier:
+                continue
+            desc = ""
+            spec = getattr(p, "spec", None)
+            if spec is not None and getattr(spec, "description", ""):
+                desc = spec.description
+            elif p.__class__.__doc__:
+                desc = p.__class__.__doc__.strip().splitlines()[0]
+            infos.append(
+                SectionInfo(
+                    name=p.name,
+                    platform=p.platform,
+                    tier=p.tier,
+                    depends_on=list(p.depends_on),
+                    description=desc,
+                )
+            )
+        return infos
+
     # -------------------------------------------------------------- schema
     def schemas(self, platform: str = "cisco_asa", section: str | None = None) -> dict[str, Any]:
         if section:
             return {section: self.registry.get(platform, section).schema()}
         return {p.name: p.schema() for p in self.registry.list(platform)}
-
-
-def redact_plans(plans: list[Plan], values: Iterable[str] = ()) -> list[dict[str, Any]]:
-    return [redact_structure(p.model_dump(mode="json"), values) for p in plans]

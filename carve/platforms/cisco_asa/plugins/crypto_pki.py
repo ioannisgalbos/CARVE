@@ -12,6 +12,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionPlan,
@@ -310,3 +311,28 @@ class CryptoPkiPlugin(AsaTier2Plugin):
             )
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[dict[str, Any] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict):
+            return None, [], []
+        out: dict[str, Any] = {}
+        tps = current.get("trustpoints") or {}
+        if tps:
+            tp_list: list[dict[str, Any]] = []
+            for name in sorted(tps):
+                lines = list(tps[name] or [])
+                entry: dict[str, Any] = {"name": name}
+                if lines:
+                    entry["attributes"] = lines
+                tp_list.append(entry)
+            if tp_list:
+                out["trustpoints"] = tp_list
+        ssl_tps = current.get("ssl_trustpoints") or {}
+        if ssl_tps:
+            out["ssl_trustpoints"] = [
+                {"interface": iface, "trustpoint": ssl_tps[iface]}
+                for iface in sorted(ssl_tps)
+            ]
+        return (out if out else None), [], []

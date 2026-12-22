@@ -9,11 +9,12 @@ from typing import Annotated, Any
 
 import typer
 from rich.console import Console
+from rich.table import Table
 
 from carve import __version__
 from carve.core.engine import Engine, load_plan_file
 from carve.core.errors import CarveError
-from carve.core.models import ApplyResult, Plan, ValidationReport, VerifyResult
+from carve.core.models import ApplyResult, ImportResult, Plan, ValidationReport, VerifyResult
 from carve.core.secrets import redact_structure
 
 app = typer.Typer(
@@ -252,6 +253,28 @@ def verify(
 
 
 # -------------------------------------------------------------------- import
+def render_import(result: ImportResult, console: Console) -> None:
+    s = result.summary
+    console.print(
+        f"Imported [bold]{result.host}[/bold] ({result.platform}): "
+        f"{s.sections_imported}/{s.sections_scanned} section(s), "
+        f"{s.secrets_detected} secret placeholder(s)"
+    )
+    if result.device_file:
+        console.print(f"  device YAML: {result.device_file}")
+    if result.secrets_file:
+        console.print(f"  secrets template: {result.secrets_file}")
+    for sec in result.sections:
+        if sec.imported:
+            loc = f" -> {sec.file}" if sec.file else ""
+            console.print(
+                f"  [green]+[/green] {sec.section} "
+                f"(tier {sec.tier}, {sec.item_count} item(s)){loc}"
+            )
+    for warn in result.warnings:
+        console.print(f"  [yellow]warning:[/yellow] {warn}")
+
+
 @app.command("import")
 def import_config(
     config_dir: ConfigDir = Path("."),
@@ -262,20 +285,34 @@ def import_config(
     out: Annotated[
         Path, typer.Option("--out", "-o", help="Output directory for generated YAML.")
     ] = Path("imported"),
+    split: Annotated[
+        bool, typer.Option("--split", help="Write one YAML file per section under <out>/<host>/.")
+    ] = False,
+    include_empty: Annotated[
+        bool, typer.Option("--include-empty", help="Include empty sections in the import report.")
+    ] = False,
 ) -> None:
-    """Brownfield onboarding: export live device config to YAML (Milestone 4)."""
-    payload = {
-        "ok": False,
-        "command": "import",
-        "status": "not_implemented",
-        "message": "carve import is planned for Milestone 4.",
-        "out": str(out),
-    }
+    """Brownfield onboarding: export live device config to schema-valid YAML."""
+    try:
+        engine = Engine(config_dir)
+        results = engine.import_hosts(
+            out_dir=out,
+            env=env,
+            host=host,
+            sections=section,
+            split=split,
+            include_empty=include_empty,
+        )
+    except CarveError as exc:
+        _fail(exc, json_output)
     if json_output:
-        emit_json(payload)
+        payload = [r.model_dump(mode="json") for r in results]
+        emit_json(payload[0] if len(payload) == 1 else payload, engine.secret_values())
     else:
-        _console(False).print(payload["message"])
-    raise typer.Exit(code=3)
+        console = _console(False)
+        for r in results:
+            render_import(r, console)
+    raise typer.Exit(code=0)
 
 
 # ------------------------------------------------------------------ snapshot
@@ -336,6 +373,58 @@ def schema(
         out.write_text(text + "\n", encoding="utf-8")
     sys.stdout.write(text + "\n")
     raise typer.Exit(code=0)
+
+
+
+# ------------------------------------------------------------------ sections
+@app.command()
+def sections(
+    config_dir: ConfigDir = Path("."),
+    platform: Annotated[str, typer.Option("--platform", help="Platform namespace.")] = "cisco_asa",
+    tier: Annotated[int | None, typer.Option("--tier", help="Filter by tier (1 or 2).")] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """List registered configuration sections, tiers, and DAG dependencies."""
+    try:
+        infos = Engine(config_dir).list_sections(platform=platform, tier=tier)
+    except CarveError as exc:
+        _fail(exc, json_output)
+    if json_output:
+        emit_json([i.model_dump(mode="json") for i in infos])
+    else:
+        console = _console(False)
+        table = Table(title=f"CARVE sections ({platform})")
+        table.add_column("Section")
+        table.add_column("Tier")
+        table.add_column("Depends On")
+        table.add_column("Description")
+        for i in infos:
+            table.add_row(
+                i.name,
+                str(i.tier),
+                ", ".join(i.depends_on) or "-",
+                i.description,
+            )
+        console.print(table)
+    raise typer.Exit(code=0)
+
+
+# ----------------------------------------------------------------------- mcp
+@app.command()
+def mcp(
+    config_dir: ConfigDir = Path("."),
+    transport: Annotated[
+        str, typer.Option("--transport", help="MCP transport: stdio or sse.")
+    ] = "stdio",
+) -> None:
+    """Run the optional CARVE Model Context Protocol (MCP) server."""
+    from carve.mcp import create_mcp_server
+
+    try:
+        server = create_mcp_server(config_dir=config_dir)
+    except CarveError as exc:
+        _fail(exc, False)
+    server.run(transport=transport)
 
 
 if __name__ == "__main__":
