@@ -1,0 +1,77 @@
+spec_version: 1
+section: dns
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA DNS domain-lookup interfaces and DNS server-groups.
+show_command: show running-config dns
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: domain_lookup
+    yaml_key: domain_lookup
+    syntax: "dns domain-lookup {interface}"
+    match: '^dns domain-lookup (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dns domain-lookup {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+block:
+  yaml_key: server_groups
+  parent:
+    id: dns_server_group
+    syntax: "dns server-group {name}"
+    match: '^dns server-group (?P<name>\S+)$'
+    identity: [name]
+    negate: "no dns server-group {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+  children:
+    - id: name_server
+      yaml_key: name_servers
+      syntax: "name-server {address} [{interface}]"
+      match: '^ name-server (?P<address>\S+)(?: (?P<interface>\S+))?$'
+      identity: [address]
+      repeatable: true
+      negate: "no name-server {address}"
+      fields:
+        address:
+          type: [ipv4, ipv6]
+          required: true
+        interface:
+          type: string
+          references: interface.nameif
+    - id: domain_name
+      syntax: "domain-name {domain}"
+      match: '^ domain-name (?P<domain>\S+)$'
+      negate: "no domain-name"
+      fields:
+        domain:
+          type: hostname
+          required: true
+    - id: retries
+      syntax: "retries {count}"
+      match: '^ retries (?P<count>\d+)$'
+      negate: "no retries"
+      fields:
+        count:
+          type: integer
+          min: 0
+          max: 10
+          required: true
+    - id: timeout
+      syntax: "timeout {seconds}"
+      match: '^ timeout (?P<seconds>\d+)$'
+      negate: "no timeout"
+      fields:
+        seconds:
+          type: integer
+          min: 1
+          max: 30
+          required: true

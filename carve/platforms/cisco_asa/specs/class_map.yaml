@@ -1,0 +1,74 @@
+spec_version: 1
+section: class-map
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA MPF traffic classification class-maps.
+show_command: show running-config class-map
+min_asa_version: "9.16"
+depends_on: [access-list]
+block:
+  parent:
+    id: class_map
+    syntax: "class-map [{type}] {name}"
+    match: '^class-map(?: (?P<type>type inspect \S+))? (?P<name>\S+)$'
+    identity: [name]
+    negate: "no class-map {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+    type:
+      type: string
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: match_default_inspection_traffic
+      syntax: "match default-inspection-traffic"
+      match: '^ match default-inspection-traffic$'
+      negate: "no match default-inspection-traffic"
+      fields:
+        enabled:
+          type: boolean
+          default: false
+    - id: match_access_list
+      syntax: "match access-list {acl_name}"
+      match: '^ match access-list (?P<acl_name>\S+)$'
+      negate: "no match access-list {acl_name}"
+      fields:
+        acl_name:
+          type: string
+          required: true
+    - id: match_port
+      yaml_key: match_ports
+      syntax: "match port {protocol} {operator} {port}"
+      match: '^ match port (?P<protocol>tcp|udp) (?P<operator>eq|range) (?P<port>.+)$'
+      identity: [protocol, operator, port]
+      repeatable: true
+      fields:
+        protocol:
+          type: enum
+          values: [tcp, udp]
+          required: true
+        operator:
+          type: enum
+          values: [eq, range]
+          required: true
+        port:
+          type: string
+          required: true
+    - id: match_any
+      syntax: "match any"
+      match: '^ match any$'
+      negate: "no match any"
+      fields:
+        enabled:
+          type: boolean
+          default: false

@@ -1,0 +1,42 @@
+spec_version: 1
+section: http
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA HTTPS/ASDM management server and allowed subnets.
+show_command: show running-config http
+min_asa_version: "9.16"
+depends_on: [interface]
+risks:
+  - action: delete
+    code: MGMT_ACCESS
+    severity: high
+    message: "Removing HTTP management rule '{target}' may disrupt ASDM/REST access."
+commands:
+  - id: http_server_enable
+    yaml_key: server_enable
+    syntax: "http server enable [{port}]"
+    match: '^http server enable(?: (?P<port>\d+))?$'
+    negate: "no http server enable"
+    fields:
+      port:
+        type: integer
+        min: 1
+        max: 65535
+  - id: http_allow
+    yaml_key: allowed_hosts
+    syntax: "http {network} {netmask} {interface}"
+    match: '^http (?P<network>(?:\d+\.){3}\d+) (?P<netmask>(?:\d+\.){3}\d+) (?P<interface>\S+)$'
+    identity: [network, netmask, interface]
+    repeatable: true
+    negate: "no http {network} {netmask} {interface}"
+    fields:
+      network:
+        type: ipv4
+        required: true
+      netmask:
+        type: netmask
+        required: true
+      interface:
+        type: string
+        required: true
+        references: interface.nameif

@@ -1,0 +1,55 @@
+spec_version: 1
+section: policy-map
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA MPF inspection and QoS policy-maps.
+show_command: show running-config policy-map
+min_asa_version: "9.16"
+depends_on: [class-map]
+block:
+  parent:
+    id: policy_map
+    syntax: "policy-map [{type}] {name}"
+    match: '^policy-map(?: (?P<type>type inspect \S+))? (?P<name>\S+)$'
+    identity: [name]
+    negate: "no policy-map {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+    type:
+      type: string
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: class_ref
+      yaml_key: classes
+      syntax: "class {name}"
+      match: '^ class (?P<name>\S+)$'
+      identity: [name]
+      repeatable: true
+      negate: "no class {name}"
+      fields:
+        name:
+          type: string
+          required: true
+          references: class-map.name
+    - id: inspect_proto
+      yaml_key: inspects
+      syntax: "inspect {protocol}"
+      match: '^\s+inspect (?P<protocol>.+)$'
+      identity: [protocol]
+      repeatable: true
+      negate: "no inspect {protocol}"
+      fields:
+        protocol:
+          type: string
+          required: true

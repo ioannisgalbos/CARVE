@@ -1,0 +1,40 @@
+spec_version: 1
+section: route
+platform: cisco_asa
+mode: flat_lines
+root_type: list
+description: Cisco ASA IPv4 static routes.
+show_command: show running-config route
+min_asa_version: "9.16"
+depends_on: [interface]
+risks:
+  - action: delete
+    code: ROUTING
+    severity: high
+    message: "Removing static route '{target}' may interrupt connectivity."
+commands:
+  - id: route
+    syntax: "route {interface} {network} {netmask} {gateway} {metric}"
+    match: '^route (?P<interface>\S+) (?P<network>\S+) (?P<netmask>\S+) (?P<gateway>\S+)(?: (?P<metric>\d+))?$'
+    identity: [interface, network, netmask, gateway]
+    repeatable: true
+    negate: "no route {interface} {network} {netmask} {gateway} {metric}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+      network:
+        type: ipv4
+        required: true
+      netmask:
+        type: netmask
+        required: true
+      gateway:
+        type: ipv4
+        required: true
+      metric:
+        type: integer
+        min: 1
+        max: 255
+        default: 1

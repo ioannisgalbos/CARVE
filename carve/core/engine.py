@@ -84,7 +84,25 @@ class Engine:
         session_factory: SessionFactory | None = None,
     ) -> None:
         self.repo = ConfigRepository(config_dir)
-        self.registry = registry if registry is not None else default_registry()
+        if registry is not None:
+            self.registry = registry
+        else:
+            self.registry = default_registry()
+            custom_dirs = self.repo.settings.get("spec_dirs") or []
+            if custom_dirs:
+                from carve.generic.engine import SpecDrivenPlugin
+                from carve.generic.spec import load_specs_from_dir
+
+                cloned = PluginRegistry()
+                cloned.extend(self.registry.list())
+                for raw_dir in custom_dirs:
+                    spec_dir = Path(raw_dir)
+                    if not spec_dir.is_absolute():
+                        spec_dir = self.repo.root / spec_dir
+                    for spec in load_specs_from_dir(spec_dir):
+                        cloned.unregister(spec.platform, spec.section)
+                        cloned.register(SpecDrivenPlugin(spec))
+                self.registry = cloned
         self.session_factory = session_factory or default_session_factory
         self._resolvers: list = []
 
@@ -101,14 +119,14 @@ class Engine:
 
     def _plugins(self, device: DeviceConfig, sections: Iterable[str] | None) -> list[SectionPlugin]:
         platform = device.metadata.platform
-        dag = DependencyDAG.from_plugins(self.registry.list(platform))
+        dag = self._dag(platform)
         if not dag.sections:
             return []
         order = dag.forward_order(list(sections) if sections else None)
         return [self.registry.get(platform, name) for name in order]
 
     def _dag(self, platform: str) -> DependencyDAG:
-        return DependencyDAG.from_plugins(self.registry.list(platform))
+        return DependencyDAG.from_plugins(self.registry.list(platform), ignore_missing=True)
 
     @staticmethod
     def _filter(names: Iterable[str] | None) -> list[str] | None:

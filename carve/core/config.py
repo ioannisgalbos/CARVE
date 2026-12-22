@@ -38,6 +38,18 @@ DEFAULT_MERGE_BY_KEY: dict[str, str] = {
     "tunnel-groups": "name",
     "tunnel_groups": "name",
     "dap": "name",
+    "object-network": "name",
+    "object-service": "name",
+    "object-group-network": "name",
+    "object-group-service": "name",
+    "object-group-protocol": "name",
+    "object-group-icmp-type": "name",
+    "ip-local-pool": "name",
+    "class-map": "name",
+    "policy-map": "name",
+    "aaa-server": "tag",
+    "ldap": "name",
+    "cert-map": "name",
 }
 
 

@@ -1,0 +1,72 @@
+spec_version: 1
+section: ssl
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA TLS versions, DH/ECDH groups, and cipher suites.
+show_command: show running-config ssl
+min_asa_version: "9.16"
+risks:
+  - action: any
+    code: CRYPTO_CHANGE
+    severity: medium
+    message: "Modifying SSL/TLS setting '{target}' affects VPN and HTTPS management sessions."
+commands:
+  - id: ssl_server_version
+    yaml_key: server_version
+    syntax: "ssl server-version {version}"
+    match: '^ssl server-version (?P<version>\S+)$'
+    negate: "no ssl server-version"
+    fields:
+      version:
+        type: enum
+        values: [any, tlsv1, tlsv1.1, tlsv1.2, tlsv1.3, dtlsv1, dtlsv1.2]
+        required: true
+  - id: ssl_client_version
+    yaml_key: client_version
+    syntax: "ssl client-version {version}"
+    match: '^ssl client-version (?P<version>\S+)$'
+    negate: "no ssl client-version"
+    fields:
+      version:
+        type: enum
+        values: [any, tlsv1, tlsv1.1, tlsv1.2, tlsv1.3, dtlsv1, dtlsv1.2]
+        required: true
+  - id: ssl_dh_group
+    yaml_key: dh_group
+    syntax: "ssl dh-group {group}"
+    match: '^ssl dh-group (?P<group>\S+)$'
+    negate: "no ssl dh-group"
+    fields:
+      group:
+        type: enum
+        values: [group1, group2, group5, group14, group24]
+        required: true
+  - id: ssl_ecdh_group
+    yaml_key: ecdh_group
+    syntax: "ssl ecdh-group {group}"
+    match: '^ssl ecdh-group (?P<group>\S+)$'
+    negate: "no ssl ecdh-group"
+    fields:
+      group:
+        type: enum
+        values: [group19, group20, group21]
+        required: true
+  - id: ssl_cipher
+    yaml_key: ciphers
+    syntax: "ssl cipher {protocol} {level} {ciphers}"
+    match: '^ssl cipher (?P<protocol>\S+) (?P<level>custom|high|medium|low|fips|default) (?P<ciphers>.+)$'
+    identity: [protocol]
+    repeatable: true
+    negate: "no ssl cipher {protocol} {level}"
+    fields:
+      protocol:
+        type: enum
+        values: [tlsv1, tlsv1.1, tlsv1.2, tlsv1.3, dtlsv1, dtlsv1.2]
+        required: true
+      level:
+        type: enum
+        values: [custom, high, medium, low, fips, default]
+        required: true
+      ciphers:
+        type: string
+        required: true

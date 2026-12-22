@@ -1,0 +1,120 @@
+spec_version: 1
+section: aaa-server
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA AAA server groups and host definitions (RADIUS, TACACS+, LDAP).
+show_command: show running-config aaa-server
+min_asa_version: "9.16"
+depends_on: [ldap, interface]
+risks:
+  - action: delete
+    code: AAA_REMOVAL
+    severity: high
+    message: "Removing AAA server '{target}' may disrupt authentication."
+commands:
+  - id: aaa_group
+    yaml_key: groups
+    syntax: "aaa-server {tag} protocol {protocol}"
+    match: '^aaa-server (?P<tag>\S+) protocol (?P<protocol>radius|tacacs\+|ldap|kerberos)$'
+    identity: [tag]
+    repeatable: true
+    negate: "no aaa-server {tag}"
+    fields:
+      tag:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{1,64}$'
+        required: true
+      protocol:
+        type: enum
+        values: [radius, "tacacs+", ldap, kerberos]
+        required: true
+block:
+  yaml_key: hosts
+  parent:
+    id: aaa_host
+    syntax: "aaa-server {tag} ({interface}) host {address}"
+    match: '^aaa-server (?P<tag>\S+) \((?P<interface>\S+)\) host (?P<address>\S+)$'
+    identity: [tag, interface, address]
+    negate: "no aaa-server {tag} ({interface}) host {address}"
+  fields:
+    tag:
+      type: string
+      required: true
+    interface:
+      type: string
+      required: true
+      references: interface.nameif
+    address:
+      type: [ipv4, ipv6]
+      required: true
+  children:
+    - id: key
+      syntax: "key {key}"
+      match: '^ key (?P<key>\S+)$'
+      negate: "no key"
+      fields:
+        key:
+          type: secret_ref
+          secret: true
+          required: true
+    - id: timeout
+      syntax: "timeout {seconds}"
+      match: '^ timeout (?P<seconds>\d+)$'
+      negate: "no timeout"
+      fields:
+        seconds:
+          type: integer
+          min: 1
+          max: 300
+          required: true
+    - id: ldap_base_dn
+      syntax: "ldap-base-dn {dn}"
+      match: '^ ldap-base-dn (?P<dn>.+)$'
+      negate: "no ldap-base-dn"
+      fields:
+        dn:
+          type: string
+          required: true
+    - id: ldap_scope
+      syntax: "ldap-scope {scope}"
+      match: '^ ldap-scope (?P<scope>onelevel|subtree)$'
+      negate: "no ldap-scope"
+      fields:
+        scope:
+          type: enum
+          values: [onelevel, subtree]
+          required: true
+    - id: ldap_login_dn
+      syntax: "ldap-login-dn {dn}"
+      match: '^ ldap-login-dn (?P<dn>.+)$'
+      negate: "no ldap-login-dn"
+      fields:
+        dn:
+          type: string
+          required: true
+    - id: ldap_login_password
+      syntax: "ldap-login-password {password}"
+      match: '^ ldap-login-password (?P<password>\S+)$'
+      negate: "no ldap-login-password"
+      fields:
+        password:
+          type: secret_ref
+          secret: true
+          required: true
+    - id: ldap_over_ssl
+      syntax: "ldap-over-ssl enable"
+      match: '^ ldap-over-ssl enable$'
+      negate: "no ldap-over-ssl enable"
+      fields:
+        enabled:
+          type: boolean
+          default: false
+    - id: ldap_attribute_map
+      syntax: "ldap-attribute-map {map_name}"
+      match: '^ ldap-attribute-map (?P<map_name>\S+)$'
+      negate: "no ldap-attribute-map"
+      fields:
+        map_name:
+          type: string
+          required: true
+          references: ldap.name

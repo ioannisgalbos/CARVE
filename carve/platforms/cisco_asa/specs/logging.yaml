@@ -1,0 +1,87 @@
+spec_version: 1
+section: logging
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA syslog settings, buffered logging, trap levels, and syslog hosts.
+show_command: show running-config logging
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: logging_enable
+    yaml_key: enable
+    syntax: "logging enable"
+    match: '^logging enable$'
+    negate: "no logging enable"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: logging_timestamp
+    yaml_key: timestamp
+    syntax: "logging timestamp"
+    match: '^logging timestamp$'
+    negate: "no logging timestamp"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: logging_buffer_size
+    yaml_key: buffer_size
+    syntax: "logging buffer-size {bytes}"
+    match: '^logging buffer-size (?P<bytes>\d+)$'
+    negate: "no logging buffer-size"
+    fields:
+      bytes:
+        type: integer
+        min: 4096
+        max: 52428800
+        required: true
+  - id: logging_buffered
+    yaml_key: buffered
+    syntax: "logging buffered {level}"
+    match: '^logging buffered (?P<level>\S+)$'
+    negate: "no logging buffered"
+    fields:
+      level:
+        type: enum
+        values: [emergencies, alerts, critical, errors, warnings, notifications, informational, debugging]
+        required: true
+  - id: logging_trap
+    yaml_key: trap
+    syntax: "logging trap {level}"
+    match: '^logging trap (?P<level>\S+)$'
+    negate: "no logging trap"
+    fields:
+      level:
+        type: enum
+        values: [emergencies, alerts, critical, errors, warnings, notifications, informational, debugging]
+        required: true
+  - id: logging_facility
+    yaml_key: facility
+    syntax: "logging facility {facility}"
+    match: '^logging facility (?P<facility>\d+)$'
+    negate: "no logging facility"
+    fields:
+      facility:
+        type: integer
+        min: 16
+        max: 23
+        required: true
+  - id: logging_host
+    yaml_key: hosts
+    syntax: "logging host {interface} {address} [{transport}]"
+    match: '^logging host (?P<interface>\S+) (?P<address>\S+)(?: (?P<transport>(?:tcp|udp)/\d+))?$'
+    identity: [interface, address]
+    repeatable: true
+    negate: "no logging host {interface} {address}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+      address:
+        type: [ipv4, ipv6]
+        required: true
+      transport:
+        type: string
+        pattern: '^(tcp|udp)/\d+$'

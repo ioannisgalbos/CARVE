@@ -1,0 +1,33 @@
+spec_version: 1
+section: ip-local-pool
+platform: cisco_asa
+mode: flat_lines
+root_type: list
+description: Cisco ASA local IP address pools for VPN clients.
+show_command: show running-config ip
+min_asa_version: "9.16"
+risks:
+  - action: delete
+    code: REMOVAL
+    severity: medium
+    message: "Removing IP local pool '{target}'."
+commands:
+  - id: pool
+    syntax: "ip local pool {name} {start}-{end} [mask {netmask}]"
+    match: '^ip local pool (?P<name>\S+) (?P<start>\S+)-(?P<end>\S+)(?: mask (?P<netmask>\S+))?$'
+    identity: [name]
+    repeatable: true
+    negate: "no ip local pool {name}"
+    fields:
+      name:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{1,64}$'
+        required: true
+      start:
+        type: ipv4
+        required: true
+      end:
+        type: ipv4
+        required: true
+      netmask:
+        type: netmask

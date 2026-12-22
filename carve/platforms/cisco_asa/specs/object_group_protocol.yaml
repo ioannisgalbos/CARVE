@@ -1,0 +1,50 @@
+spec_version: 1
+section: object-group-protocol
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA protocol object-groups.
+show_command: show running-config object-group protocol
+min_asa_version: "9.16"
+block:
+  parent:
+    id: object_group_protocol
+    syntax: "object-group protocol {name}"
+    match: '^object-group protocol (?P<name>\S+)$'
+    identity: [name]
+    negate: "no object-group protocol {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: protocol_object
+      yaml_key: protocols
+      syntax: "protocol-object {protocol}"
+      match: '^ protocol-object (?P<protocol>\S+)$'
+      identity: [protocol]
+      repeatable: true
+      fields:
+        protocol:
+          type: string
+          required: true
+    - id: group_entry
+      yaml_key: groups
+      syntax: "group-object {name}"
+      match: '^ group-object (?P<name>\S+)$'
+      identity: [name]
+      repeatable: true
+      fields:
+        name:
+          type: string
+          required: true
+          references: object-group-protocol.name

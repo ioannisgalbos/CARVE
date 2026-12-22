@@ -1,0 +1,49 @@
+spec_version: 1
+section: ldap
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA LDAP attribute-maps referenced by AAA servers.
+show_command: show running-config ldap
+min_asa_version: "9.16"
+block:
+  parent:
+    id: ldap_attribute_map
+    syntax: "ldap attribute-map {name}"
+    match: '^ldap attribute-map (?P<name>\S+)$'
+    identity: [name]
+    negate: "no ldap attribute-map {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+  children:
+    - id: map_name
+      yaml_key: map_names
+      syntax: "map-name {ldap_attr} {cisco_attr}"
+      match: '^ map-name (?P<ldap_attr>\S+) (?P<cisco_attr>\S+)$'
+      identity: [ldap_attr, cisco_attr]
+      repeatable: true
+      fields:
+        ldap_attr:
+          type: string
+          required: true
+        cisco_attr:
+          type: string
+          required: true
+    - id: map_value
+      yaml_key: map_values
+      syntax: "map-value {ldap_attr} {ldap_value} {cisco_value}"
+      match: '^ map-value (?P<ldap_attr>\S+) (?P<ldap_value>\S+) (?P<cisco_value>\S+)$'
+      identity: [ldap_attr, ldap_value]
+      repeatable: true
+      fields:
+        ldap_attr:
+          type: string
+          required: true
+        ldap_value:
+          type: string
+          required: true
+        cisco_value:
+          type: string
+          required: true

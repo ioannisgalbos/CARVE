@@ -1,0 +1,24 @@
+spec_version: 1
+section: same-security-traffic
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA intra-interface and inter-interface same-security traffic permits.
+show_command: show running-config same-security-traffic
+min_asa_version: "9.16"
+commands:
+  - id: permit_inter_interface
+    syntax: "same-security-traffic permit inter-interface"
+    match: '^same-security-traffic permit inter-interface$'
+    negate: "no same-security-traffic permit inter-interface"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: permit_intra_interface
+    syntax: "same-security-traffic permit intra-interface"
+    match: '^same-security-traffic permit intra-interface$'
+    negate: "no same-security-traffic permit intra-interface"
+    fields:
+      enabled:
+        type: boolean
+        default: false
