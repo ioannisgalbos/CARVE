@@ -118,8 +118,8 @@ def test_netmiko_write_memory_checksum_fallback():
 def test_netmiko_snapshot_and_prune():
     s = NetmikoSession("127.0.0.1")
     conn = MagicMock()
-    conn.send_command_timing.side_effect = lambda cmd: (
-        "Destination filename [carve-backup]? " if cmd.startswith("copy") else ""
+    conn.send_command_timing.side_effect = lambda cmd, **_kw: (
+        "Source filename [running-config]? " if cmd.startswith("copy") else ""
     )
     listing = "\n".join(
         [f"{i}  -rwx  10  carve-backup-2026010{i}_000000.cfg" for i in range(1, 4)]

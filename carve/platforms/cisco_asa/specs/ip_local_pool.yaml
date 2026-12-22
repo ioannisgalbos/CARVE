@@ -4,7 +4,7 @@ platform: cisco_asa
 mode: flat_lines
 root_type: list
 description: Cisco ASA local IP address pools for VPN clients.
-show_command: show running-config ip
+show_command: show running-config ip local pool
 min_asa_version: "9.16"
 risks:
   - action: delete
