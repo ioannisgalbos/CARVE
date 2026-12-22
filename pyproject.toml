@@ -51,3 +51,9 @@ target-version = "py311"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["carve"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
