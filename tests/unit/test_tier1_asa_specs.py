@@ -122,7 +122,9 @@ def test_all_23_specs_parse_asa_920_fixture_cleanly():
     session = MockSession(running_config=ASA_920_FIXTURE)
 
     # Every single built-in spec should parse non-empty state from ASA_920_FIXTURE
-    for plugin in reg.list("cisco_asa"):
+    tier1 = [p for p in reg.list("cisco_asa") if p.tier == 1]
+    assert len(tier1) == 23
+    for plugin in tier1:
         state = plugin.fetch(session)
         has_cmds = any(bool(v) for v in state["commands"].values())
         has_blocks = bool(state["blocks"])
