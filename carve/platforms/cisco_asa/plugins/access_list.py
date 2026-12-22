@@ -25,6 +25,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionPlan,
@@ -583,6 +584,20 @@ class AccessListPlugin(AsaTier2Plugin):
         ]
 
 
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[list[dict[str, Any]] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict) or not current:
+            return None, [], []
+        items: list[dict[str, Any]] = []
+        for name in sorted(current):
+            entries = current[name]
+            if not entries:
+                continue
+            items.append({"name": name, "mode": "ordered", "entries": list(entries)})
+        return (items if items else None), [], []
+
+
 def _render_access_group(binding: dict[str, Any]) -> str:
     if binding.get("global"):
         return f"access-group {binding['access_list']} global"
@@ -767,3 +782,23 @@ class AccessGroupPlugin(AsaTier2Plugin):
                 )
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[list[dict[str, Any]] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, list) or not current:
+            return None, [], []
+        items: list[dict[str, Any]] = []
+        for entry in current:
+            if not isinstance(entry, dict) or not entry.get("access_list"):
+                continue
+            item: dict[str, Any] = {"access_list": entry["access_list"]}
+            if entry.get("global"):
+                item["global"] = True
+            else:
+                if entry.get("direction"):
+                    item["direction"] = entry["direction"]
+                if entry.get("interface"):
+                    item["interface"] = entry["interface"]
+            items.append(item)
+        return (items if items else None), [], []

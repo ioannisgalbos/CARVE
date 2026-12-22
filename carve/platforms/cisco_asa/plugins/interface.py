@@ -21,6 +21,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionPlan,
@@ -576,3 +577,34 @@ class InterfacePlugin(AsaTier2Plugin):
             )
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[list[dict[str, Any]] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict) or not current:
+            return None, [], []
+        items: list[dict[str, Any]] = []
+        for name in sorted(current):
+            raw = current[name]
+            if not isinstance(raw, dict):
+                continue
+            item: dict[str, Any] = {"name": name}
+            for key in (
+                "description",
+                "vlan",
+                "nameif",
+                "security_level",
+                "ip_address",
+                "netmask",
+                "standby_ip",
+                "channel_group",
+            ):
+                if raw.get(key) is not None:
+                    item[key] = raw[key]
+            for bkey in ("dhcp", "dhcp_setroute", "management_only", "shutdown"):
+                if raw.get(bkey):
+                    item[bkey] = True
+            if raw.get("ipv6_addresses"):
+                item["ipv6_addresses"] = list(raw["ipv6_addresses"])
+            items.append(item)
+        return (items if items else None), [], []

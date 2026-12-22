@@ -14,6 +14,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionPlan,
@@ -353,3 +354,25 @@ class GroupPolicyPlugin(AsaTier2Plugin):
                 )
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[list[dict[str, Any]] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict) or not current:
+            return None, [], []
+        items: list[dict[str, Any]] = []
+        for name in sorted(current):
+            raw = current[name]
+            if not isinstance(raw, dict):
+                continue
+            item: dict[str, Any] = {"name": name}
+            if raw.get("type"):
+                item["type"] = raw["type"]
+            attrs = list(raw.get("attributes") or [])
+            if attrs:
+                item["extra_attributes"] = attrs
+            webvpn_lines = list(raw.get("webvpn") or [])
+            if webvpn_lines:
+                item["webvpn"] = webvpn_lines
+            items.append(item)
+        return (items if items else None), [], []

@@ -18,6 +18,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionApplyResult,
@@ -355,3 +356,25 @@ class DapPlugin(AsaTier2Plugin):
             commands_sent=plan.commands(),
             output=output,
         )
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[dict[str, Any] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict):
+            return None, [], []
+        out: dict[str, Any] = {}
+        records = current.get("records") or {}
+        if records:
+            rec_list: list[dict[str, Any]] = []
+            for name in sorted(records):
+                attrs = list(records[name] or [])
+                entry: dict[str, Any] = {"name": name}
+                if attrs:
+                    entry["attributes"] = attrs
+                rec_list.append(entry)
+            if rec_list:
+                out["records"] = rec_list
+        xml_live = (current.get("dap_xml") or "").strip()
+        if xml_live:
+            out["dap_xml_content"] = xml_live
+        return (out if out else None), [], []

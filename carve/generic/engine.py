@@ -8,15 +8,19 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     SectionApplyResult,
     SectionPlan,
     SectionVerifyResult,
     ValidationIssue,
+    secret_env_var,
+    secret_placeholder,
 )
 from carve.core.plugin import BaseSectionPlugin, PlanContext, ValidationContext
 from carve.generic.parser import parse_running_config
 from carve.generic.renderer import (
+    is_masked_secret,
     normalize_record,
     record_identity,
     records_equal,
@@ -596,6 +600,163 @@ class SpecDrivenPlugin(BaseSectionPlugin):
                 else:
                     children[child.id] = [rec]
         return {"parent": parent_rec, "children": children}
+
+
+
+    # ---------------------------------------------------------- export_state
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[Any | None, list[ImportedSecret], list[str]]:
+        """Reverse-export parsed live state into schema-valid YAML desired state."""
+        if not isinstance(current, Mapping):
+            return None, [], []
+
+        cur_cmds: Mapping[str, list[dict[str, Any]]] = current.get("commands") or {}
+        cur_blocks: list[dict[str, Any]] = list(current.get("blocks") or [])
+        secrets: list[ImportedSecret] = []
+        warnings: list[str] = []
+
+        if self.spec.effective_root_type == "list":
+            if self.spec.mode == "hierarchical_block" and self.spec.block is not None:
+                items = [
+                    self._export_block(self.spec.block, blk, idx, host, secrets)
+                    for idx, blk in enumerate(cur_blocks)
+                ]
+                return (items if items else None), secrets, warnings
+            if self.spec.commands:
+                cmd = self.spec.commands[0]
+                recs = cur_cmds.get(cmd.id, [])
+                exported = [
+                    self._export_record(cmd, rec, f"[{idx}]", host, secrets, idx=idx)
+                    for idx, rec in enumerate(recs)
+                ]
+                return (exported if exported else None), secrets, warnings
+            return None, secrets, warnings
+
+        result: dict[str, Any] = {}
+        for cmd in self.spec.commands:
+            recs = cur_cmds.get(cmd.id, [])
+            if not recs:
+                continue
+            if cmd.is_boolean_toggle:
+                if any(r.get("enabled") for r in recs):
+                    result[cmd.key] = True
+            elif cmd.repeatable:
+                result[cmd.key] = [
+                    self._export_record(
+                        cmd, rec, f"{cmd.key}[{idx}]", host, secrets, idx=idx
+                    )
+                    for idx, rec in enumerate(recs)
+                ]
+            else:
+                result[cmd.key] = self._export_record(
+                    cmd, recs[0], cmd.key, host, secrets
+                )
+
+        if self.spec.block is not None and cur_blocks:
+            block_key = self.spec.block.yaml_key or "items"
+            result[block_key] = [
+                self._export_block(
+                    self.spec.block, blk, idx, host, secrets, prefix=f"{block_key}[{idx}]"
+                )
+                for idx, blk in enumerate(cur_blocks)
+            ]
+
+        return (result if result else None), secrets, warnings
+
+    def _export_record(
+        self,
+        cmd: CommandSpec,
+        rec: Mapping[str, Any],
+        path: str,
+        host: str,
+        secrets: list[ImportedSecret],
+        *,
+        idx: int | None = None,
+    ) -> Any:
+        if cmd.is_boolean_toggle:
+            return bool(rec.get("enabled", True))
+        out: dict[str, Any] = {}
+        for fname, fspec in cmd.fields.items():
+            if fname not in rec or rec[fname] is None:
+                continue
+            val = rec[fname]
+            if fspec.secret or is_masked_secret(val):
+                placeholder = secret_placeholder(host, self.name, fname, idx)
+                secrets.append(
+                    ImportedSecret(
+                        section=self.name,
+                        path=f"{path}.{fname}",
+                        placeholder=placeholder,
+                        env_var=secret_env_var(placeholder),
+                    )
+                )
+                val = placeholder
+            out[fname] = val
+        if (
+            cmd.single_field_name is not None
+            and len(out) == 1
+            and cmd.single_field_name in out
+        ):
+            return out[cmd.single_field_name]
+        return out
+
+    def _export_block(
+        self,
+        block: BlockSpec,
+        blk: Mapping[str, Any],
+        idx: int,
+        host: str,
+        secrets: list[ImportedSecret],
+        *,
+        prefix: str | None = None,
+    ) -> dict[str, Any]:
+        path_prefix = prefix or f"[{idx}]"
+        parent_fields = block.all_parent_fields()
+        parent_rec: Mapping[str, Any] = blk.get("parent") or {}
+        item: dict[str, Any] = {}
+        for fname, fspec in parent_fields.items():
+            if fname not in parent_rec or parent_rec[fname] is None:
+                continue
+            val = parent_rec[fname]
+            if fspec.secret or is_masked_secret(val):
+                placeholder = secret_placeholder(host, self.name, fname, idx)
+                secrets.append(
+                    ImportedSecret(
+                        section=self.name,
+                        path=f"{path_prefix}.{fname}",
+                        placeholder=placeholder,
+                        env_var=secret_env_var(placeholder),
+                    )
+                )
+                val = placeholder
+            item[fname] = val
+
+        children_map: Mapping[str, list[dict[str, Any]]] = blk.get("children") or {}
+        for child in block.children:
+            crecs = children_map.get(child.id, [])
+            if not crecs:
+                continue
+            if child.is_boolean_toggle:
+                if any(r.get("enabled") for r in crecs):
+                    item[child.key] = True
+            elif child.repeatable:
+                item[child.key] = [
+                    self._export_record(
+                        child,
+                        crec,
+                        f"{path_prefix}.{child.key}[{cidx}]",
+                        host,
+                        secrets,
+                        idx=cidx,
+                    )
+                    for cidx, crec in enumerate(crecs)
+                ]
+            else:
+                item[child.key] = self._export_record(
+                    child, crecs[0], f"{path_prefix}.{child.key}", host, secrets, idx=idx
+                )
+        return item
 
 
 # Alias matching the README architecture diagram

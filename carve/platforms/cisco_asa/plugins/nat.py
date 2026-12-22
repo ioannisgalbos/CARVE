@@ -18,6 +18,7 @@ from typing import Any
 from carve.core.models import (
     Change,
     ChangeAction,
+    ImportedSecret,
     RiskFlag,
     RiskSeverity,
     SectionPlan,
@@ -425,3 +426,30 @@ class NatPlugin(AsaTier2Plugin):
                 risks=risks,
             )
         ]
+
+    def export_state(
+        self, current: Any, host: str = ""
+    ) -> tuple[dict[str, Any] | None, list[ImportedSecret], list[str]]:
+        if not isinstance(current, dict):
+            return None, [], []
+        out: dict[str, Any] = {}
+        for bucket in ("before_auto", "after_auto"):
+            rules = current.get(bucket) or []
+            if rules:
+                out[bucket] = [
+                    {
+                        "source_interface": r["source_interface"],
+                        "destination_interface": r["destination_interface"],
+                        "rule": r["body"],
+                    }
+                    for r in rules
+                    if isinstance(r, dict) and r.get("body")
+                ]
+        obj_nat = current.get("object_nat") or {}
+        if obj_nat:
+            out["object_nat"] = [
+                {"object": obj_name, "rule": obj_nat[obj_name]}
+                for obj_name in sorted(obj_nat)
+                if obj_nat[obj_name]
+            ]
+        return (out if out else None), [], []
