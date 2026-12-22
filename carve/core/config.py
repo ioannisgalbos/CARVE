@@ -50,6 +50,13 @@ DEFAULT_MERGE_BY_KEY: dict[str, str] = {
     "aaa-server": "tag",
     "ldap": "name",
     "cert-map": "name",
+    "interface": "name",
+    "access-list": "name",
+    "group-policy": "name",
+    "tunnel-group": "name",
+    "trustpoints": "name",
+    "records": "name",
+    "object_nat": "object",
 }
 
 

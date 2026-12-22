@@ -1,0 +1,53 @@
+"""Cisco ASA Tier-2 specialized plugins."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from carve.platforms.cisco_asa.plugins.access_list import AccessGroupPlugin, AccessListPlugin
+from carve.platforms.cisco_asa.plugins.boot_image import BootImagePlugin
+from carve.platforms.cisco_asa.plugins.crypto_pki import CryptoPkiPlugin
+from carve.platforms.cisco_asa.plugins.dap import DapPlugin
+from carve.platforms.cisco_asa.plugins.failover import FailoverPlugin
+from carve.platforms.cisco_asa.plugins.group_policy import GroupPolicyPlugin
+from carve.platforms.cisco_asa.plugins.interface import InterfacePlugin
+from carve.platforms.cisco_asa.plugins.nat import NatPlugin
+from carve.platforms.cisco_asa.plugins.tunnel_group import TunnelGroupPlugin
+from carve.platforms.cisco_asa.plugins.webvpn import WebvpnPlugin
+
+TIER2_PLUGIN_CLASSES = (
+    InterfacePlugin,
+    AccessListPlugin,
+    AccessGroupPlugin,
+    NatPlugin,
+    GroupPolicyPlugin,
+    TunnelGroupPlugin,
+    DapPlugin,
+    WebvpnPlugin,
+    CryptoPkiPlugin,
+    FailoverPlugin,
+    BootImagePlugin,
+)
+
+
+def register_tier2_plugins(registry: Any) -> None:
+    """Register all built-in Cisco ASA Tier-2 specialized plugins."""
+    for plugin_cls in TIER2_PLUGIN_CLASSES:
+        registry.register(plugin_cls())
+
+
+__all__ = [
+    "AccessGroupPlugin",
+    "AccessListPlugin",
+    "BootImagePlugin",
+    "CryptoPkiPlugin",
+    "DapPlugin",
+    "FailoverPlugin",
+    "GroupPolicyPlugin",
+    "InterfacePlugin",
+    "NatPlugin",
+    "TIER2_PLUGIN_CLASSES",
+    "TunnelGroupPlugin",
+    "WebvpnPlugin",
+    "register_tier2_plugins",
+]
