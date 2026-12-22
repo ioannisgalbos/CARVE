@@ -232,14 +232,20 @@ class NetmikoSession:
     def create_snapshot(self, when: datetime | None = None) -> str:
         target = snapshot_name(when, self.filesystem)
         conn = self._require()
-        output = conn.send_command_timing(f"copy running-config {target}")
+        cmd = f"copy /noconfirm running-config {target}"
+        output = conn.send_command_timing(cmd, read_timeout=60)
         for _ in range(3):
             low = output.lower()
-            if "destination filename" in low or "overwrite" in low or "[confirm]" in low:
-                output += conn.send_command_timing("\n")
+            if (
+                "source filename" in low
+                or "destination filename" in low
+                or "overwrite" in low
+                or "[confirm]" in low
+            ):
+                output += conn.send_command_timing("\n", read_timeout=60)
             else:
                 break
-        check_asa_response(output, f"copy running-config {target}")
+        check_asa_response(output, cmd)
         return target
 
     def list_snapshots(self) -> list[str]:
