@@ -1,0 +1,89 @@
+spec_version: 1
+section: object-group-service
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA service object-groups (typed tcp/udp/tcp-udp and enhanced).
+show_command: show running-config object-group service
+min_asa_version: "9.16"
+depends_on: [object-service]
+risks:
+  - action: delete
+    code: REMOVAL
+    severity: medium
+    message: "Removing service object-group '{target}'."
+block:
+  parent:
+    id: object_group_service
+    syntax: "object-group service {name} [{protocol}]"
+    match: '^object-group service (?P<name>\S+)(?: (?P<protocol>tcp-udp|tcp|udp))?$'
+    identity: [name]
+    negate: "no object-group service {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+    protocol:
+      type: enum
+      values: [tcp, udp, tcp-udp]
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: port_object
+      yaml_key: port_objects
+      syntax: "port-object {operator} {port}"
+      match: '^ port-object (?P<operator>eq|range) (?P<port>.+)$'
+      identity: [operator, port]
+      repeatable: true
+      fields:
+        operator:
+          type: enum
+          values: [eq, range]
+          required: true
+        port:
+          type: string
+          required: true
+    - id: object_ref
+      yaml_key: objects
+      syntax: "service-object object {name}"
+      match: '^ service-object object (?P<name>\S+)$'
+      identity: [name]
+      repeatable: true
+      fields:
+        name:
+          type: string
+          required: true
+          references: object-service.name
+    - id: service_object
+      yaml_key: service_objects
+      syntax: "service-object {protocol} [destination {dest_op} {dest_port}]"
+      match: '^ service-object (?P<protocol>\S+)(?: destination (?P<dest_op>eq|gt|lt|neq|range) (?P<dest_port>.+))?$'
+      identity: [protocol, dest_op, dest_port]
+      repeatable: true
+      fields:
+        protocol:
+          type: string
+          required: true
+        dest_op:
+          type: enum
+          values: [eq, gt, lt, neq, range]
+        dest_port:
+          type: string
+    - id: group_entry
+      yaml_key: groups
+      syntax: "group-object {name}"
+      match: '^ group-object (?P<name>\S+)$'
+      identity: [name]
+      repeatable: true
+      fields:
+        name:
+          type: string
+          required: true
+          references: object-group-service.name

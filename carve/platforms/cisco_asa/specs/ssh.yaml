@@ -1,0 +1,73 @@
+spec_version: 1
+section: ssh
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA SSH management access, version, timeout, and SCP settings.
+show_command: show running-config ssh
+min_asa_version: "9.16"
+depends_on: [interface]
+risks:
+  - action: delete
+    code: MGMT_ACCESS
+    severity: high
+    message: "Removing SSH rule '{target}' may lock out management access."
+commands:
+  - id: ssh_version
+    yaml_key: version
+    syntax: "ssh version {version}"
+    match: '^ssh version (?P<version>1|2)$'
+    negate: "no ssh version"
+    fields:
+      version:
+        type: integer
+        min: 1
+        max: 2
+        required: true
+  - id: ssh_timeout
+    yaml_key: timeout
+    syntax: "ssh timeout {minutes}"
+    match: '^ssh timeout (?P<minutes>\d+)$'
+    negate: "no ssh timeout"
+    fields:
+      minutes:
+        type: integer
+        min: 1
+        max: 60
+        required: true
+  - id: ssh_scopy_enable
+    yaml_key: scopy_enable
+    syntax: "ssh scopy enable"
+    match: '^ssh scopy enable$'
+    negate: "no ssh scopy enable"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: ssh_key_exchange
+    yaml_key: key_exchange_group
+    syntax: "ssh key-exchange group {group}"
+    match: '^ssh key-exchange group (?P<group>\S+)$'
+    negate: "no ssh key-exchange group"
+    fields:
+      group:
+        type: enum
+        values: [dh-group1-sha1, dh-group14-sha1, dh-group14-sha256, dh-group15-sha512, dh-group16-sha512]
+        required: true
+  - id: ssh_allow
+    yaml_key: allowed_hosts
+    syntax: "ssh {network} {netmask} {interface}"
+    match: '^ssh (?P<network>(?:\d+\.){3}\d+) (?P<netmask>(?:\d+\.){3}\d+) (?P<interface>\S+)$'
+    identity: [network, netmask, interface]
+    repeatable: true
+    negate: "no ssh {network} {netmask} {interface}"
+    fields:
+      network:
+        type: ipv4
+        required: true
+      netmask:
+        type: netmask
+        required: true
+      interface:
+        type: string
+        required: true
+        references: interface.nameif

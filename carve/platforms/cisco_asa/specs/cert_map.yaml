@@ -1,0 +1,42 @@
+spec_version: 1
+section: cert-map
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA X.509 certificate maps for VPN tunnel-group matching.
+show_command: show running-config crypto ca certificate map
+min_asa_version: "9.16"
+block:
+  parent:
+    id: cert_map
+    syntax: "crypto ca certificate map {name} {priority}"
+    match: '^crypto ca certificate map (?P<name>\S+) (?P<priority>\d+)$'
+    identity: [name, priority]
+    negate: "no crypto ca certificate map {name} {priority}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+    priority:
+      type: integer
+      min: 1
+      max: 65535
+      required: true
+  children:
+    - id: rule
+      yaml_key: rules
+      syntax: "{field} {operator} {value}"
+      match: '^ (?P<field>issuer-name|subject-name|alt-subject-name|extended-key-usage) (?P<operator>eq|ne|co|nc|attr \S+ (?:eq|ne|co|nc)) (?P<value>.+)$'
+      identity: [field, operator, value]
+      repeatable: true
+      fields:
+        field:
+          type: enum
+          values: [issuer-name, subject-name, alt-subject-name, extended-key-usage]
+          required: true
+        operator:
+          type: string
+          required: true
+        value:
+          type: string
+          required: true

@@ -1,0 +1,34 @@
+spec_version: 1
+section: service-policy
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA MPF global and per-interface service-policy bindings.
+show_command: show running-config service-policy
+min_asa_version: "9.16"
+depends_on: [policy-map, interface]
+commands:
+  - id: global_policy
+    syntax: "service-policy {policy_map} global"
+    match: '^service-policy (?P<policy_map>\S+) global$'
+    negate: "no service-policy {policy_map} global"
+    fields:
+      policy_map:
+        type: string
+        required: true
+        references: policy-map.name
+  - id: interface_policy
+    yaml_key: interface_policies
+    syntax: "service-policy {policy_map} interface {interface}"
+    match: '^service-policy (?P<policy_map>\S+) interface (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no service-policy {policy_map} interface {interface}"
+    fields:
+      policy_map:
+        type: string
+        required: true
+        references: policy-map.name
+      interface:
+        type: string
+        required: true
+        references: interface.nameif

@@ -23,11 +23,18 @@ class DependencyDAG:
             self.add(name, deps)
 
     @classmethod
-    def from_plugins(cls, plugins: Iterable[object]) -> DependencyDAG:
+    def from_plugins(
+        cls, plugins: Iterable[object], *, ignore_missing: bool = False
+    ) -> DependencyDAG:
+        plugin_list = list(plugins)
+        known = {p.name for p in plugin_list}  # type: ignore[attr-defined]
         dag = cls()
-        for plugin in plugins:
+        for plugin in plugin_list:
             # type: ignore[attr-defined]
-            dag.add(plugin.name, tuple(getattr(plugin, "depends_on", ()) or ()))
+            deps = tuple(getattr(plugin, "depends_on", ()) or ())
+            if ignore_missing:
+                deps = tuple(d for d in deps if d in known)
+            dag.add(plugin.name, deps)  # type: ignore[attr-defined]
         return dag
 
     def add(self, name: str, depends_on: Iterable[str] = ()) -> None:

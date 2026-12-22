@@ -1,19 +1,25 @@
 """Cisco ASA platform namespace.
 
-Milestone 2 adds Tier-1 declarative specs (``specs/``) and Milestone 3 adds
-Tier-2 specialized plugins (``plugins/``). Both register here.
+Milestone 2 adds Tier-1 declarative specs (specs/) and Milestone 3 adds
+Tier-2 specialized plugins (plugins/). Both register here.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
+
+from carve.generic.engine import SpecDrivenPlugin
+from carve.generic.spec import Tier1Spec, load_specs_from_dir
 
 PLATFORM = "cisco_asa"
 NETMIKO_DEVICE_TYPE = "cisco_asa"
 FILESYSTEM = "disk0:"
+SPECS_DIR = Path(__file__).parent / "specs"
 
 # Declared ASA dependency chains (README section 3.4). Used by later milestones to
-# cross-check spec/plugin ``depends_on`` declarations.
+# cross-check spec/plugin depends_on declarations.
 SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "interface": (),
     "object": (),
@@ -39,8 +45,19 @@ SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
 }
 
 
-def register(registry: Any) -> None:
-    """Register all ASA section plugins/specs with the registry."""
-    # Milestone 2: Tier-1 spec-driven GenericSectionPlugin instances.
-    # Milestone 3: Tier-2 specialized plugins.
-    return None
+def load_builtin_specs() -> list[Tier1Spec]:
+    """Load all built-in Cisco ASA Tier-1 YAML specs."""
+    return load_specs_from_dir(SPECS_DIR)
+
+
+def register(
+    registry: Any,
+    custom_spec_dirs: Iterable[str | Path] | None = None,
+) -> None:
+    """Register all Cisco ASA Tier-1 specs (and optional user spec dirs)."""
+    for spec in load_builtin_specs():
+        registry.register(SpecDrivenPlugin(spec))
+    for extra_dir in custom_spec_dirs or ():
+        for spec in load_specs_from_dir(extra_dir):
+            registry.unregister(spec.platform, spec.section)
+            registry.register(SpecDrivenPlugin(spec))

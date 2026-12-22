@@ -1,0 +1,95 @@
+spec_version: 1
+section: snmp
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA SNMP server settings, groups, and hosts (community strings masked).
+show_command: show running-config snmp-server
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: snmp_enable
+    yaml_key: enable
+    syntax: "snmp-server enable"
+    match: '^snmp-server enable$'
+    negate: "no snmp-server enable"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: snmp_location
+    yaml_key: location
+    syntax: "snmp-server location {location}"
+    match: '^snmp-server location (?P<location>.+)$'
+    negate: "no snmp-server location"
+    fields:
+      location:
+        type: string
+        max_length: 127
+        required: true
+  - id: snmp_contact
+    yaml_key: contact
+    syntax: "snmp-server contact {contact}"
+    match: '^snmp-server contact (?P<contact>.+)$'
+    negate: "no snmp-server contact"
+    fields:
+      contact:
+        type: string
+        max_length: 127
+        required: true
+  - id: snmp_community
+    yaml_key: community
+    syntax: "snmp-server community {community}"
+    match: '^snmp-server community (?P<community>\S+)$'
+    negate: "no snmp-server community"
+    fields:
+      community:
+        type: secret_ref
+        secret: true
+        required: true
+  - id: snmp_group
+    yaml_key: groups
+    syntax: "snmp-server group {name} {version} {security_level}"
+    match: '^snmp-server group (?P<name>\S+) (?P<version>v3) (?P<security_level>noauth|auth|priv)$'
+    identity: [name]
+    repeatable: true
+    negate: "no snmp-server group {name} {version} {security_level}"
+    fields:
+      name:
+        type: string
+        required: true
+      version:
+        type: enum
+        values: [v3]
+        default: v3
+      security_level:
+        type: enum
+        values: [noauth, auth, priv]
+        required: true
+  - id: snmp_host
+    yaml_key: hosts
+    syntax: "snmp-server host {interface} {address} [poll] [trap] community {community} [version {version}]"
+    match: '^snmp-server host (?P<interface>\S+) (?P<address>\S+)(?P<poll> poll)?(?P<trap> trap)? community (?P<community>\S+)(?: version (?P<version>1|2c))?$'
+    identity: [interface, address]
+    repeatable: true
+    negate: "no snmp-server host {interface} {address}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+      address:
+        type: [ipv4, ipv6]
+        required: true
+      poll:
+        type: boolean
+        default: false
+      trap:
+        type: boolean
+        default: false
+      community:
+        type: secret_ref
+        secret: true
+        required: true
+      version:
+        type: enum
+        values: ["1", "2c"]

@@ -1,0 +1,77 @@
+spec_version: 1
+section: object-network
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA named network objects (host, subnet, range, FQDN).
+show_command: show running-config object network
+min_asa_version: "9.16"
+risks:
+  - action: delete
+    code: REMOVAL
+    severity: medium
+    message: "Removing network object '{target}' (must not be referenced by groups, ACLs, or NAT)."
+block:
+  parent:
+    id: object_network
+    syntax: "object network {name}"
+    match: '^object network (?P<name>\S+)$'
+    identity: [name]
+    negate: "no object network {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: host
+      syntax: "host {address}"
+      match: '^ host (?P<address>\S+)$'
+      group: address_form
+      fields:
+        address:
+          type: [ipv4, ipv6]
+          required: true
+    - id: subnet
+      syntax: "subnet {network} {netmask}"
+      match: '^ subnet (?P<network>\S+) (?P<netmask>\S+)$'
+      group: address_form
+      fields:
+        network:
+          type: [ipv4, ipv6]
+          required: true
+        netmask:
+          type: [netmask, prefix_length]
+          required: true
+    - id: range
+      syntax: "range {start} {end}"
+      match: '^ range (?P<start>\S+) (?P<end>\S+)$'
+      group: address_form
+      fields:
+        start:
+          type: [ipv4, ipv6]
+          required: true
+        end:
+          type: [ipv4, ipv6]
+          required: true
+    - id: fqdn
+      syntax: "fqdn [{family}] {fqdn}"
+      match: '^ fqdn(?: (?P<family>v4|v6))? (?P<fqdn>\S+)$'
+      group: address_form
+      fields:
+        fqdn:
+          type: hostname
+          required: true
+        family:
+          type: enum
+          values: [v4, v6]
+  rules:
+    exactly_one_of_group: address_form

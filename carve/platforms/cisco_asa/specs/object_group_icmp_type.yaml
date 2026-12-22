@@ -1,0 +1,50 @@
+spec_version: 1
+section: object-group-icmp-type
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA ICMP-type object-groups.
+show_command: show running-config object-group icmp-type
+min_asa_version: "9.16"
+block:
+  parent:
+    id: object_group_icmp_type
+    syntax: "object-group icmp-type {name}"
+    match: '^object-group icmp-type (?P<name>\S+)$'
+    identity: [name]
+    negate: "no object-group icmp-type {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: icmp_object
+      yaml_key: icmp_types
+      syntax: "icmp-object {icmp_type}"
+      match: '^ icmp-object (?P<icmp_type>\S+)$'
+      identity: [icmp_type]
+      repeatable: true
+      fields:
+        icmp_type:
+          type: string
+          required: true
+    - id: group_entry
+      yaml_key: groups
+      syntax: "group-object {name}"
+      match: '^ group-object (?P<name>\S+)$'
+      identity: [name]
+      repeatable: true
+      fields:
+        name:
+          type: string
+          required: true
+          references: object-group-icmp-type.name

@@ -1,0 +1,73 @@
+spec_version: 1
+section: ntp
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA NTP servers and authentication keys.
+show_command: show running-config ntp
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: ntp_authenticate
+    yaml_key: authenticate
+    syntax: "ntp authenticate"
+    match: '^ntp authenticate$'
+    negate: "no ntp authenticate"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: ntp_trusted_key
+    yaml_key: trusted_keys
+    syntax: "ntp trusted-key {key_id}"
+    match: '^ntp trusted-key (?P<key_id>\d+)$'
+    identity: [key_id]
+    repeatable: true
+    negate: "no ntp trusted-key {key_id}"
+    fields:
+      key_id:
+        type: integer
+        min: 1
+        max: 4294967295
+        required: true
+  - id: ntp_authentication_key
+    yaml_key: authentication_keys
+    syntax: "ntp authentication-key {key_id} {algorithm} {key_value}"
+    match: '^ntp authentication-key (?P<key_id>\d+) (?P<algorithm>md5|sha1|sha256|sha512|cmac) (?P<key_value>\S+)$'
+    identity: [key_id]
+    repeatable: true
+    negate: "no ntp authentication-key {key_id}"
+    fields:
+      key_id:
+        type: integer
+        min: 1
+        max: 4294967295
+        required: true
+      algorithm:
+        type: enum
+        values: [md5, sha1, sha256, sha512, cmac]
+        default: md5
+      key_value:
+        type: secret_ref
+        secret: true
+        required: true
+  - id: ntp_server
+    yaml_key: servers
+    syntax: "ntp server {address} [key {key_id}] [source {source_if}] [prefer]"
+    match: '^ntp server (?P<address>\S+)(?: key (?P<key_id>\d+))?(?: source (?P<source_if>\S+))?(?P<prefer> prefer)?$'
+    identity: [address]
+    repeatable: true
+    negate: "no ntp server {address}"
+    fields:
+      address:
+        type: [ipv4, ipv6, hostname]
+        required: true
+      key_id:
+        type: integer
+        min: 1
+        max: 4294967295
+      source_if:
+        type: string
+        references: interface.nameif
+      prefer:
+        type: boolean
+        default: false

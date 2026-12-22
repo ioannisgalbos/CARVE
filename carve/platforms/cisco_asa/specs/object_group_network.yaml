@@ -1,0 +1,80 @@
+spec_version: 1
+section: object-group-network
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA network object-groups (hosts, subnets, object refs, nested groups).
+show_command: show running-config object-group network
+min_asa_version: "9.16"
+depends_on: [object-network]
+risks:
+  - action: delete
+    code: REMOVAL
+    severity: medium
+    message: "Removing network object-group '{target}'."
+block:
+  parent:
+    id: object_group_network
+    syntax: "object-group network {name}"
+    match: '^object-group network (?P<name>\S+)$'
+    identity: [name]
+    negate: "no object-group network {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: host_entry
+      yaml_key: hosts
+      syntax: "network-object host {address}"
+      match: '^ network-object host (?P<address>\S+)$'
+      identity: [address]
+      repeatable: true
+      fields:
+        address:
+          type: [ipv4, ipv6]
+          required: true
+    - id: object_entry
+      yaml_key: objects
+      syntax: "network-object object {name}"
+      match: '^ network-object object (?P<name>\S+)$'
+      identity: [name]
+      repeatable: true
+      fields:
+        name:
+          type: string
+          required: true
+          references: object-network.name
+    - id: subnet_entry
+      yaml_key: subnets
+      syntax: "network-object {network} {netmask}"
+      match: '^ network-object (?P<network>\S+) (?P<netmask>\S+)$'
+      identity: [network, netmask]
+      repeatable: true
+      fields:
+        network:
+          type: [ipv4, ipv6]
+          required: true
+        netmask:
+          type: [netmask, prefix_length]
+          required: true
+    - id: group_entry
+      yaml_key: groups
+      syntax: "group-object {name}"
+      match: '^ group-object (?P<name>\S+)$'
+      identity: [name]
+      repeatable: true
+      fields:
+        name:
+          type: string
+          required: true
+          references: object-group-network.name

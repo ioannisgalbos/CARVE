@@ -1,0 +1,53 @@
+spec_version: 1
+section: object-service
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA named service objects.
+show_command: show running-config object service
+min_asa_version: "9.16"
+risks:
+  - action: delete
+    code: REMOVAL
+    severity: medium
+    message: "Removing service object '{target}'."
+block:
+  parent:
+    id: object_service
+    syntax: "object service {name}"
+    match: '^object service (?P<name>\S+)$'
+    identity: [name]
+    negate: "no object service {name}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: service
+      syntax: "service {protocol} [source {source_op} {source_port}] [destination {dest_op} {dest_port}]"
+      match: '^ service (?P<protocol>\S+)(?: source (?P<source_op>eq|gt|lt|neq|range) (?P<source_port>\S+(?: \S+)?))?(?: destination (?P<dest_op>eq|gt|lt|neq|range) (?P<dest_port>\S+(?: \S+)?))?$'
+      fields:
+        protocol:
+          type: string
+          required: true
+        source_op:
+          type: enum
+          values: [eq, gt, lt, neq, range]
+        source_port:
+          type: string
+        dest_op:
+          type: enum
+          values: [eq, gt, lt, neq, range]
+        dest_port:
+          type: string
+  rules:
+    at_least_one_child: true

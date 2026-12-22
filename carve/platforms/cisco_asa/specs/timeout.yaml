@@ -1,0 +1,22 @@
+spec_version: 1
+section: timeout
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA connection, xlate, and session timeouts.
+show_command: show running-config timeout
+min_asa_version: "9.16"
+commands:
+  - id: timeout_entry
+    yaml_key: entries
+    syntax: "timeout {name} {value}"
+    match: '^timeout (?P<name>\S+) (?P<value>.+)$'
+    identity: [name]
+    repeatable: true
+    negate: "no timeout {name}"
+    fields:
+      name:
+        type: string
+        required: true
+      value:
+        type: string
+        required: true
