@@ -4,6 +4,13 @@ All notable changes to CARVE are documented in this file.
 
 ## [1.0.0] - 2026-12-22
 
+### Operator Reporting, Deploy Logging & Deployment Models
+- Operator-friendly terminal reporting (`carve/reporting.py`) across `validate`, `plan`, `apply`, `verify`, `import`, and `snapshot` with aligned summary tables, status badges, elapsed duration, snapshot/restore footers, bold final status banners, and automatic ANSI stripping when piped
+- `carve plan --out <file>` to display the operator summary table while saving the redacted, hash-verified plan JSON to disk
+- `carve apply --log-dir <dir>` to write plain-text, ANSI-free, secret-redacted `deploy_YYYYMMDD_HHMMSS.log` audit logs
+- Concise human error hints for SSH authentication failures, missing `CARVE_SECRET_*` variables, connection timeouts/refusals, and stale `plan_hash` files (while keeping `--json` contracts unchanged)
+- **Deployment Models** guide in `README.md` documenting the dedicated deploy server + PR validation gate workflow (Jenkinsfile, GitHub Actions, restricted `/etc/carve/secrets.env`, and ready-to-use `bin/deploy` wrapper script)
+
 ### Milestone 1 — Core Engine, Secrets, DAG & Transport
 - 4-layer GitOps config merge (`defaults` -> `envs` -> `groups` -> `devices`)
 - Pluggable secret backends (`env`, `sops`, `vault`, `gpg`) with recursive redaction

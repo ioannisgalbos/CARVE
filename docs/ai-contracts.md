@@ -8,6 +8,13 @@ edit YAML -> carve validate -> carve plan --json -> human approval -> carve appl
 
 Agents propose declarative YAML validated against CARVE's JSON Schemas. **CARVE never accepts free-form CLI from an AI agent.**
 
+## Operator Output vs. Machine-Readable `--json`
+
+- **Default terminal output** (without `--json`) is formatted for human operators with aligned summary tables, status badges, elapsed durations, snapshot/restore hints, and concise error hints. ANSI colour codes are automatically stripped when stdout/stderr is not a TTY.
+- **`carve plan --out <file>`** renders the operator summary table to stdout while writing the exact deterministic, secret-redacted plan JSON (with `plan_hash`) to `<file>`.
+- **`carve apply --log-dir <dir>`** writes a plain-text, ANSI-free, secret-redacted `deploy_YYYYMMDD_HHMMSS.log` audit file capturing the deploy/verify tables, commands sent, and rollback instructions.
+- **`--json` contracts (`schema_version: "1.0"`)** are unchanged and remain strictly backward-compatible for CI pipelines and AI agents.
+
 ## Determinism & Secret Redaction Guarantees
 
 Every `--json` command guarantees:

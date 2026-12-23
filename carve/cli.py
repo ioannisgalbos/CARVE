@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -14,8 +15,27 @@ from rich.table import Table
 from carve import __version__
 from carve.core.engine import Engine, load_plan_file
 from carve.core.errors import CarveError
-from carve.core.models import ApplyResult, ImportResult, Plan, ValidationReport, VerifyResult
+from carve.core.models import ValidationReport, VerifyResult
 from carve.core.secrets import redact_structure
+from carve.reporting import (
+    make_console,
+    render_apply,
+    render_error,
+    render_import,
+    render_plan,
+    render_snapshot,
+    render_validate,
+    render_verify,
+    write_apply_log,
+)
+
+__all__ = [
+    "app",
+    "emit_json",
+    "render_apply",
+    "render_import",
+    "render_plan",
+]
 
 app = typer.Typer(
     name="carve",
@@ -59,22 +79,26 @@ def _main(
     pass
 
 
-def emit_json(payload: Any, secrets: set[str] | None = None) -> None:
+def _serialize_json(payload: Any, secrets: set[str] | None = None) -> str:
     if secrets:
         payload = redact_structure(payload, secrets)
-    sys.stdout.write(json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False) + "\n")
+    return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+
+
+def emit_json(payload: Any, secrets: set[str] | None = None) -> None:
+    sys.stdout.write(_serialize_json(payload, secrets))
 
 
 def _fail(exc: Exception, as_json: bool) -> None:
     if as_json:
         emit_json({"ok": False, "error": str(exc), "error_type": type(exc).__name__})
     else:
-        Console(stderr=True).print(f"[red]Error:[/red] {exc}")
+        render_error(exc, make_console(stderr=True))
     raise typer.Exit(code=2)
 
 
 def _console(as_json: bool) -> Console:
-    return Console(stderr=as_json)
+    return make_console(stderr=as_json)
 
 
 # ------------------------------------------------------------------ validate
@@ -87,48 +111,20 @@ def validate(
     json_output: JsonOpt = False,
 ) -> None:
     """Offline validation: metadata, schemas and cross-references."""
+    t0 = time.monotonic()
     try:
         report: ValidationReport = Engine(config_dir).validate(env=env, host=host, sections=section)
     except CarveError as exc:
         _fail(exc, json_output)
+    elapsed = time.monotonic() - t0
     if json_output:
         emit_json(report.model_dump(mode="json"))
     else:
-        console = _console(False)
-        for issue in report.issues:
-            colour = "red" if issue.severity == "error" else "yellow"
-            where = f"{issue.host}: " if issue.host else ""
-            console.print(
-                f"[{colour}]{issue.severity}[/{colour}] {where}{issue.section}: {issue.message}"
-            )
-        status = "[green]valid[/green]" if report.valid else "[red]invalid[/red]"
-        console.print(f"Validation {status} for {len(report.hosts)} host(s).")
+        render_validate(report, _console(False), elapsed_s=elapsed)
     raise typer.Exit(code=0 if report.valid else 1)
 
 
 # ---------------------------------------------------------------------- plan
-def render_plan(plan: Plan, console: Console) -> None:
-    console.print(f"[bold]Plan for {plan.host}[/bold] ({plan.platform})  hash={plan.plan_hash}")
-    if plan.is_empty:
-        console.print("No changes. Device matches desired state.")
-    for sp in plan.sections:
-        console.print(f"\n[{sp.order}] {sp.phase}: {sp.section}")
-        for change in sp.changes:
-            console.print(f"  {change.action.value:<7} {change.target}")
-            for cmd in change.commands:
-                prefix = "-" if change.action.value == "delete" else "+"
-                console.print(f"      {prefix} {cmd}")
-    s = plan.summary
-    console.print(
-        f"\nSummary: add={s.add} update={s.update} delete={s.delete} "
-        f"reorder={s.reorder} risks={s.risks}"
-    )
-    for risk in plan.risks:
-        console.print(
-            f"  [yellow]{risk.severity.value}[/yellow] {risk.code} ({risk.section}): {risk.message}"
-        )
-
-
 @app.command()
 def plan(
     config_dir: ConfigDir = Path("."),
@@ -136,45 +132,44 @@ def plan(
     host: HostOpt = None,
     section: SectionOpt = None,
     json_output: JsonOpt = False,
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            "-o",
+            help="Write the redacted, hash-verified plan JSON to this file.",
+        ),
+    ] = None,
 ) -> None:
     """Read-only: compute the exact CLI diff against live state."""
+    t0 = time.monotonic()
     try:
         engine = Engine(config_dir)
         plans = engine.plan(env=env, host=host, sections=section)
     except CarveError as exc:
         _fail(exc, json_output)
+    elapsed = time.monotonic() - t0
+
+    secrets = engine.secret_values()
+    payload_list = [p.model_dump(mode="json") for p in plans]
+    payload: Any = payload_list[0] if len(payload_list) == 1 else payload_list
+
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(_serialize_json(payload, secrets), encoding="utf-8")
+
     if json_output:
-        payload = [p.model_dump(mode="json") for p in plans]
-        emit_json(payload[0] if len(payload) == 1 else payload, engine.secret_values())
+        emit_json(payload, secrets)
     else:
         console = _console(False)
-        for p in plans:
-            render_plan(p, console)
+        for idx, p in enumerate(plans):
+            if idx > 0:
+                console.print("")
+            render_plan(p, console, saved_to=out, elapsed_s=elapsed)
     raise typer.Exit(code=0)
 
 
 # --------------------------------------------------------------------- apply
-def render_apply(result: ApplyResult, console: Console) -> None:
-    mode = " (dry-run)" if result.dry_run else ""
-    status = "[green]success[/green]" if result.success else "[red]failed[/red]"
-    console.print(f"Apply {status} for {result.host}{mode}")
-    if result.snapshot:
-        console.print(f"  snapshot: {result.snapshot}")
-    for sr in result.sections:
-        console.print(f"  {sr.phase}: {sr.section} ({len(sr.commands_sent)} command(s))")
-        if result.dry_run:
-            for cmd in sr.commands_sent:
-                console.print(f"      {cmd}")
-    if result.verified is not None:
-        console.print(f"  verified: {result.verified}")
-    if result.saved is not None:
-        console.print(f"  saved: {result.saved}")
-    for err in result.errors:
-        console.print(f"  [red]{err}[/red]")
-    if result.restore_hint:
-        console.print(f"  restore: {result.restore_hint}")
-
-
 @app.command()
 def apply(
     config_dir: ConfigDir = Path("."),
@@ -197,8 +192,16 @@ def apply(
     no_save: Annotated[
         bool, typer.Option("--no-save", help="Do not run write memory afterwards.")
     ] = False,
+    log_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--log-dir",
+            help="Directory for plain-text timestamped deploy logs (no ANSI, secrets redacted).",
+        ),
+    ] = None,
 ) -> None:
     """Snapshot, two-phase apply, verify, write memory."""
+    t0 = time.monotonic()
     try:
         if plan_file is not None:
             load_plan_file(plan_file)
@@ -214,13 +217,22 @@ def apply(
         )
     except CarveError as exc:
         _fail(exc, json_output)
+    elapsed = time.monotonic() - t0
+    secrets = engine.secret_values()
+
+    log_path: Path | None = None
+    if log_dir is not None:
+        log_path = write_apply_log(results, log_dir, elapsed_s=elapsed, secrets=secrets)
+
     ok = all(r.success for r in results)
     if json_output:
-        emit_json([r.model_dump(mode="json") for r in results], engine.secret_values())
+        emit_json([r.model_dump(mode="json") for r in results], secrets)
     else:
         console = _console(False)
-        for r in results:
-            render_apply(r, console)
+        for idx, r in enumerate(results):
+            if idx > 0:
+                console.print("")
+            render_apply(r, console, elapsed_s=elapsed, log_file=log_path)
     raise typer.Exit(code=0 if ok else 1)
 
 
@@ -234,47 +246,26 @@ def verify(
     json_output: JsonOpt = False,
 ) -> None:
     """Read-only drift check."""
+    t0 = time.monotonic()
     try:
         engine = Engine(config_dir)
         results: list[VerifyResult] = engine.verify(env=env, host=host, sections=section)
     except CarveError as exc:
         _fail(exc, json_output)
+    elapsed = time.monotonic() - t0
     ok = all(r.in_sync for r in results)
     if json_output:
         emit_json([r.model_dump(mode="json") for r in results], engine.secret_values())
     else:
         console = _console(False)
-        for r in results:
-            state = "[green]in sync[/green]" if r.in_sync else "[red]drift[/red]"
-            console.print(f"{r.host}: {state}")
-            for s in r.sections:
-                console.print(f"  {s.section}: {'in sync' if s.in_sync else 'drift'}")
+        for idx, r in enumerate(results):
+            if idx > 0:
+                console.print("")
+            render_verify(r, console, elapsed_s=elapsed)
     raise typer.Exit(code=0 if ok else 1)
 
 
 # -------------------------------------------------------------------- import
-def render_import(result: ImportResult, console: Console) -> None:
-    s = result.summary
-    console.print(
-        f"Imported [bold]{result.host}[/bold] ({result.platform}): "
-        f"{s.sections_imported}/{s.sections_scanned} section(s), "
-        f"{s.secrets_detected} secret placeholder(s)"
-    )
-    if result.device_file:
-        console.print(f"  device YAML: {result.device_file}")
-    if result.secrets_file:
-        console.print(f"  secrets template: {result.secrets_file}")
-    for sec in result.sections:
-        if sec.imported:
-            loc = f" -> {sec.file}" if sec.file else ""
-            console.print(
-                f"  [green]+[/green] {sec.section} "
-                f"(tier {sec.tier}, {sec.item_count} item(s)){loc}"
-            )
-    for warn in result.warnings:
-        console.print(f"  [yellow]warning:[/yellow] {warn}")
-
-
 @app.command("import")
 def import_config(
     config_dir: ConfigDir = Path("."),
@@ -293,6 +284,7 @@ def import_config(
     ] = False,
 ) -> None:
     """Brownfield onboarding: export live device config to schema-valid YAML."""
+    t0 = time.monotonic()
     try:
         engine = Engine(config_dir)
         results = engine.import_hosts(
@@ -305,13 +297,16 @@ def import_config(
         )
     except CarveError as exc:
         _fail(exc, json_output)
+    elapsed = time.monotonic() - t0
     if json_output:
         payload = [r.model_dump(mode="json") for r in results]
         emit_json(payload[0] if len(payload) == 1 else payload, engine.secret_values())
     else:
         console = _console(False)
-        for r in results:
-            render_import(r, console)
+        for idx, r in enumerate(results):
+            if idx > 0:
+                console.print("")
+            render_import(r, console, elapsed_s=elapsed)
     raise typer.Exit(code=0)
 
 
@@ -328,6 +323,7 @@ def snapshot(
     keep: Annotated[int, typer.Option("--keep", help="Snapshots to keep when pruning.")] = 10,
 ) -> None:
     """Create an ASA-native snapshot (disk0:/carve-backup-YYYYMMDD_HHMMSS.cfg)."""
+    t0 = time.monotonic()
     results = []
     try:
         engine = Engine(config_dir)
@@ -340,14 +336,11 @@ def snapshot(
             results.append({"host": hostname, "snapshot": name, "pruned": deleted})
     except CarveError as exc:
         _fail(exc, json_output)
+    elapsed = time.monotonic() - t0
     if json_output:
         emit_json(results)
     else:
-        console = _console(False)
-        for r in results:
-            console.print(f"{r['host']}: {r['snapshot']}")
-            for d in r["pruned"]:
-                console.print(f"  pruned {d}")
+        render_snapshot(results, _console(False), elapsed_s=elapsed)
     raise typer.Exit(code=0)
 
 
@@ -373,7 +366,6 @@ def schema(
         out.write_text(text + "\n", encoding="utf-8")
     sys.stdout.write(text + "\n")
     raise typer.Exit(code=0)
-
 
 
 # ------------------------------------------------------------------ sections
