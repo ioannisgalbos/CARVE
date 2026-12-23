@@ -17,9 +17,15 @@
 4. [Tier-1 Declarative Spec Schema](#4-tier-1-declarative-spec-schema)
 5. [Tier-2 Specialized Plugins, MVP Sections and Milestones](#5-tier-2-specialized-plugins-mvp-sections-and-milestones)
 6. [Local Test ASA Setup on macOS](#6-local-test-asa-setup-on-macos)
-7. [Deployment Models](#7-deployment-models)
-8. [Roadmap Beyond v1.0.0](#8-roadmap-beyond-v100)
-9. [License, Contributing and Disclaimer](#9-license-contributing-and-disclaimer)
+7. [Deployment Models and Automation Options](#7-deployment-models-and-automation-options)
+   - [Choosing a CI/CD Runner: GitHub Actions vs. GitLab Runner vs. Jenkins](#73-choosing-a-cicd-runner-github-actions-vs-gitlab-runner-vs-jenkins)
+   - [MCP Server for AI-Assisted Operations](#77-mcp-server-for-ai-assisted-operations)
+8. [Multi-Platform Local Lab Setup Guide](#8-multi-platform-local-lab-setup-guide)
+   - [macOS (Apple Silicon & Intel)](#83-macos-apple-silicon--intel)
+   - [Linux (x86_64 & ARM64 Hosts)](#84-linux-x86_64--arm64-hosts)
+   - [Windows (Windows 10 & 11)](#85-windows-windows-10--11)
+9. [Roadmap Beyond v1.0.0](#9-roadmap-beyond-v100)
+10. [License, Contributing and Disclaimer](#10-license-contributing-and-disclaimer)
 
 ---
 
@@ -1478,9 +1484,9 @@ A successful smoke test ends with `verify` reporting **no drift** for every sect
 
 ---
 
-## 7. Deployment Models
+## 7. Deployment Models and Automation Options
 
-CARVE separates the **engine** (installed as a Python CLI) from the **configuration repository** (your team's private Git repo). That separation supports both lightweight local runs and strict enterprise change control.
+CARVE separates the **engine** (installed as a Python CLI) from the **configuration repository** (your team's private Git repo). That separation supports both lightweight local runs and strict enterprise change control with CI/CD validation gates, a dedicated deployment server, and an optional Model Context Protocol (MCP) server for AI-assisted operations.
 
 ### 7.1 Model A — Local or CI-driven
 
@@ -1501,7 +1507,7 @@ In production network environments, engineers' laptops and shared CI runners typ
   git clone / branch
   edit config/*.yaml
   carve validate                  PR opened against main
-  git push & open PR  ──────────► Jenkins / GitHub Actions
+  git push & open PR  ──────────► GitHub Actions / GitLab / Jenkins
                                   runs: carve validate
                                   blocks merge on error
                                   peer review & merge  ───────────► SSH to deploy01.example.com
@@ -1517,7 +1523,7 @@ In production network environments, engineers' laptops and shared CI runners typ
 
 #### Deploy server directory layout
 
-Keep the CARVE runtime, the config repo checkout, credentials, and audit logs cleanly separated on `deploy01.example.com`:
+Keep the CARVE runtime, the config repo checkout, credentials, and audit logs cleanly separated on `<DEPLOY_HOST>`:
 
 | Path | Owner / Mode | Purpose |
 |---|---|---|
@@ -1526,71 +1532,47 @@ Keep the CARVE runtime, the config repo checkout, credentials, and audit logs cl
 | `/etc/carve/secrets.env` | `root:netops` `0640` (or `netops:netops` `0600`) | Restricted `CARVE_SECRET_*` environment file — never inside Git |
 | `/var/log/carve` | `netops:netops` `0750` | Saved plan JSONs and plain-text, secret-redacted `deploy_YYYYMMDD_HHMMSS.log` files |
 
-Example `/etc/carve/secrets.env` (mode `0600`):
+#### Dedicated deployment server manual setup
+
+1. **Create the virtual environment and install CARVE:**
 
 ```bash
+sudo mkdir -p /opt/carve /etc/carve /var/log/carve
+sudo chown -R "$USER":"$USER" /opt/carve /var/log/carve
+python3 -m venv /opt/carve/venv
+/opt/carve/venv/bin/pip install --upgrade pip
+/opt/carve/venv/bin/pip install carve
+```
+
+2. **Generate a read-only Git deploy key** for your private config repository (do not copy personal SSH keys onto the deploy server):
+
+```bash
+ssh-keygen -t ed25519 -C "carve-deploy-readonly" -f ~/.ssh/carve_deploy_ed25519 -N ""
+cat ~/.ssh/carve_deploy_ed25519.pub
+# Add this public key as a read-only Deploy Key in <YOUR_ORG>/<YOUR_CONFIG_REPO>
+```
+
+Configure `~/.ssh/config` to use the deploy key for your Git host and clone the repository:
+
+```bash
+GIT_SSH_COMMAND="ssh -i ~/.ssh/carve_deploy_ed25519 -o IdentitiesOnly=yes" \
+  git clone git@github.com:<YOUR_ORG>/<YOUR_CONFIG_REPO>.git /opt/carve-config
+```
+
+3. **Create `/etc/carve/secrets.env` with mode `0600`** (outside Git):
+
+```bash
+sudo install -m 0600 -o "$USER" -g "$USER" /dev/null /etc/carve/secrets.env
+cat <<'EOF' > /etc/carve/secrets.env
 # /etc/carve/secrets.env  (chmod 600, outside Git)
-export CARVE_SECRET_FW_STG_01_PASSWORD='...'
-export CARVE_SECRET_FW_STG_01_ENABLE='...'
-export CARVE_SECRET_FW_PRD_01_PASSWORD='...'
-export CARVE_SECRET_FW_PRD_01_ENABLE='...'
+export CARVE_SECRET_FW_STG_01_PASSWORD='<STAGING_PASSWORD>'
+export CARVE_SECRET_FW_STG_01_ENABLE='<STAGING_ENABLE>'
+export CARVE_SECRET_FW_PRD_01_PASSWORD='<PROD_PASSWORD>'
+export CARVE_SECRET_FW_PRD_01_ENABLE='<PROD_ENABLE>'
+EOF
 ```
 
-#### CI PR gate — Jenkinsfile example
-
-CI validates YAML syntax, Draft 2020-12 JSON Schemas, and cross-references on every PR and branch push without touching any firewall or credential:
-
-```groovy
-pipeline {
-    agent any
-    stages {
-        stage('Setup CARVE') {
-            steps {
-                sh '''
-                    python3 -m venv .ci-venv
-                    .ci-venv/bin/pip install --quiet carve
-                '''
-            }
-        }
-        stage('Validate Config Repo') {
-            steps {
-                sh '.ci-venv/bin/carve validate --config-dir .'
-            }
-        }
-    }
-    post {
-        always {
-            sh 'rm -rf .ci-venv'
-        }
-    }
-}
-```
-
-#### CI PR gate — GitHub Actions example
-
-```yaml
-name: Validate Firewall Config
-on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
-
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install carve
-      - run: carve validate --config-dir .
-```
-
-#### Operator wrapper script (`bin/deploy`)
-
-Place a thin wrapper script in your config repository (e.g. `bin/deploy`, `chmod +x`) so operators follow the exact same guarded flow every time after `git pull` on the deploy server:
+4. **Place a thin operator wrapper script (`bin/deploy`, `chmod +x`)** in your config repository so operators follow the exact same guarded flow (`validate` → `plan --out` → human confirm → `apply --plan-file --log-dir` → `verify`) after `git pull`:
 
 ```bash
 #!/usr/bin/env bash
@@ -1638,11 +1620,11 @@ TARGET_ARGS=(--config-dir "$CONFIG_DIR")
 [[ -n "$ENV_NAME"  ]] && TARGET_ARGS+=(--env "$ENV_NAME")
 [[ -n "$HOST_NAME" ]] && TARGET_ARGS+=(--host "$HOST_NAME")
 
-echo "==> Step 1/3: Offline validation"
+echo "==> Step 1/4: Offline validation"
 "$CARVE_BIN" validate "${TARGET_ARGS[@]}"
 
 echo ""
-echo "==> Step 2/3: Computing plan against live firewall(s)"
+echo "==> Step 2/4: Computing plan against live firewall(s)"
 "$CARVE_BIN" plan "${TARGET_ARGS[@]}" --out "$PLAN_FILE"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -1659,12 +1641,16 @@ if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
 fi
 
 echo ""
-echo "==> Step 3/3: Applying reviewed plan and verifying"
+echo "==> Step 3/4: Applying reviewed plan"
 if ! "$CARVE_BIN" apply "${TARGET_ARGS[@]}" --plan-file "$PLAN_FILE" --log-dir "$LOG_DIR"; then
   echo ""
   echo "Deployment failed. Check the Restore command in the footer above and the log in $LOG_DIR." >&2
   exit 1
 fi
+
+echo ""
+echo "==> Step 4/4: Post-apply drift verification"
+"$CARVE_BIN" verify "${TARGET_ARGS[@]}"
 ```
 
 #### Why live-state reconciliation beats `git diff` deploys
@@ -1677,16 +1663,550 @@ Starting with `CARVE_SECRET_*` environment variables in a restricted `/etc/carve
 
 ---
 
-## 8. Roadmap Beyond `v1.0.0`
+### 7.3 Choosing a CI/CD Runner: GitHub Actions vs. GitLab Runner vs. Jenkins
+
+Because `carve validate` is 100% offline, your CI runner needs **zero firewall credentials** and **zero network reachability to firewall management interfaces**. Pick the runner that matches where your config repository lives:
+
+| Option | RAM & Runtime Footprint | Networking Model | Secrets Exposure | Pipeline File | Best Fit |
+|---|---|---|---|---|---|
+| **GitHub Actions self-hosted runner** | Light (~1–1.5 GB RAM; .NET/Node agent, no web UI) | Outbound HTTPS only (polls GitHub; no inbound ports) | None required for `carve validate` | `.github/workflows/validate.yml` | Teams hosting configs on GitHub who want native PR status checks with minimal overhead |
+| **GitLab Runner** | Very light (~512 MB–1 GB RAM; single Go binary) | Outbound HTTPS only (polls GitLab; no inbound ports) | None required for `carve validate` | `.gitlab-ci.yml` | Teams using GitLab.com or self-hosted GitLab with shell or Docker executors |
+| **Jenkins** | Heavier (~2 GB+ RAM; JVM controller + web UI + plugins) | Inbound HTTP/HTTPS UI + webhook or SCM polling | None required for `carve validate` | `Jenkinsfile` | Enterprises already standardized on Jenkins pipelines and RBAC |
+
+---
+
+### 7.4 CI PR Gate — GitHub Actions Self-Hosted Runner
+
+If your config repository is on GitHub and you want validation to run on your own Linux VM (or in a private network without opening inbound ports), install the GitHub Actions self-hosted runner on a dedicated `carve-ci` host with **no firewall secrets**:
+
+1. **Download and extract the runner** (pick `arm64` or `x64` to match your VM architecture; check the latest release version in GitHub under **Settings → Actions → Runners → New self-hosted runner**):
+
+```bash
+sudo mkdir -p /opt/actions-runner && sudo chown "$USER":"$USER" /opt/actions-runner
+cd /opt/actions-runner
+
+# Example for Linux x64 (replace x64 with arm64 on ARM64 hosts, and use the current version)
+RUNNER_VER="2.323.0"
+curl -fsSLO "https://github.com/actions/runner/releases/download/v${RUNNER_VER}/actions-runner-linux-x64-${RUNNER_VER}.tar.gz"
+tar xzf "actions-runner-linux-x64-${RUNNER_VER}.tar.gz"
+sudo ./bin/installdependencies.sh
+```
+
+2. **Register the runner and start it as a `systemd` service** using the short-lived registration token from GitHub:
+
+```bash
+./config.sh \
+  --url https://github.com/<YOUR_ORG>/<YOUR_CONFIG_REPO> \
+  --token <RUNNER_TOKEN> \
+  --name carve-ci \
+  --labels self-hosted,linux,carve-ci \
+  --unattended
+
+sudo ./svc.sh install "$USER"
+sudo ./svc.sh start
+```
+
+3. **Add `.github/workflows/validate.yml` to your config repository.** To run on your self-hosted VM, set `runs-on: [self-hosted, linux, carve-ci]` (or use `runs-on: ubuntu-latest` for GitHub-hosted runners):
+
+```yaml
+name: Validate Firewall Config
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: [self-hosted, linux, carve-ci]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CARVE and validate
+        run: |
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install --quiet carve
+          .ci-venv/bin/carve validate --config-dir .
+      - name: Clean up venv
+        if: always()
+        run: rm -rf .ci-venv
+```
+
+> **Security note:** Keep `/etc/carve/secrets.env` off the `carve-ci` runner. Only use self-hosted runners with **private** repositories so untrusted fork pull requests cannot execute arbitrary code on your VM.
+
+---
+
+### 7.5 CI PR Gate — GitLab Runner
+
+For GitLab.com or self-hosted GitLab instances, `gitlab-runner` runs as a single lightweight Go binary with either a `shell` or `docker` executor and **zero firewall secrets**:
+
+1. **Install GitLab Runner** (Debian/Ubuntu example):
+
+```bash
+curl -fsSL https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh | sudo bash
+sudo apt-get install -y gitlab-runner
+```
+
+2. **Register the runner** using an authentication token created under **Settings → CI/CD → Runners → New project runner**:
+
+```bash
+# Shell executor (uses python3 installed on the VM)
+sudo gitlab-runner register \
+  --non-interactive \
+  --url https://gitlab.example.com/ \
+  --token <GITLAB_TOKEN> \
+  --executor shell \
+  --description "carve-ci"
+
+# Or Docker executor (clean container per job):
+# sudo gitlab-runner register --non-interactive --url https://gitlab.example.com/ \
+#   --token <GITLAB_TOKEN> --executor docker --docker-image python:3.12-slim \
+#   --description "carve-ci-docker"
+
+sudo systemctl enable --now gitlab-runner
+```
+
+3. **Add `.gitlab-ci.yml` to your config repository:**
+
+```yaml
+stages:
+  - validate
+
+validate_config:
+  stage: validate
+  image: python:3.12-slim
+  tags:
+    - carve-ci
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - python3 -m venv .ci-venv
+    - .ci-venv/bin/pip install --quiet carve
+    - .ci-venv/bin/carve validate --config-dir .
+  after_script:
+    - rm -rf .ci-venv
+```
+
+---
+
+### 7.6 CI PR Gate — Jenkins
+
+If your organisation already runs Jenkins, size the controller VM with at least **2 GB RAM** for the JVM and plugins, create a **Pipeline** (or **Multibranch Pipeline**) job pointed at `<YOUR_ORG>/<YOUR_CONFIG_REPO>`, and keep firewall credentials out of Jenkins.
+
+Add a declarative `Jenkinsfile` at the root of your config repository:
+
+```groovy
+pipeline {
+    agent any
+    stages {
+        stage('Setup CARVE') {
+            steps {
+                sh '''
+                    python3 -m venv .ci-venv
+                    .ci-venv/bin/pip install --quiet carve
+                '''
+            }
+        }
+        stage('Validate Config Repo') {
+            steps {
+                sh '.ci-venv/bin/carve validate --config-dir .'
+            }
+        }
+    }
+    post {
+        always {
+            sh 'rm -rf .ci-venv'
+        }
+    }
+}
+```
+
+---
+
+### 7.7 MCP Server for AI-Assisted Operations
+
+CARVE includes an optional **Model Context Protocol (MCP)** server (`carve mcp`) so AI assistants and IDE agents can inspect schemas, validate YAML, compute plans, check live drift, and import brownfield configs — while keeping `carve_apply` strictly gated behind a hash-verified `plan_file` and `approved=True`.
+
+**Exposed MCP tools:**
+
+| Tool | Access | Purpose |
+|---|---|---|
+| `carve_sections` | Read-only | List registered CARVE sections, tiers, and DAG dependencies |
+| `carve_schema` | Read-only | Export Draft 2020-12 JSON Schema for one or all sections |
+| `carve_validate` | Read-only | Offline YAML schema and cross-reference validation |
+| `carve_plan` | Read-only | Compute exact CLI diff, risk flags, and deterministic `plan_hash` |
+| `carve_verify` | Read-only | Read-only drift check against live device state |
+| `carve_import` | Read-only | Brownfield export of live device config to YAML |
+| `carve_apply` | Plan-gated | Applies a reviewed `plan_file` (verified against `plan_hash`, requires `approved=True`) |
+
+#### Installation & `mcp` compatibility note
+
+Install CARVE with the optional `mcp` extra. Note that `carve.mcp.server` uses `mcp.server.fastmcp.FastMCP`; because `mcp` `2.x` renamed `FastMCP` to `MCPServer`, pin `mcp>=1.0.0,<2` until CARVE updates its MCP SDK target:
+
+```bash
+python3 -m venv /opt/carve/venv
+/opt/carve/venv/bin/pip install --upgrade pip
+/opt/carve/venv/bin/pip install "carve[mcp]" "mcp>=1.0.0,<2"
+```
+
+#### Option 1 — `stdio` transport (local workstation or SSH)
+
+For local editors and desktop MCP clients (or over SSH to a deploy host), `stdio` requires no open listening port:
+
+```bash
+source /etc/carve/secrets.env
+/opt/carve/venv/bin/carve mcp --config-dir /opt/carve-config --transport stdio
+```
+
+Example MCP client configuration (`mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "carve": {
+      "command": "/opt/carve/venv/bin/carve",
+      "args": ["mcp", "--config-dir", "/opt/carve-config", "--transport", "stdio"],
+      "env": {
+        "CARVE_SECRET_FW_STG_01_PASSWORD": "<STAGING_PASSWORD>",
+        "CARVE_SECRET_FW_STG_01_ENABLE": "<STAGING_ENABLE>"
+      }
+    }
+  }
+}
+```
+
+#### Option 2 — HTTP/SSE transport as a `systemd` service
+
+When running MCP on a dedicated `carve-mcp` VM, bind the SSE listener to localhost (or inside a VM behind a host-only `127.0.0.1:8080` port forward) and load credentials from `/etc/carve/secrets.env` (mode `0600`).
+
+The CLI supports `carve mcp --config-dir /opt/carve-config --transport sse` directly (defaulting to `127.0.0.1:8000`). To bind a custom host/port (for example `0.0.0.0:8080` inside a VM whose QEMU port forward exposes only `127.0.0.1:8080` on the host), use a thin launcher script `/opt/carve/run_mcp_sse.py`:
+
+```python
+#!/usr/bin/env python3
+import os
+from carve.mcp import create_mcp_server
+
+config_dir = os.environ.get("CARVE_CONFIG_DIR", "/opt/carve-config")
+host = os.environ.get("CARVE_MCP_HOST", "127.0.0.1")
+port = int(os.environ.get("CARVE_MCP_PORT", "8080"))
+
+server = create_mcp_server(config_dir=config_dir)
+server.settings.host = host
+server.settings.port = port
+server.run(transport="sse")
+```
+
+Run it under `systemd` (`/etc/systemd/system/carve-mcp.service`):
+
+```ini
+[Unit]
+Description=CARVE MCP SSE Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=carve
+Group=carve
+WorkingDirectory=/opt/carve-config
+Environment=CARVE_CONFIG_DIR=/opt/carve-config
+Environment=CARVE_MCP_HOST=127.0.0.1
+Environment=CARVE_MCP_PORT=8080
+EnvironmentFile=/etc/carve/secrets.env
+ExecStart=/opt/carve/venv/bin/python3 /opt/carve/run_mcp_sse.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and verify the endpoint:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now carve-mcp.service
+curl -sS -I --max-time 2 http://127.0.0.1:8080/sse
+```
+
+Example SSE client entry:
+
+```json
+{
+  "mcpServers": {
+    "carve": {
+      "url": "http://127.0.0.1:8080/sse"
+    }
+  }
+}
+```
+
+> **Network exposure note:** CARVE's SSE transport does not implement its own authentication layer. Never bind it to a public or untrusted network interface; keep it bound to `127.0.0.1` or behind an authenticated reverse proxy / SSH tunnel.
+
+---
+
+## 8. Multi-Platform Local Lab Setup Guide
+
+Section 6 covers spinning up a single ASAv quickly on macOS with UTM. To practice the complete **Model B** workflow end to end — two firewalls (`staging` and `prod`), a dedicated deployment server, an isolated CI runner with zero secrets, and an MCP server — you can run a self-contained **5-VM local lab** on **macOS**, **Linux**, or **Windows**.
+
+> **Image licensing & sanitization reminder:** Cisco ASAv disk images (`asav-*.qcow2`) are proprietary and must be obtained legally from Cisco (via **Cisco Modeling Labs Personal** or **Cisco Software Download** with an active entitlement — see Section 6.1). Ubuntu 24.04 LTS cloud images (`noble-server-cloudimg-amd64.img` and `noble-server-cloudimg-arm64.img`) are freely available from [Ubuntu Cloud Images](https://cloud-images.ubuntu.com/noble/current/). Always use RFC 5737 (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) or RFC 1918 lab addresses and placeholder credentials (`<LAB_PASSWORD>`) in shared configs.
+
+### 8.1 Reference 5-VM Lab Architecture, Sizing & Ports
+
+```text
+                        ┌──────────────────────────────────────────────┐
+                        │        Host Workstation (127.0.0.1)          │
+                        │   SSH: :2221,:2222 (ASAv)  :2231-:2233 (VM)  │
+                        │   MCP SSE: http://127.0.0.1:8080/sse         │
+                        └──────┬───────────────┬───────────────┬───────┘
+                               │               │               │
+           ┌───────────────────┘               │               └───────────────────┐
+           ▼                                   ▼                                   ▼
+  ┌──────────────────┐               ┌──────────────────┐               ┌──────────────────┐
+  │   carve-deploy   │               │     carve-ci     │               │    carve-mcp     │
+  │ Ubuntu 24.04 LTS │               │ Ubuntu 24.04 LTS │               │ Ubuntu 24.04 LTS │
+  │ :2231 -> 22      │               │ :2232 -> 22      │               │ :2233 -> 22      │
+  │ /etc/carve/      │               │ Runner agent     │               │ :8080 -> 8080    │
+  │   secrets.env    │               │ ZERO secrets     │               │ carve-mcp.service│
+  └────────┬─────────┘               │ Outbound HTTPS   │               └────────┬─────────┘
+           │                         └──────────────────┘                        │
+           │   via host loopback 10.0.2.2:2221 / 10.0.2.2:2222                   │
+           └──────────────────────────┬──────────────────┬───────────────────────┘
+                                      ▼                  ▼
+                            ┌──────────────────┐ ┌──────────────────┐
+                            │   asav-staging   │ │    asav-prod     │
+                            │  Cisco ASAv x64  │ │  Cisco ASAv x64  │
+                            │   :2221 -> 22    │ │   :2222 -> 22    │
+                            │  Day-0 seed ISO  │ │  Day-0 seed ISO  │
+                            └──────────────────┘ └──────────────────┘
+```
+
+| VM | OS / Base Image | Sizing (vCPU / RAM / Disk) | Host Port Forwards | Role & Secrets |
+|---|---|---|---|---|
+| `asav-staging` | Cisco ASAv (`x86_64`, `qcow2`) | 1 vCPU / 2048 MB / CoW overlay | `127.0.0.1:2221 → 22`, serial `:5001` | Staging firewall bootstrapped via Day-0 ISO |
+| `asav-prod` | Cisco ASAv (`x86_64`, `qcow2`) | 1 vCPU / 2048 MB / CoW overlay | `127.0.0.1:2222 → 22`, serial `:5002` | Production firewall (can be stopped when RAM is tight) |
+| `carve-deploy` | Ubuntu 24.04 LTS Cloud Image | 1 vCPU / 1024 MB / 10 GB CoW | `127.0.0.1:2231 → 22`, serial `:5011` | Dedicated deploy host; holds `/etc/carve/secrets.env` (`0600`) |
+| `carve-ci` | Ubuntu 24.04 LTS Cloud Image | 2 vCPU / 1536 MB / 10 GB CoW | `127.0.0.1:2232 → 22`, serial `:5012` | Offline CI runner (2048 MB+ if using Jenkins); **zero secrets** |
+| `carve-mcp` | Ubuntu 24.04 LTS Cloud Image | 1 vCPU / 1024 MB / 8 GB CoW | `127.0.0.1:2233 → 22`, `127.0.0.1:8080 → 8080` | MCP SSE server (`carve-mcp.service`); holds `/etc/carve/secrets.env` |
+
+**Two key bootstrap concepts shared across all platforms:**
+
+1. **ASAv Day-0 ISO (`day0-config`):** Attaching a small ISO9660 volume containing a single `day0-config` file lets ASAv auto-configure `Management0/0`, SSH, local credentials, and `enable` password on first boot without manual console typing.
+2. **Linux `NoCloud` cloud-init ISO (`cidata`):** Ubuntu cloud images read `user-data` and `meta-data` from an attached ISO labeled `cidata`, creating the `carve` user, injecting your lab SSH key, and installing Python and Git automatically on first boot.
+3. **QEMU user-mode (`SLIRP`) networking:** Each VM runs unprivileged behind QEMU's built-in NAT (`10.0.2.0/24`). From inside any guest VM, `10.0.2.2` reaches the host's loopback interface — so `carve-deploy` and `carve-mcp` reach `asav-staging` at `10.0.2.2:2221` and `asav-prod` at `10.0.2.2:2222` without requiring root privileges, bridges, or TUN/TAP setup.
+
+### 8.2 Shared Cloud-Init & Overlay Templates
+
+Create a dedicated lab SSH key (never reuse your personal SSH key inside lab VMs) and thin copy-on-write overlays so all three Linux VMs share one read-only base image:
+
+```bash
+mkdir -p lab/{images,overlays,seed,ssh}
+ssh-keygen -t ed25519 -C "carve-lab" -f lab/ssh/carve_lab_ed25519 -N ""
+chmod 600 lab/ssh/carve_lab_ed25519
+
+# Create thin copy-on-write overlays backed by the read-only base image
+qemu-img create -f qcow2 -F qcow2 -b ../images/noble-server-cloudimg-amd64.img lab/overlays/carve-deploy.qcow2 10G
+qemu-img create -f qcow2 -F qcow2 -b ../images/noble-server-cloudimg-amd64.img lab/overlays/carve-ci.qcow2 10G
+qemu-img create -f qcow2 -F qcow2 -b ../images/noble-server-cloudimg-amd64.img lab/overlays/carve-mcp.qcow2 8G
+```
+
+Example `NoCloud` `meta-data` and `user-data` (repeat per VM with `carve-deploy`, `carve-ci`, `carve-mcp`):
+
+```yaml
+# lab/seed/carve-deploy/meta-data
+instance-id: carve-deploy-01
+local-hostname: carve-deploy
+```
+
+```yaml
+# lab/seed/carve-deploy/user-data
+#cloud-config
+hostname: carve-deploy
+manage_etc_hosts: true
+users:
+  - name: carve
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA...<YOUR_LAB_PUBLIC_KEY>... carve-lab
+package_update: true
+packages:
+  - git
+  - python3
+  - python3-venv
+  - python3-pip
+  - curl
+  - openssh-server
+```
+
+### 8.3 macOS (Apple Silicon & Intel)
+
+1. **Install QEMU via Homebrew:**
+
+```bash
+brew install qemu
+```
+
+2. **Choose the right Ubuntu 24.04 cloud image for your Mac:**
+   - **Apple Silicon (M1–M4):** download `noble-server-cloudimg-arm64.img` so all three Linux VMs run at native speed using Apple's Hypervisor Framework (`-accel hvf`). ASAv (`x86_64`) runs under `qemu-system-x86_64` TCG emulation.
+   - **Intel Mac:** download `noble-server-cloudimg-amd64.img` and use `qemu-system-x86_64 -accel hvf -cpu host` for both Linux VMs and ASAv.
+
+3. **Build the `cidata` cloud-init ISO using `hdiutil`:**
+
+```bash
+hdiutil makehybrid -o lab/seed/carve-deploy.iso \
+  -joliet -iso -default-volume-name cidata \
+  lab/seed/carve-deploy/
+```
+
+> **Important macOS note:** Do **not** pass `-hfs` to `hdiutil makehybrid`. Adding HFS+ hybrid metadata can prevent Linux `cloud-init` from recognizing the `cidata` ISO9660/Joliet filesystem on boot.
+
+4. **Prepare UEFI NVRAM and launch a Linux VM on Apple Silicon:**
+
+```bash
+QEMU_SHARE="$(brew --prefix qemu)/share/qemu"
+cp "$QEMU_SHARE/edk2-arm-vars.fd" lab/overlays/carve-deploy-vars.fd
+
+qemu-system-aarch64 \
+  -name carve-deploy \
+  -machine virt,highmem=on -accel hvf -cpu host \
+  -smp 1 -m 1024 \
+  -drive if=pflash,format=raw,readonly=on,file="$QEMU_SHARE/edk2-aarch64-code.fd" \
+  -drive if=pflash,format=raw,file=lab/overlays/carve-deploy-vars.fd \
+  -drive if=virtio,format=qcow2,file=lab/overlays/carve-deploy.qcow2 \
+  -drive if=virtio,format=raw,readonly=on,media=cdrom,file=lab/seed/carve-deploy.iso \
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2231-:22 \
+  -device virtio-net-pci,netdev=net0 \
+  -nographic -serial telnet:127.0.0.1:5011,server=on,wait=off
+```
+
+*(On `carve-mcp`, add `,hostfwd=tcp:127.0.0.1:8080-:8080` to `-netdev user` so the host can reach the SSE endpoint at `http://127.0.0.1:8080/sse`.)*
+
+### 8.4 Linux (x86_64 & ARM64 Hosts)
+
+Linux hosts with hardware virtualization (`/dev/kvm`) run both ASAv (on `x86_64`) and Ubuntu cloud images at near-native speed.
+
+1. **Install QEMU, cloud-init ISO tools, and UEFI firmware** (Debian/Ubuntu example; adjust package names for Fedora/RHEL):
+
+```bash
+# x86_64 Linux host
+sudo apt-get update
+sudo apt-get install -y qemu-system-x86 qemu-utils cloud-image-utils xorriso ovmf
+
+# ARM64 Linux host (native Linux VMs + emulated x86_64 ASAv)
+# sudo apt-get install -y qemu-system-arm qemu-system-x86 qemu-utils cloud-image-utils xorriso qemu-efi-aarch64
+
+# Ensure your user can access /dev/kvm
+sudo usermod -aG kvm "$USER"
+newgrp kvm
+```
+
+2. **Build the `cidata` seed ISO** with `cloud-localds` (or `xorriso`):
+
+```bash
+cloud-localds lab/seed/carve-deploy.iso \
+  lab/seed/carve-deploy/user-data \
+  lab/seed/carve-deploy/meta-data
+
+# Equivalent with xorriso (also works for ASAv Day-0 ISOs):
+# xorriso -as mkisofs -output lab/seed/carve-deploy.iso -volid cidata -joliet -rock \
+#   lab/seed/carve-deploy/user-data lab/seed/carve-deploy/meta-data
+```
+
+3. **Launch a Linux VM with KVM** (`x86_64` host example — `amd64` Ubuntu cloud images boot directly via SeaBIOS without needing UEFI pflash; on ARM64 hosts use `qemu-system-aarch64 -machine virt -accel kvm -cpu host` with `/usr/share/AAVMF/AAVMF_CODE.fd` or `/usr/share/qemu-efi-aarch64/QEMU_EFI.fd`):
+
+```bash
+qemu-system-x86_64 \
+  -name carve-deploy \
+  -machine q35 -accel kvm -cpu host \
+  -smp 1 -m 1024 \
+  -drive if=virtio,format=qcow2,file=lab/overlays/carve-deploy.qcow2 \
+  -drive if=virtio,format=raw,readonly=on,media=cdrom,file=lab/seed/carve-deploy.iso \
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2231-:22 \
+  -device virtio-net-pci,netdev=net0 \
+  -nographic -serial telnet:127.0.0.1:5011,server=on,wait=off
+```
+
+4. **Networking choice:** User-mode networking (`10.0.2.2` loopback) requires zero root privileges and works identically across all platforms. If you need multi-interface firewall topologies (inside/outside/DMZ), attach VMs to a `libvirt` virtual network or Linux bridge instead.
+
+### 8.5 Windows (Windows 10 & 11)
+
+Windows users have two practical paths depending on whether you prefer a scriptable QEMU workflow or a native Windows hypervisor GUI.
+
+#### Option 1 — WSL2 with Ubuntu + QEMU (Recommended)
+
+Running QEMU inside **WSL2** lets you reuse the exact Linux `cloud-localds` and QEMU commands from Section 8.4 without manual disk conversions:
+
+1. **Install WSL2 and Ubuntu 24.04** from an elevated PowerShell prompt:
+
+```bash
+wsl --install -d Ubuntu-24.04
+```
+
+2. **Optional nested KVM (Windows 11 on supported `x86_64` CPUs):** Create or edit `%USERPROFILE%\.wslconfig` on Windows, then run `wsl --shutdown`:
+
+```ini
+[wsl2]
+nestedVirtualization=true
+memory=8GB
+```
+
+   Inside Ubuntu, verify `ls -l /dev/kvm`. If `/dev/kvm` is present, use `-accel kvm -cpu host` from Section 8.4; if your CPU/Windows edition does not expose nested KVM, simply omit `-accel kvm -cpu host` (QEMU falls back to TCG software emulation, which is still fine for lab SSH and config tests).
+
+3. **Port forwarding:** WSL2 automatically forwards `127.0.0.1` listeners from Ubuntu to the Windows host, so `ssh -p 2231 carve@127.0.0.1` and `http://127.0.0.1:8080/sse` are reachable directly from Windows Terminal and Windows editors.
+
+#### Option 2 — Native Hyper-V, VMware Workstation, or VirtualBox
+
+If you prefer a native Windows hypervisor:
+
+1. **Convert `qcow2` disk images** using `qemu-img` (via WSL2 or QEMU for Windows):
+
+```bash
+# For Hyper-V (.vhdx)
+qemu-img convert -f qcow2 -O vhdx noble-server-cloudimg-amd64.img carve-deploy.vhdx
+qemu-img convert -f qcow2 -O vhdx asav-9-20.qcow2 asav-staging.vhdx
+
+# For VMware Workstation (.vmdk)
+# qemu-img convert -f qcow2 -O vmdk noble-server-cloudimg-amd64.img carve-deploy.vmdk
+```
+
+2. **Create VMs:**
+   - **Hyper-V:** Use **Generation 2** VMs for Ubuntu 24.04 (disable Secure Boot if booting unsigned kernels) and **Generation 1** VMs for Cisco ASAv (legacy BIOS/IDE boot).
+   - **VMware Workstation / VirtualBox:** Import the converted disk and attach a serial port for ASAv console access.
+
+3. **Create the `cidata` NoCloud seed ISO:** Build `seed.iso` inside WSL2 using `cloud-localds` or `xorriso` (Section 8.4), or on Windows with the Windows ADK `oscdimg` tool (`oscdimg -lcidata -j1 <seed_dir> seed.iso`), and attach it as the VM's virtual DVD drive.
+
+4. **Networking:** Attach all five VMs to a Hyper-V **Default Switch** or an **Internal Switch** backed by Windows NAT (`New-NetNat`) — or a VMware/VirtualBox host-only/NAT network — so `carve-deploy` and `carve-mcp` can reach `asav-staging` and `asav-prod` directly on their management IPs.
+
+### 8.6 Verifying the 5-VM Lab
+
+Once all VMs are up and CARVE is installed on `carve-deploy`, `carve-ci`, and `carve-mcp`, run three quick checks from your host:
+
+```bash
+# 1. Dedicated deploy server: read-only drift check against asav-staging (via 10.0.2.2:2221)
+ssh -i lab/ssh/carve_lab_ed25519 -p 2231 carve@127.0.0.1 \
+  'source /etc/carve/secrets.env && /opt/carve/venv/bin/carve verify --config-dir /opt/carve-config --env staging'
+
+# 2. Isolated CI runner: offline validation only (confirm no secrets file exists)
+ssh -i lab/ssh/carve_lab_ed25519 -p 2232 carve@127.0.0.1 \
+  'test ! -e /etc/carve/secrets.env && /opt/carve/venv/bin/carve validate --config-dir /opt/carve-config'
+
+# 3. MCP server: verify SSE endpoint responds on localhost
+curl -sS -I --max-time 2 http://127.0.0.1:8080/sse
+```
+
+---
+
+## 9. Roadmap Beyond `v1.0.0`
 
 - **Cisco IOS / IOS-XE platform module** (`platforms/cisco_ios/`) reusing the core, session layer, DAG and Tier-1 engine.
-- **MCP server** exposing `validate`, `plan` and `verify` as read-only tools and `apply` behind explicit approval.
+- **Expanded MCP server transports and authentication** (e.g., OAuth / mTLS) beyond `stdio` and local SSE, plus compatibility with `mcp` `2.x`.
 - **More secret backends** and external inventory sources.
 - **Additional ASA sections** beyond the MVP list (for example VPN load balancing, threat detection, dynamic routing).
 
 ---
 
-## 9. License, Contributing and Disclaimer
+## 10. License, Contributing and Disclaimer
 
 - **License:** Apache-2.0 (see `LICENSE`).
 - **Contributing:** guidelines will be published with `v1.0.0`. New Tier-1 sections should be added as specs; Tier-2 plugins must implement `SectionPlugin` and ship JSON Schemas and lab tests.
