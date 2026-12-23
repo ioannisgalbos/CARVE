@@ -17,8 +17,9 @@
 4. [Tier-1 Declarative Spec Schema](#4-tier-1-declarative-spec-schema)
 5. [Tier-2 Specialized Plugins, MVP Sections and Milestones](#5-tier-2-specialized-plugins-mvp-sections-and-milestones)
 6. [Local Test ASA Setup on macOS](#6-local-test-asa-setup-on-macos)
-7. [Roadmap Beyond v1.0.0](#7-roadmap-beyond-v100)
-8. [License, Contributing and Disclaimer](#8-license-contributing-and-disclaimer)
+7. [Deployment Models](#7-deployment-models)
+8. [Roadmap Beyond v1.0.0](#8-roadmap-beyond-v100)
+9. [License, Contributing and Disclaimer](#9-license-contributing-and-disclaimer)
 
 ---
 
@@ -39,11 +40,11 @@ CARVE (**C**isco **A**utomated **R**econciliation and **V**erification **E**ngin
 Typical workflow:
 
 ```bash
-carve validate                                   # offline: schemas + cross-references
-carve plan   --host lab-asav1                    # read-only: exact CLI diff + risk flags
-carve apply  --host lab-asav1                    # snapshot -> apply -> verify
-carve verify --host lab-asav1                    # read-only drift check at any time
-carve import --host lab-asav1 --out config/      # onboard an existing ASA into YAML
+carve validate                                                     # offline: schemas + cross-references
+carve plan   --host lab-asav1 --out plans/lab-asav1.json           # read-only: table + saved hash-verified plan
+carve apply  --host lab-asav1 --plan-file plans/lab-asav1.json     # snapshot -> apply -> verify -> write memory
+carve verify --host lab-asav1                                      # read-only drift check at any time
+carve import --host lab-asav1 --out config/                        # onboard an existing ASA into YAML
 ```
 
 ### 1.2 Why CARVE exists
@@ -817,10 +818,73 @@ class Plan(BaseModel):
     requires_approval: bool = False
 ```
 
-### 3.3 Example `carve plan --json` output
+### 3.3 Example operator output and `carve plan --json`
+
+By default, `carve` renders aligned operator tables with status badges, durations, snapshot/restore hints, and automatic ANSI stripping when piped or redirected. Pass `--out <path>` on `carve plan` to read the summary table on screen while saving the exact hash-verified plan JSON to disk:
 
 ```bash
-carve plan --host lab-asav1 --json > plans/lab-asav1.json
+carve plan --host fw-stg-01 --out /var/log/carve/plan-20261223_220000.json
+```
+
+```text
+fw-stg-01 (cisco_asa)  [staging]  ───────────────────────  2026-12-23 22:00:00
+CARVE v1.0.0  |  hash=sha256:1f351e54d954454baf0d953338d3e8ec1b735fecb5130bf71f6e3288aabeb35c
+
+PLAN
+Order   Phase     Section          + add   ~ upd   - del     Status
+─────────────────────────────────────────────────────────────────────
+    1   forward   object-network       1       0       0   [  PLAN  ]
+    2   forward   access-list          1       0       0   [  PLAN  ]
+[1] forward: object-network
+  add     object network WEB-01
+      + object network WEB-01
+      +  host 198.51.100.10
+      +  description Staging web
+[2] forward: access-list
+  add     access-list OUTSIDE_IN
+      + access-list OUTSIDE_IN remark Allow HTTPS to WEB-01
+      + access-list OUTSIDE_IN extended permit tcp any object WEB-01 eq https
+──────────────────────────────────────────────────────────────────────────────
+Totals:    Add: 2   Update: 0   Delete: 0   Reorder: 0   Risks: 0
+Duration:  2.4s
+Plan file: /var/log/carve/plan-20261223_220000.json
+PLAN READY  |  fw-stg-01  |  +2 ~0 -0  |  review before apply
+```
+
+Applying that plan with `--log-dir` prints the deploy and verification tables, writes a plain-text secret-redacted log, and prints the exact ASA rollback command:
+
+```bash
+carve apply --host fw-stg-01 --plan-file /var/log/carve/plan-20261223_220000.json --log-dir /var/log/carve
+```
+
+```text
+fw-stg-01  ──────────────────────────────────────────────  2026-12-23 22:00:15
+CARVE v1.0.0  |  hash=sha256:1f351e54d954454baf0d953338d3e8ec1b735fecb5130bf71f6e3288aabeb35c
+
+DEPLOY
+Section          Phase     Cmds     Status
+────────────────────────────────────────────
+object-network   forward      3   [   OK   ]
+access-list      forward      2   [   OK   ]
+
+VERIFY
+Check                Result      Status
+─────────────────────────────────────────
+Post-deploy verify   in sync   [   OK   ]
+Write memory         saved     [   OK   ]
+──────────────────────────────────────────────────────────────────────────────
+Sections:  Succeeded: 2   Failed: 0   Unchanged: 0
+Duration:  6.8s
+Log:       /var/log/carve/deploy_20261223_220015.log
+Snapshot:  disk0:/carve-backup-20261223_220015.cfg
+Restore:   copy disk0:/carve-backup-20261223_220015.cfg startup-config && reload
+DEPLOYMENT COMPLETE + VERIFIED  |  fw-stg-01
+```
+
+For CI pipelines and AI agents, pass `--json` to emit the deterministic machine-readable payload directly to stdout:
+
+```bash
+carve plan --host lab-asav1 --json
 ```
 
 ```json
@@ -1397,14 +1461,11 @@ export CARVE_SECRET_LAB_ASAV1_ENABLE='...'
 # 3. Offline validation: schemas + cross-references
 carve validate
 
-# 4. Read-only plan: exact CLI diff and risk flags
-carve plan --host lab-asav1
-carve plan --host lab-asav1 --json > plans/lab-asav1.json
+# 4. Read-only plan: operator summary table + saved hash-verified JSON plan
+carve plan --host lab-asav1 --out plans/lab-asav1.json
 
-# 5. Apply: snapshot -> two-phase apply -> verify -> write memory
-carve apply --host lab-asav1
-# or apply exactly the reviewed plan
-carve apply --host lab-asav1 --plan plans/lab-asav1.json
+# 5. Apply: snapshot -> two-phase apply -> verify -> write memory (+ plain-text deploy log)
+carve apply --host lab-asav1 --plan-file plans/lab-asav1.json --log-dir ./logs/deploy
 
 # 6. Read-only drift check
 carve verify --host lab-asav1
@@ -1417,7 +1478,206 @@ A successful smoke test ends with `verify` reporting **no drift** for every sect
 
 ---
 
-## 7. Roadmap Beyond `v1.0.0`
+## 7. Deployment Models
+
+CARVE separates the **engine** (installed as a Python CLI) from the **configuration repository** (your team's private Git repo). That separation supports both lightweight local runs and strict enterprise change control.
+
+### 7.1 Model A — Local or CI-driven
+
+For labs, small teams, or automated pipelines whose runners already have management-plane reachability to the firewalls:
+
+- Engineers (or CI runners) run `carve validate`, `carve plan --out <file>`, `carve apply --plan-file <file>`, and `carve verify` directly from a checkout of the config repository.
+- Secrets are injected via environment variables (`CARVE_SECRET_*`) or a configured backend (`vault`, `sops`, `gpg`).
+
+### 7.2 Model B — Dedicated Deploy Server + PR Gate (Recommended for Teams)
+
+In production network environments, engineers' laptops and shared CI runners typically **cannot** reach firewall management interfaces and should **never** hold firewall credentials. Instead, changes flow through a PR validation gate and are deployed from a hardened bastion/deploy server:
+
+```text
+  Engineer Laptop                 Git + CI Gate                     Dedicated Deploy Server
+  (no firewall access,            (offline validation only,         (deploy01.example.com — holds
+   no credentials)                 no credentials)                   SSH path + secrets)
+  ─────────────────────           ─────────────────────────         ─────────────────────────────
+  git clone / branch
+  edit config/*.yaml
+  carve validate                  PR opened against main
+  git push & open PR  ──────────► Jenkins / GitHub Actions
+                                  runs: carve validate
+                                  blocks merge on error
+                                  peer review & merge  ───────────► SSH to deploy01.example.com
+                                                                    cd /opt/carve-config
+                                                                    git pull origin main
+                                                                    ./bin/deploy --env staging
+                                                                      ├─ carve validate
+                                                                      ├─ carve plan --out ...
+                                                                      ├─ operator confirms [y/N]
+                                                                      ├─ carve apply --plan-file ...
+                                                                      └─ carve verify + log file
+```
+
+#### Deploy server directory layout
+
+Keep the CARVE runtime, the config repo checkout, credentials, and audit logs cleanly separated on `deploy01.example.com`:
+
+| Path | Owner / Mode | Purpose |
+|---|---|---|
+| `/opt/carve/venv` | `root:netops` `0755` | Dedicated Python virtual environment with `carve` installed |
+| `/opt/carve-config` | `netops:netops` `0750` | Clean Git clone of your team's private firewall config repository (tracks `main`) |
+| `/etc/carve/secrets.env` | `root:netops` `0640` (or `netops:netops` `0600`) | Restricted `CARVE_SECRET_*` environment file — never inside Git |
+| `/var/log/carve` | `netops:netops` `0750` | Saved plan JSONs and plain-text, secret-redacted `deploy_YYYYMMDD_HHMMSS.log` files |
+
+Example `/etc/carve/secrets.env` (mode `0600`):
+
+```bash
+# /etc/carve/secrets.env  (chmod 600, outside Git)
+export CARVE_SECRET_FW_STG_01_PASSWORD='...'
+export CARVE_SECRET_FW_STG_01_ENABLE='...'
+export CARVE_SECRET_FW_PRD_01_PASSWORD='...'
+export CARVE_SECRET_FW_PRD_01_ENABLE='...'
+```
+
+#### CI PR gate — Jenkinsfile example
+
+CI validates YAML syntax, Draft 2020-12 JSON Schemas, and cross-references on every PR and branch push without touching any firewall or credential:
+
+```groovy
+pipeline {
+    agent any
+    stages {
+        stage('Setup CARVE') {
+            steps {
+                sh '''
+                    python3 -m venv .ci-venv
+                    .ci-venv/bin/pip install --quiet carve
+                '''
+            }
+        }
+        stage('Validate Config Repo') {
+            steps {
+                sh '.ci-venv/bin/carve validate --config-dir .'
+            }
+        }
+    }
+    post {
+        always {
+            sh 'rm -rf .ci-venv'
+        }
+    }
+}
+```
+
+#### CI PR gate — GitHub Actions example
+
+```yaml
+name: Validate Firewall Config
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install carve
+      - run: carve validate --config-dir .
+```
+
+#### Operator wrapper script (`bin/deploy`)
+
+Place a thin wrapper script in your config repository (e.g. `bin/deploy`, `chmod +x`) so operators follow the exact same guarded flow every time after `git pull` on the deploy server:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+CARVE_BIN="${CARVE_BIN:-/opt/carve/venv/bin/carve}"
+SECRETS_FILE="${CARVE_SECRETS_FILE:-/etc/carve/secrets.env}"
+LOG_DIR="${CARVE_LOG_DIR:-/var/log/carve}"
+CONFIG_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+ENV_NAME=""
+HOST_NAME=""
+DRY_RUN=0
+
+usage() {
+  echo "Usage: $0 (--env <env> | --host <hostname>) [--dry-run]"
+  exit 2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env|-e)   ENV_NAME="$2"; shift 2 ;;
+    --host|-H)  HOST_NAME="$2"; shift 2 ;;
+    --dry-run)  DRY_RUN=1; shift ;;
+    -h|--help)  usage ;;
+    *)          echo "Unknown option: $1"; usage ;;
+  esac
+done
+
+[[ -n "$ENV_NAME" || -n "$HOST_NAME" ]] || usage
+
+if [[ -f "$SECRETS_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$SECRETS_FILE"
+else
+  echo "Error: secrets file not found at $SECRETS_FILE" >&2
+  exit 1
+fi
+
+mkdir -p "$LOG_DIR"
+STAMP="$(date +%Y%m%d_%H%M%S)"
+PLAN_FILE="${LOG_DIR}/plan_${STAMP}.json"
+
+TARGET_ARGS=(--config-dir "$CONFIG_DIR")
+[[ -n "$ENV_NAME"  ]] && TARGET_ARGS+=(--env "$ENV_NAME")
+[[ -n "$HOST_NAME" ]] && TARGET_ARGS+=(--host "$HOST_NAME")
+
+echo "==> Step 1/3: Offline validation"
+"$CARVE_BIN" validate "${TARGET_ARGS[@]}"
+
+echo ""
+echo "==> Step 2/3: Computing plan against live firewall(s)"
+"$CARVE_BIN" plan "${TARGET_ARGS[@]}" --out "$PLAN_FILE"
+
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  echo ""
+  echo "Dry-run requested; plan saved to $PLAN_FILE. No changes applied."
+  exit 0
+fi
+
+echo ""
+read -r -p "Apply this plan to the target firewall(s)? [y/N] " CONFIRM
+if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
+  echo "Aborted. No changes applied."
+  exit 0
+fi
+
+echo ""
+echo "==> Step 3/3: Applying reviewed plan and verifying"
+if ! "$CARVE_BIN" apply "${TARGET_ARGS[@]}" --plan-file "$PLAN_FILE" --log-dir "$LOG_DIR"; then
+  echo ""
+  echo "Deployment failed. Check the Restore command in the footer above and the log in $LOG_DIR." >&2
+  exit 1
+fi
+```
+
+#### Why live-state reconciliation beats `git diff` deploys
+
+Tools that compute firewall changes from `git diff` between commits can lose track of partial failures: if a deploy fails halfway through and the commit pointer moves on, the next run may silently skip the failed items. Because CARVE always reads the live `show running-config` and diffs it against the merged YAML in `main`, re-running after a partial failure automatically converges every remaining item, and re-running against an already-converged firewall cleanly reports zero changes.
+
+#### Secrets progression
+
+Starting with `CARVE_SECRET_*` environment variables in a restricted `/etc/carve/secrets.env` file (`chmod 600`) requires zero extra infrastructure. When your team is ready for centralised or encrypted secret management, switch the `secrets.backend` setting in `carve.yaml` to one of CARVE's built-in backends (`vault`, `sops`, or `gpg`) without changing any device YAML files.
+
+---
+
+## 8. Roadmap Beyond `v1.0.0`
 
 - **Cisco IOS / IOS-XE platform module** (`platforms/cisco_ios/`) reusing the core, session layer, DAG and Tier-1 engine.
 - **MCP server** exposing `validate`, `plan` and `verify` as read-only tools and `apply` behind explicit approval.
@@ -1426,7 +1686,7 @@ A successful smoke test ends with `verify` reporting **no drift** for every sect
 
 ---
 
-## 8. License, Contributing and Disclaimer
+## 9. License, Contributing and Disclaimer
 
 - **License:** Apache-2.0 (see `LICENSE`).
 - **Contributing:** guidelines will be published with `v1.0.0`. New Tier-1 sections should be added as specs; Tier-2 plugins must implement `SectionPlugin` and ship JSON Schemas and lab tests.
