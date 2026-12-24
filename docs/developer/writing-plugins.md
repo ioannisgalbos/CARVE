@@ -53,3 +53,13 @@ class MySectionPlugin(BaseSectionPlugin):
 - Platform modules live under `carve/platforms/<platform>/` and expose `register(registry: PluginRegistry)`.
 - `carve/platforms/__init__.py` calls each platform's `register()` when building `default_registry()`.
 - Adding **Cisco IOS / IOS-XE** (`carve/platforms/cisco_ios/`) reuses `carve/core/`, `carve/generic/`, `carve/transport/`, `carve/cli.py`, and `carve/mcp/` without changing the core engine.
+
+## Testing a New Plugin
+
+Every Tier-2 plugin should ship with unit tests under `tests/` covering:
+
+1. **Schema validation:** Valid and invalid YAML payloads against `plugin.schema()`.
+2. **Parser round-trip:** Realistic `show running-config` fixtures parsed by `fetch()` via `MockSession`.
+3. **Two-phase planning:** Additions, updates, removals, idempotent no-op plans, and expected `RiskFlag` emissions.
+4. **Safety rails:** Built-in object protection (e.g., `Management0/0`, `DfltGrpPolicy`) and secret redaction.
+5. **Brownfield export:** `export_state()` output validates cleanly against `plugin.schema()`.

@@ -32,3 +32,6 @@ secrets/*.asc
 .DS_Store
 .vscode/
 .idea/
+
+# Documentation build output
+site/

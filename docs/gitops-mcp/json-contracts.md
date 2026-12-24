@@ -57,3 +57,17 @@ carve mcp --config-dir /path/to/config-repo
 | `carve_verify` | Yes | Re-reads live state and reports drift |
 | `carve_import` | Yes (on device) | Exports live config to schema-valid YAML with secret placeholders |
 | `carve_apply` | **Gated** | Always requires `plan_file`; non-dry-run execution requires explicit `approved=True` and live `plan_hash` verification |
+
+## GitOps MCP Tool Contracts (Opt-In)
+
+When the 5 GitOps tools are enabled via `CARVE_GITOPS_*` and `CARVE_DEPLOY_*`, they return deterministic JSON envelopes:
+
+| Tool | Key Returned Fields | Guardrails |
+|---|---|---|
+| `carve_propose_change` | `proposal_id`, `host`, `file`, `diff`, `plan_hash`, `plan`, `validation` | Validates offline & computes live read-only plan; never pushes or mutates device |
+| `carve_open_pr` | `pr_number`, `pr_url`, `branch`, `base`, `proposal_id` | Requires valid `proposal_id` and allow-listed host/glob; never merges |
+| `carve_pr_status` | `pr_number`, `state`, `mergeable`, `checks_status`, `checks[]` (`source`: `check_run` or `actions_run`) | Read-only; falls back to `/actions/runs` if `/check-runs` returns `403` |
+| `carve_deploy` | `ok`, `host`, `commit`, `dry_run`, `planned_commands`, `snapshot`, `applied`, `in_sync` | Calls `carve-deploy-rpc` over forced-command SSH; `dry_run=True` by default |
+| `carve_merge_and_deploy` | `merged`, `merge_sha`, `deploy` | Requires `checks_status == "success"` and explicit `approved=True` (when `dry_run=False`) |
+
+See [MCP Tools Reference](../reference/mcp-tools.md) for the complete parameter list of all 12 tools.
