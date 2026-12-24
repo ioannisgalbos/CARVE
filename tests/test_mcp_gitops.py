@@ -702,6 +702,314 @@ def test_github_api_provider_sanitizes_http_error(monkeypatch: pytest.MonkeyPatc
     assert "HTTP 403" in str(exc_info.value)
 
 
+def _http_error(req: Any, code: int, body: str = "error") -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        req.full_url,
+        code,
+        "HTTP error",
+        {},  # type: ignore[arg-type]
+        io.BytesIO(body.encode("utf-8")),
+    )
+
+
+def _fallback_urlopen(
+    *,
+    check_runs_code: int | None,
+    workflow_runs: list[dict[str, Any]] | None = None,
+    actions_code: int | None = None,
+    statuses: list[dict[str, Any]] | None = None,
+    seen: list[str] | None = None,
+) -> Any:
+    pr_payload = {
+        "number": 7,
+        "state": "open",
+        "merged": False,
+        "mergeable": True,
+        "mergeable_state": "clean",
+        "html_url": "https://github.com/example-org/firewall-config/pull/7",
+        "head": {"sha": VALID_SHA},
+    }
+
+    def fake_urlopen(req: Any, timeout: int = 30) -> _FakeHttpResponse:
+        url = req.full_url
+        if seen is not None:
+            seen.append(url)
+        if req.method == "GET" and url.endswith("/pulls/7"):
+            return _FakeHttpResponse(pr_payload)
+        if req.method == "GET" and url.endswith(f"/commits/{VALID_SHA}/check-runs"):
+            if check_runs_code is not None:
+                raise _http_error(req, check_runs_code, "Resource not accessible")
+            return _FakeHttpResponse({"check_runs": []})
+        if req.method == "GET" and "/actions/runs?" in url:
+            assert f"head_sha={VALID_SHA}" in url
+            assert "per_page=100" in url
+            if actions_code is not None:
+                raise _http_error(req, actions_code, "actions denied")
+            return _FakeHttpResponse({"workflow_runs": workflow_runs or []})
+        if req.method == "GET" and url.endswith(f"/commits/{VALID_SHA}/status"):
+            return _FakeHttpResponse({"statuses": statuses or []})
+        raise AssertionError(f"Unexpected request: {req.method} {url}")
+
+    return fake_urlopen
+
+
+@pytest.mark.parametrize(
+    ("workflow_runs", "expected"),
+    [
+        (
+            [
+                {
+                    "id": 1,
+                    "workflow_id": 10,
+                    "name": "validate",
+                    "status": "completed",
+                    "conclusion": "success",
+                }
+            ],
+            "success",
+        ),
+        (
+            [
+                {
+                    "id": 1,
+                    "workflow_id": 10,
+                    "name": "validate",
+                    "status": "completed",
+                    "conclusion": "skipped",
+                }
+            ],
+            "success",
+        ),
+        (
+            [
+                {
+                    "id": 1,
+                    "workflow_id": 10,
+                    "name": "validate",
+                    "status": "in_progress",
+                    "conclusion": None,
+                }
+            ],
+            "pending",
+        ),
+        (
+            [
+                {
+                    "id": 1,
+                    "workflow_id": 10,
+                    "name": "validate",
+                    "status": "queued",
+                    "conclusion": None,
+                }
+            ],
+            "pending",
+        ),
+        (
+            [
+                {
+                    "id": 1,
+                    "workflow_id": 10,
+                    "name": "validate",
+                    "status": "completed",
+                    "conclusion": "failure",
+                }
+            ],
+            "failure",
+        ),
+        (
+            [
+                {
+                    "id": 1,
+                    "workflow_id": 10,
+                    "name": "validate",
+                    "status": "completed",
+                    "conclusion": "cancelled",
+                }
+            ],
+            "failure",
+        ),
+        ([], "none"),
+    ],
+)
+def test_github_pr_status_falls_back_to_actions_runs_on_check_runs_403(
+    monkeypatch: pytest.MonkeyPatch,
+    workflow_runs: list[dict[str, Any]],
+    expected: str,
+) -> None:
+    monkeypatch.setenv("CARVE_GITHUB_TOKEN", "ghp_fallback_token_value")
+    provider = GitHubApiProvider("example-org/firewall-config")
+    seen: list[str] = []
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        _fallback_urlopen(check_runs_code=403, workflow_runs=workflow_runs, seen=seen),
+    )
+
+    status = provider.get_pr_status(7)
+    assert status["checks_status"] == expected
+    assert any("/actions/runs?" in url for url in seen)
+    assert all(c["source"] == "actions_run" for c in status["checks"])
+    if workflow_runs:
+        assert set(status["checks"][0]) == {
+            "name",
+            "source",
+            "status",
+            "conclusion",
+            "normalized",
+        }
+
+
+def test_github_pr_status_actions_runs_dedupes_reruns_by_workflow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CARVE_GITHUB_TOKEN", "ghp_fallback_token_value")
+    provider = GitHubApiProvider("example-org/firewall-config")
+    runs = [
+        {
+            "id": 100,
+            "run_attempt": 1,
+            "workflow_id": 10,
+            "name": "validate",
+            "status": "completed",
+            "conclusion": "failure",
+        },
+        {
+            "id": 205,
+            "run_attempt": 1,
+            "workflow_id": 10,
+            "name": "validate",
+            "status": "completed",
+            "conclusion": "success",
+        },
+        # Same run id re-run: the higher attempt wins even if listed first.
+        {
+            "id": 300,
+            "run_attempt": 2,
+            "workflow_id": 20,
+            "name": "lint",
+            "status": "completed",
+            "conclusion": "success",
+        },
+        {
+            "id": 300,
+            "run_attempt": 1,
+            "workflow_id": 20,
+            "name": "lint",
+            "status": "completed",
+            "conclusion": "failure",
+        },
+    ]
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        _fallback_urlopen(check_runs_code=403, workflow_runs=runs),
+    )
+
+    status = provider.get_pr_status(7)
+    assert status["checks_status"] == "success"
+    assert sorted(c["name"] for c in status["checks"]) == ["lint", "validate"]
+
+
+def test_github_pr_status_actions_runs_dedupe_keeps_newer_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CARVE_GITHUB_TOKEN", "ghp_fallback_token_value")
+    provider = GitHubApiProvider("example-org/firewall-config")
+    runs = [
+        {
+            "id": 100,
+            "workflow_id": 10,
+            "name": "validate",
+            "status": "completed",
+            "conclusion": "success",
+        },
+        {
+            "id": 205,
+            "workflow_id": 10,
+            "name": "validate",
+            "status": "completed",
+            "conclusion": "failure",
+        },
+    ]
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        _fallback_urlopen(check_runs_code=403, workflow_runs=runs),
+    )
+    assert provider.get_pr_status(7)["checks_status"] == "failure"
+
+
+def test_github_pr_status_actions_fallback_combines_legacy_status_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CARVE_GITHUB_TOKEN", "ghp_fallback_token_value")
+    provider = GitHubApiProvider("example-org/firewall-config")
+    runs = [
+        {
+            "id": 1,
+            "workflow_id": 10,
+            "name": "validate",
+            "status": "completed",
+            "conclusion": "success",
+        }
+    ]
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        _fallback_urlopen(
+            check_runs_code=403,
+            workflow_runs=runs,
+            statuses=[{"context": "external-ci", "state": "failure"}],
+        ),
+    )
+
+    status = provider.get_pr_status(7)
+    assert status["checks_status"] == "failure"
+    assert {c["source"] for c in status["checks"]} == {"actions_run", "commit_status"}
+
+
+@pytest.mark.parametrize("code", [401, 404, 500])
+def test_github_pr_status_does_not_fall_back_on_non_403(
+    monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    monkeypatch.setenv("CARVE_GITHUB_TOKEN", "ghp_fallback_token_value")
+    provider = GitHubApiProvider("example-org/firewall-config")
+    seen: list[str] = []
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        _fallback_urlopen(check_runs_code=code, seen=seen),
+    )
+
+    with pytest.raises(CarveError) as exc_info:
+        provider.get_pr_status(7)
+    assert f"HTTP {code}" in str(exc_info.value)
+    assert not any("/actions/runs" in url for url in seen)
+
+
+def test_github_pr_status_actions_runs_error_after_fallback_is_raised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CARVE_GITHUB_TOKEN", "ghp_fallback_token_value")
+    provider = GitHubApiProvider("example-org/firewall-config")
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        _fallback_urlopen(check_runs_code=403, actions_code=403),
+    )
+    with pytest.raises(CarveError) as exc_info:
+        provider.get_pr_status(7)
+    assert "/actions/runs" in str(exc_info.value)
+
+
+def test_github_pr_status_does_not_call_actions_when_check_runs_succeed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CARVE_GITHUB_TOKEN", "ghp_fallback_token_value")
+    provider = GitHubApiProvider("example-org/firewall-config")
+    seen: list[str] = []
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        _fallback_urlopen(check_runs_code=None, seen=seen),
+    )
+    assert provider.get_pr_status(7)["checks_status"] == "none"
+    assert not any("/actions/runs" in url for url in seen)
+
+
 # ---------------------------------------------------------------------------
 # 5. ForcedCommandSshDeployTrigger & carve_deploy
 # ---------------------------------------------------------------------------
