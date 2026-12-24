@@ -12,7 +12,7 @@
 
 1. [Project Overview and Philosophy](#1-project-overview-and-philosophy)
 2. [Package Layout and Config Repository](#2-package-layout-and-config-repository)
-   - [Organising Your Configuration (Shared & Device-Specific Layering)](#25-organising-your-configuration-shared-device-specific-layering)
+   - [Organising Your Configuration (Shared & Device-Specific Layering)](#25-organising-your-configuration-shared--device-specific-layering)
 3. [Plugin Interface and Two-Phase Dependency DAG](#3-plugin-interface-and-two-phase-dependency-dag)
 4. [Tier-1 Declarative Spec Schema](#4-tier-1-declarative-spec-schema)
 5. [Tier-2 Specialized Plugins, MVP Sections and Milestones](#5-tier-2-specialized-plugins-mvp-sections-and-milestones)
@@ -1898,19 +1898,85 @@ pipeline {
 
 ### 7.7 MCP Server for AI-Assisted Operations
 
-CARVE includes an optional **Model Context Protocol (MCP)** server (`carve mcp`) so AI assistants and IDE agents can inspect schemas, validate YAML, compute plans, check live drift, and import brownfield configs — while keeping `carve_apply` strictly gated behind a hash-verified `plan_file` and `approved=True`.
+CARVE includes an optional **Model Context Protocol (MCP)** server (`carve mcp`) so AI assistants and IDE agents can inspect schemas, validate YAML, compute plans, check live drift, import brownfield configs, and — when explicitly opted in — run the full **GitOps PR & deploy workflow** without ever sending raw CLI to a firewall.
 
-**Exposed MCP tools:**
+- **Default mode (7 core tools):** read-only inspection, validation, planning, drift verification, brownfield import, plus plan-gated `carve_apply`.
+- **Opt-in GitOps mode (12 tools total):** set `CARVE_GITOPS_REPO` (and deploy-server SSH variables) to register 5 additional GitOps tools that stage allowlisted YAML edits, open pull requests, poll CI checks, and trigger deployments on your dedicated deploy server over forced-command SSH.
 
-| Tool | Access | Purpose |
+#### At a Glance: Hosts, Users, Credentials & Tools
+
+**Hosts and roles**
+
+| Role / Host | What it does | Credentials it holds | What it does NOT hold |
+|---|---|---|---|
+| **Config Git repo** (`<org>/<config-repo>`) | Source of truth for YAML desired state; enforces branch protection and PR checks on `main` | GitHub branch protection rules and deploy keys | No firewall passwords |
+| **CI runner** (`carve-ci`) | Runs offline `carve validate` on every pull request | Runner registration token only | **Zero** firewall secrets, **zero** SSH keys to devices |
+| **MCP server** (`carve-mcp`) | Serves MCP over `stdio` or HTTP/SSE; validates, plans, opens PRs, polls CI, and triggers the deploy server | Scoped GitHub PAT (`/etc/carve/github.env`), Git SSH key for PR branches, forced-command SSH key to deploy server, and optional **read-only** firewall credentials | No firewall write credentials (when using a read-only firewall user), no interactive shell on the deploy server |
+| **Deploy server** (`deploy.example.internal`) | Pulls merged `main`, runs `validate -> plan -> snapshot -> apply -> verify`, saves `startup-config` | Read-only Git deploy key, firewall admin credentials (`/etc/carve/secrets.env`, mode `0600`) | No GitHub PAT, no write access to Git |
+| **Target firewalls** (`fw-staging-01`, `fw-prod-01`) | Run live Cisco ASA configuration reconciled by CARVE | Local/AAA admin user (for deploy server) and optional read-only user (for MCP) | Never receive free-form AI CLI |
+
+**Users, keys and tokens**
+
+| Credential / Key | Location | Scope |
 |---|---|---|
-| `carve_sections` | Read-only | List registered CARVE sections, tiers, and DAG dependencies |
-| `carve_schema` | Read-only | Export Draft 2020-12 JSON Schema for one or all sections |
-| `carve_validate` | Read-only | Offline YAML schema and cross-reference validation |
-| `carve_plan` | Read-only | Compute exact CLI diff, risk flags, and deterministic `plan_hash` |
-| `carve_verify` | Read-only | Read-only drift check against live device state |
-| `carve_import` | Read-only | Brownfield export of live device config to YAML |
-| `carve_apply` | Plan-gated | Applies a reviewed `plan_file` (verified against `plan_hash`, requires `approved=True`) |
+| Git deploy key (read-only) | Deploy server (`~/.ssh/config_repo_ro_ed25519`) | `git fetch` / `git pull` from `<org>/<config-repo>` only |
+| Git deploy key (read-write) | MCP server (`~/.ssh/config_repo_rw_ed25519`) | Push PR branches (`mcp/*`); cannot bypass branch protection on `main` |
+| Fine-grained GitHub PAT (`CARVE_GITHUB_TOKEN`) | MCP server (`/etc/carve/github.env`, mode `0600`) | Open PRs, read PR/Actions status, merge approved PRs on the single config repo |
+| Forced-command SSH RPC keypair | Private key on MCP server; public key in deploy server `~carve/.ssh/authorized_keys` | Restricted to `command="/usr/local/bin/carve-deploy-rpc"` with no PTY or forwarding |
+| Pinned `known_hosts` | MCP server (`CARVE_DEPLOY_KNOWN_HOSTS`) | Strict host-key verification (`StrictHostKeyChecking=yes`) for the deploy server |
+| Firewall secrets (`CARVE_SECRET_*`) | Deploy server (`/etc/carve/secrets.env`, mode `0600`) | Admin credentials used only by the deploy server |
+
+**All 12 MCP tools (7 core + 5 opt-in GitOps)**
+
+| Group | Tool | Access | Purpose |
+|---|---|---|---|
+| Core | `carve_sections(platform="cisco_asa", tier=None)` | Read-only | List registered CARVE sections, tiers, and DAG dependencies |
+| Core | `carve_schema(section=None, platform="cisco_asa")` | Read-only | Export Draft 2020-12 JSON Schema for one or all sections |
+| Core | `carve_validate(env=None, host=None, sections=None)` | Read-only | Offline YAML schema and cross-reference validation |
+| Core | `carve_plan(env=None, host=None, sections=None)` | Read-only | Compute exact CLI diff, risk flags, and deterministic `plan_hash` (returns JSON; does not write a file) |
+| Core | `carve_verify(env=None, host=None, sections=None)` | Read-only | Read-only drift check against live device state |
+| Core | `carve_import(out_dir="imported", env=None, host=None, sections=None, split=False)` | Read-only | Brownfield export of live device config to YAML |
+| Core | `carve_apply(plan_file, host=None, approved=False, dry_run=True, snapshot=True, write_memory=True)` | Plan-gated | Applies an existing `plan_file` on the MCP host (verified against `plan_hash`; requires `dry_run=False` and `approved=True`) |
+| GitOps | `carve_propose_change(host, changes, summary, branch=None, env=None, run_plan=True)` | Local staging | Stages allowlisted YAML edits (`config/**/*.yaml`), validates, optionally runs live plan, and saves pinned `proposal_hash` + `plan_hash` in `CARVE_GITOPS_STATE_DIR` |
+| GitOps | `carve_open_pr(proposal_id, proposal_hash, approved=False)` | Approval-gated | Verifies `proposal_hash`, commits allowlisted files to `mcp/...`, pushes, and opens a GitHub PR (requires `approved=True`) |
+| GitOps | `carve_pr_status(pr_number)` | Read-only | Returns PR mergeability, `head_sha`, and CI check status (falls back to GitHub Actions runs if `check-runs` returns HTTP `403`) |
+| GitOps | `carve_deploy(host, commit_sha, dry_run=True, approved=False)` | Approval-gated | Triggers an allowlisted host deploy on the deploy server over forced-command SSH (`dry_run=False` requires `approved=True`) |
+| GitOps | `carve_merge_and_deploy(pr_number, host, expected_head_sha, dry_run=True, approved=False, merge_method=None)` | Approval-gated | Verifies `expected_head_sha` and passing CI; `dry_run=True` previews only; `dry_run=False, approved=True` merges and triggers deploy for the merge commit |
+
+#### End-to-End GitOps MCP Flow
+
+```text
+AI Assistant / Operator
+   │
+   │ 1. carve_schema / carve_validate / carve_verify (read-only)
+   │ 2. carve_propose_change(host, changes, summary)
+   │      -> stages allowlisted YAML in CARVE_GITOPS_STATE_DIR (0600)
+   │      -> validates offline + computes live plan_hash & proposal_hash
+   ▼
+Human reviews diff, risk flags, and hashes
+   │
+   │ 3. carve_open_pr(proposal_id, proposal_hash, approved=True)
+   │      -> pushes branch mcp/... and opens GitHub PR
+   ▼
+GitHub PR + CI Runner (carve validate, zero secrets)
+   │
+   │ 4. carve_pr_status(pr_number) -> polls until checks_status == "success"
+   │ 5. carve_merge_and_deploy(..., dry_run=True) -> preview only
+   ▼
+Human approves merge + deploy
+   │
+   │ 6. carve_merge_and_deploy(..., dry_run=False, approved=True)
+   │      -> verifies expected_head_sha & green CI, merges PR
+   │      -> triggers Deploy Server via forced-command SSH (JSON over stdin)
+   ▼
+Deploy Server (carve-deploy-rpc)
+   │      -> git fetch, checkout exact commit_sha, validate, plan
+   │      -> snapshot to disk0:, apply CLI, write memory, verify 0 drift
+   ▼
+Target Cisco ASA (in sync with Git main)
+```
+
+> **Core requirements vs. optional local-lab plumbing.** A production GitOps MCP deployment only needs **four core pieces**: (1) `carve-mcp` configured with a scoped GitHub PAT and PR-branch SSH key, (2) forced-command `carve-deploy-rpc` on the dedicated deploy server, (3) an optional read-only firewall user for `carve-mcp`, and (4) GitHub branch protection plus a CI runner on `main`. Localhost port forwarders or VM NAT relays are only needed in local single-host virtualization labs where VMs cannot route directly to firewall management IPs.
 
 #### Installation & `mcp` compatibility note
 
@@ -1950,20 +2016,21 @@ Example MCP client configuration (`mcp.json`):
 
 #### Option 2 — HTTP/SSE transport as a `systemd` service
 
-When running MCP on a dedicated `carve-mcp` VM, bind the SSE listener to localhost (or inside a VM behind a host-only `127.0.0.1:8080` port forward) and load credentials from `/etc/carve/secrets.env` (mode `0600`).
+When running MCP on a dedicated `carve-mcp` host or VM, bind the SSE listener to localhost (or behind an SSH tunnel / authenticated reverse proxy) and load credentials from root-owned or service-owned `0600` environment files.
 
-The CLI supports `carve mcp --config-dir /opt/carve-config --transport sse` directly (defaulting to `127.0.0.1:8000`). To bind a custom host/port (for example `0.0.0.0:8080` inside a VM whose QEMU port forward exposes only `127.0.0.1:8080` on the host), use a thin launcher script `/opt/carve/run_mcp_sse.py`:
+The CLI supports `carve mcp --config-dir /opt/carve-config --transport sse` directly (defaulting to `127.0.0.1:8000`). To bind a custom host/port and automatically enable the 5 opt-in GitOps tools whenever `CARVE_GITOPS_REPO` is set, use a thin launcher script `/opt/carve/run_mcp_sse.py`:
 
 ```python
 #!/usr/bin/env python3
 import os
-from carve.mcp import create_mcp_server
+from carve.mcp import GitOpsConfig, create_mcp_server
 
 config_dir = os.environ.get("CARVE_CONFIG_DIR", "/opt/carve-config")
 host = os.environ.get("CARVE_MCP_HOST", "127.0.0.1")
 port = int(os.environ.get("CARVE_MCP_PORT", "8080"))
 
-server = create_mcp_server(config_dir=config_dir)
+gitops = GitOpsConfig.from_env(config_dir)
+server = create_mcp_server(config_dir=config_dir, gitops=gitops)
 server.settings.host = host
 server.settings.port = port
 server.run(transport="sse")
@@ -2014,30 +2081,129 @@ Example SSE client entry:
 }
 ```
 
+#### Enabling the Opt-In GitOps MCP Tools
+
+The 5 GitOps tools stay disabled until `CARVE_GITOPS_REPO` is set. `GitOpsConfig.from_env(config_dir)` reads the following environment variables:
+
+| Environment variable | Required | Default | Purpose |
+|---|---|---|---|
+| `CARVE_GITOPS_REPO` | Yes (enables GitOps) | *(unset)* | Target GitHub repository in `owner/repo` format |
+| `CARVE_GITOPS_REPO_DIR` | No | `config_dir` | Local Git clone of the config repository on the MCP server |
+| `CARVE_GITOPS_BASE_BRANCH` | No | `main` | Base branch for PRs and staging archives |
+| `CARVE_GITOPS_ALLOWED_HOSTS` | Yes (for deploy) | *(empty)* | Comma-separated host allowlist for `carve_deploy` and `carve_merge_and_deploy` |
+| `CARVE_GITOPS_ALLOWED_GLOBS` | No | `config/**/*.yaml,config/**/*.yml` | Allowlisted repo-relative path globs that `carve_propose_change` may edit |
+| `CARVE_GITOPS_STATE_DIR` | No | `<tmpdir>/carve-mcp-state` | Directory (`0700`) storing staged proposals and plan hashes (`0600` JSON) |
+| `CARVE_GITOPS_AUTO_FETCH` | No | `true` | Fetch `origin/<base_branch>` before staging proposals |
+| `CARVE_GITOPS_BRANCH_PREFIX` | No | `mcp/` | Prefix for auto-generated PR branch names |
+| `CARVE_GITOPS_MERGE_METHOD` | No | `squash` | Default GitHub merge method (`merge`, `squash`, or `rebase`) |
+| `CARVE_GITOPS_AUTHOR_NAME` | No | `CARVE MCP` | Git commit author name for PR commits |
+| `CARVE_GITOPS_AUTHOR_EMAIL` | No | `carve-mcp@localhost` | Git commit author email for PR commits |
+| `CARVE_GITHUB_TOKEN` | Yes (for PR/merge) | *(unset)* | Scoped GitHub PAT (stored in `/etc/carve/github.env`, mode `0600`) |
+| `CARVE_GITHUB_TOKEN_ENV` | No | `CARVE_GITHUB_TOKEN` | Override the env var name holding the GitHub token |
+| `CARVE_GITHUB_API_URL` | No | `https://api.github.com` | GitHub REST API base URL (override for GitHub Enterprise Server) |
+| `CARVE_DEPLOY_SSH` | Yes (for deploy) | *(unset)* | SSH target for the deploy server, e.g. `carve@deploy.example.internal` |
+| `CARVE_DEPLOY_SSH_PORT` | No | `22` | SSH port on the deploy server |
+| `CARVE_DEPLOY_SSH_KEY` | Recommended | *(SSH default)* | Path to the dedicated forced-command SSH private key |
+| `CARVE_DEPLOY_KNOWN_HOSTS` | Recommended | *(SSH default)* | Path to a pinned `known_hosts` file (verified with `StrictHostKeyChecking=yes`) |
+
+**Step 1 — Create a scoped fine-grained GitHub PAT (click-by-click)**
+
+1. In GitHub, open **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Set a short expiration (for example 90 days) and select **Resource owner** for your config repository.
+3. Under **Repository access**, choose **Only select repositories** and select `<org>/<config-repo>`.
+4. Under **Repository permissions**, grant only:
+   - **Contents:** `Read and write` (push PR branches and merge)
+   - **Pull requests:** `Read and write` (open, inspect, and merge PRs)
+   - **Actions:** `Read-only` (read workflow runs for CI status)
+   - **Commit statuses:** `Read-only` (read legacy commit statuses if used)
+   - **Metadata:** `Read-only` (selected automatically)
+5. Click **Generate token** and copy it once.
+
+> **Why no `Checks` permission is needed:** GitHub's fine-grained PAT UI does not offer a repository `Checks` permission, so `GET /repos/<owner>/<repo>/commits/<sha>/check-runs` returns HTTP `403` for fine-grained PATs. CARVE handles this automatically: on HTTP `403`, `carve_pr_status` and `carve_merge_and_deploy` fall back to `GET /repos/<owner>/<repo>/actions/runs?head_sha=<sha>&per_page=100`, deduplicate reruns by keeping the latest `(id, run_attempt)` per workflow, and report `"source": "actions_run"`.
+
+**Step 2 — Save the token safely on the MCP server (never echo or paste in chat)**
+
+```bash
+sudo mkdir -p /etc/carve
+sudo install -o carve -g carve -m 0600 /dev/null /etc/carve/github.env
+read -rs -p "Paste GitHub PAT: " PAT && echo
+printf 'CARVE_GITHUB_TOKEN=%s\n' "$PAT" | sudo tee /etc/carve/github.env >/dev/null
+unset PAT
+sudo chown carve:carve /etc/carve/github.env && sudo chmod 0600 /etc/carve/github.env
+```
+
+**Step 3 — Add a `systemd` drop-in on the MCP server**
+
+```bash
+sudo install -d -o carve -g carve -m 0700 /var/lib/carve-mcp
+sudo mkdir -p /etc/systemd/system/carve-mcp.service.d
+sudo tee /etc/systemd/system/carve-mcp.service.d/20-gitops.conf >/dev/null <<'EOF'
+[Service]
+Environment=CARVE_GITOPS_REPO=<org>/<config-repo>
+Environment=CARVE_GITOPS_REPO_DIR=/opt/carve-config
+Environment=CARVE_GITOPS_BASE_BRANCH=main
+Environment=CARVE_GITOPS_ALLOWED_HOSTS=fw-staging-01,fw-prod-01
+Environment=CARVE_GITOPS_STATE_DIR=/var/lib/carve-mcp
+Environment=CARVE_DEPLOY_SSH=carve@deploy.example.internal
+Environment=CARVE_DEPLOY_SSH_PORT=22
+Environment=CARVE_DEPLOY_SSH_KEY=/home/carve/.ssh/carve_deploy_rpc_ed25519
+Environment=CARVE_DEPLOY_KNOWN_HOSTS=/home/carve/.ssh/carve_deploy_known_hosts
+EnvironmentFile=-/etc/carve/github.env
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart carve-mcp.service
+```
+
+#### Deploy Server Forced-Command RPC Contract (`carve-deploy-rpc`)
+
+`carve_deploy` and `carve_merge_and_deploy` never run arbitrary shell commands on the deploy server. `ForcedCommandSshDeployTrigger` invokes `ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes ...` with **no remote command arguments** and sends a single JSON line on `stdin`:
+
+```json
+{"host": "fw-staging-01", "commit_sha": "0123456789abcdef0123456789abcdef01234567", "mode": "dry-run"}
+```
+
+On the deploy server, pin the MCP server's public key in `~carve/.ssh/authorized_keys` with a forced command and all forwarding disabled:
+
+```text
+command="/usr/local/bin/carve-deploy-rpc",no-agent-forwarding,no-port-forwarding,no-pty,no-X11-forwarding,no-user-rc ssh-ed25519 AAAA... carve-mcp-deploy-rpc
+```
+
+Your `/usr/local/bin/carve-deploy-rpc` script (owned by `root:root`, mode `0755`) should:
+
+1. Acquire an exclusive lock (for example `flock` on `/tmp/carve-deploy-rpc.lock`) so concurrent deploys cannot overlap.
+2. Parse and validate `host` (against a server-side allowlist), `commit_sha` (40-hex commit on `origin/main`), and `mode` (`"dry-run"` or `"deploy"`).
+3. Load firewall credentials from `/etc/carve/secrets.env` (`0600`), fetch `origin`, verify `commit_sha` is an ancestor of `origin/main`, and fast-forward or archive that exact commit.
+4. Run CARVE `validate`, `plan`, and (when `mode == "deploy"`) `apply` with snapshot + `write memory` + `verify`, then print a single JSON object to `stdout`.
+
+> **Important `Plan` JSON structure note for RPC wrappers:** `Plan.model_dump(mode="json")` does **not** contain top-level `cli_commands` or `has_changes` keys. Collect planned CLI commands from the nested sections list and check `not plan.is_empty`:
+>
+> ```python
+> cli_commands = [
+>     cmd
+>     for sec in plan_dict.get("sections", [])
+>     for ch in sec.get("changes", [])
+>     for cmd in ch.get("commands", [])
+> ]
+> has_changes = not plan.is_empty
+> ```
+>
+> Also gate both the JSON `"ok"` field and the process exit code on **both** apply success and post-apply verification: `ok = all(r.success for r in apply_results) and all(v.in_sync for v in verify_results)`.
+
 #### Connecting AI assistants over SSE (including Grok Bot)
 
 Any MCP client that supports HTTP/SSE can connect to CARVE's SSE endpoint at `http://127.0.0.1:8080/sse` (same machine) or `http://<mcp-host>:8080/sse` through an SSH tunnel or authenticated proxy. Keep the endpoint off untrusted networks (see the network exposure note below).
 
-**Grok Bot:** add a custom connector, give it a name (for example `carve`) and the SSE URL `http://127.0.0.1:8080/sse`, and choose **This computer** as the execution target when the endpoint is `127.0.0.1` on your workstation. Custom connectors are account-wide, so the connector is available to all of your Grok Bot agents. Optionally, create a dedicated operator agent for a least-distraction workflow: it starts with the read-only tools, drafts schema-valid YAML for review, and never calls `carve_apply` with `dry_run=False, approved=True` without explicit human confirmation of the exact `plan_file`, host and `plan_hash`.
+**Grok Bot:** add a custom connector, give it a name (for example `carve`) and the SSE URL `http://127.0.0.1:8080/sse`, and choose **This computer** as the execution target when the endpoint is `127.0.0.1` on your workstation. Custom connectors are account-wide, so the connector is available to all of your Grok Bot agents. Optionally, create a dedicated operator agent for a least-distraction workflow: it starts with the read-only tools, drafts schema-valid YAML for review, and never calls mutating tools (`carve_open_pr`, `carve_deploy`, `carve_merge_and_deploy`, or `carve_apply`) without explicit human confirmation of the exact host, diff, and hash.
 
-**Plan files and the apply gate:**
+> **Refreshing the tool cache:** After enabling the 5 opt-in GitOps tools on `carve-mcp`, refresh or restart your MCP client connector so its cached tool list updates from 7 tools to all 12 tools.
 
-- `carve_plan` returns the plan as JSON directly. It has **no `out_file` parameter** and does not write a plan file to disk.
-- `carve_apply(plan_file, host=None, approved=False, dry_run=True, snapshot=True, write_memory=True)` requires an explicit `plan_file` that exists on the MCP server host and whose `plan_hash` still matches the live device, plus `dry_run=False` **and** `approved=True`. Without them it refuses to change the device.
-- To produce a plan file for `carve_apply`, save one on the MCP host with the CLI, for example `carve plan --config-dir /opt/carve-config --host <hostname> --out /tmp/plan.json`.
+**Operational notes & caveats:**
 
-**Recommended AI + GitOps workflow:**
-
-1. Ask the assistant to inspect, read-only: `carve_schema` for the exact allowed fields, then `carve_validate`, `carve_plan` and `carve_verify` for the current state.
-2. Have it draft a schema-valid YAML change.
-3. Apply the edit yourself on a Git branch in your configuration repository, push, and open a pull request.
-4. Let CI run offline `carve validate`, review the plan, and merge.
-5. Deploy from the deploy server (for example with a deploy wrapper that pulls `main` and runs validate, plan, apply and verify).
-6. Optionally ask the assistant for `carve_verify` afterwards.
-
-> **Keep MCP config in sync with Git.** Point `CARVE_CONFIG_DIR` at a read-only Git checkout of your configuration repository (updated after each merge) so MCP validation, plans and drift checks reflect merged pull requests, instead of a static copy that silently goes stale.
-
-> **Network exposure note:** CARVE's SSE transport does not implement its own authentication layer. Never bind it to a public or untrusted network interface; keep it bound to `127.0.0.1` or behind an authenticated reverse proxy / SSH tunnel.
+- **Plan files and `carve_apply`:** `carve_plan` returns the plan as JSON directly (no `out_file` parameter). `carve_apply` requires an explicit `plan_file` on the MCP host whose `plan_hash` still matches the live device, plus `dry_run=False` and `approved=True`. In GitOps mode, prefer `carve_propose_change` → `carve_open_pr` → `carve_merge_and_deploy` so every live change goes through Git and the dedicated deploy server.
+- **YAML formatting diffs:** `carve_propose_change` writes modified YAML files with `yaml.safe_dump`, which may normalize quotes or indentation across the edited file. The resulting YAML is schema-valid and deploys cleanly, though PR diffs can include formatting lines alongside the semantic edit.
+- **Optional read-only firewall user:** For strict least privilege, configure `carve-mcp` with a read-only firewall account (enough for `show running-config`) so only the deploy server holds privilege-15 write credentials. On Cisco ASA 9.20+, note that lower-privilege local users require explicit `privilege show level <N> mode exec command ...` entries and may trigger a forced first-login password change under local password policies — test the account interactively before wiring it into `carve-mcp`.
+- **Keep MCP config in sync with Git:** Point `CARVE_CONFIG_DIR` (and `CARVE_GITOPS_REPO_DIR`) at a Git checkout of your configuration repository so validation, plans, and drift checks reflect merged pull requests rather than a stale static copy.
+- **Network exposure note:** CARVE's SSE transport does not implement its own authentication layer. Never bind it to a public or untrusted network interface; keep it bound to `127.0.0.1` or behind an authenticated reverse proxy / SSH tunnel.
 
 ---
 
