@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 560" role="img" aria-labelledby="labTitle labDesc">
+  <title id="labTitle">CARVE 5-VM Reference Lab Topology and Trust Boundaries</title>
+  <desc id="labDesc">Shows the host workstation running five isolated VMs across four trust zones: Firewall Zone (asav-staging, asav-prod), Privileged Deploy Zone (deploy-host), Unprivileged CI Zone (ci-runner), and AI/MCP Zone (mcp-host), connected to a Git config repository.</desc>
+  <defs>
+    <style>
+      .t-title { font: 700 18px/1.2 Inter, system-ui, -apple-system, Segoe UI, sans-serif; fill: #0f172a; }
+      .t-sub { font: 500 12px/1.3 Inter, system-ui, -apple-system, Segoe UI, sans-serif; fill: #475569; }
+      .t-zone { font: 700 11px/1.2 Inter, system-ui, -apple-system, Segoe UI, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; }
+      .t-node { font: 700 14px/1.2 Inter, system-ui, -apple-system, Segoe UI, sans-serif; fill: #0f172a; }
+      .t-meta { font: 500 11.5px/1.35 Inter, system-ui, -apple-system, Segoe UI, sans-serif; fill: #334155; }
+      .t-mono { font: 600 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; fill: #1e293b; }
+      .t-edge { font: 600 11px/1.2 Inter, system-ui, -apple-system, Segoe UI, sans-serif; fill: #334155; }
+    </style>
+    <marker id="arr-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="4" y="4" width="1052" height="552" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="36" class="t-title">CARVE 5-VM Reference Lab Topology &amp; Trust Boundaries</text>
+  <text x="28" y="55" class="t-sub">Each VM holds only the credentials required for its role — CI holds zero secrets; MCP never holds firewall SSH keys.</text>
+
+  <!-- Host Machine Container -->
+  <rect x="24" y="74" width="1012" height="460" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="42" y="96" class="t-zone" fill="#475569">Host Workstation (macOS / Linux KVM / Windows WSL2)</text>
+
+  <!-- Top Row: Operator/AI Client + Git Config Repo -->
+  <rect x="44" y="110" width="230" height="72" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+  <text x="60" y="135" class="t-node">Operator &amp; AI Assistant</text>
+  <text x="60" y="153" class="t-meta">CLI / MCP Client (HTTP/SSE)</text>
+  <text x="60" y="170" class="t-mono">http://127.0.0.1:8080/sse</text>
+
+  <rect x="380" y="110" width="300" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="398" y="135" class="t-node">Git Config Repository (GitHub / GitLab)</text>
+  <text x="398" y="153" class="t-meta">Protected main branch + Pull Request gates</text>
+  <text x="398" y="170" class="t-mono">defaults/ · envs/ · groups/ · devices/</text>
+
+  <!-- Zone 1: AI / MCP Zone -->
+  <rect x="44" y="218" width="248" height="148" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="58" y="238" class="t-zone" fill="#4338ca">AI / MCP Zone (RPC Only)</text>
+  <rect x="58" y="250" width="220" height="102" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.4"/>
+  <text x="72" y="273" class="t-node">mcp-host</text>
+  <text x="72" y="291" class="t-meta">carve-mcp (12 tools, SSE :8080)</text>
+  <text x="72" y="308" class="t-meta">GitHub PAT + Forced-Cmd SSH key</text>
+  <text x="72" y="325" class="t-mono">SSH :2253 · SSE :8080</text>
+  <text x="72" y="342" class="t-meta" fill="#b45309">No firewall write credentials</text>
+
+  <!-- Zone 2: Unprivileged CI Zone -->
+  <rect x="316" y="218" width="230" height="148" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="330" y="238" class="t-zone" fill="#b45309">Unprivileged CI Zone</text>
+  <rect x="330" y="250" width="202" height="102" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="344" y="273" class="t-node">ci-runner</text>
+  <text x="344" y="291" class="t-meta">Self-hosted CI runner</text>
+  <text x="344" y="308" class="t-meta">Runs offline carve validate</text>
+  <text x="344" y="325" class="t-mono">SSH :2252</text>
+  <text x="344" y="342" class="t-meta" fill="#b45309">Zero secrets / zero FW access</text>
+
+  <!-- Zone 3: Privileged Deploy Zone -->
+  <rect x="570" y="218" width="224" height="148" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="584" y="238" class="t-zone" fill="#0f766e">Privileged Deploy Zone</text>
+  <rect x="584" y="250" width="196" height="102" rx="8" fill="#ffffff" stroke="#14b8a6" stroke-width="1.4"/>
+  <text x="598" y="273" class="t-node">deploy-host</text>
+  <text x="598" y="291" class="t-meta">carve-deploy &amp; deploy-rpc</text>
+  <text x="598" y="308" class="t-meta">Read-only Git deploy key</text>
+  <text x="598" y="325" class="t-mono">SSH :2251</text>
+  <text x="598" y="342" class="t-meta" fill="#0f766e">Holds ASA write creds</text>
+
+  <!-- Zone 4: Firewall Zone -->
+  <rect x="818" y="218" width="198" height="296" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="832" y="238" class="t-zone" fill="#0369a1">Firewall Zone</text>
+
+  <rect x="832" y="254" width="170" height="110" rx="8" fill="#ffffff" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="846" y="277" class="t-node">asav-staging</text>
+  <text x="846" y="295" class="t-meta">Cisco ASAv 9.20</text>
+  <text x="846" y="312" class="t-meta">Pre-prod &amp; smoke tests</text>
+  <text x="846" y="330" class="t-mono">SSH :2221</text>
+  <text x="846" y="347" class="t-mono">Serial :5001</text>
+
+  <rect x="832" y="384" width="170" height="110" rx="8" fill="#ffffff" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="846" y="407" class="t-node">asav-prod</text>
+  <text x="846" y="425" class="t-meta">Cisco ASAv 9.20</text>
+  <text x="846" y="442" class="t-meta">Production simulation</text>
+  <text x="846" y="460" class="t-mono">SSH :2222</text>
+  <text x="846" y="477" class="t-mono">Serial :5002</text>
+
+  <!-- Legend / Footnote Box (bottom left) -->
+  <rect x="44" y="400" width="750" height="114" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="62" y="424" class="t-node">Security Boundaries at a Glance</text>
+  <text x="62" y="446" class="t-meta">1. mcp-host opens PRs and triggers deploys via SSH forced-command RPC; it cannot SSH directly to firewalls.</text>
+  <text x="62" y="466" class="t-meta">2. ci-runner validates every Pull Request offline (carve validate) and holds zero secrets or ASA access.</text>
+  <text x="62" y="486" class="t-meta">3. deploy-host pulls main read-only, resolves secrets (env/gpg/sops/vault), and runs snapshot → apply → verify.</text>
+  <text x="62" y="504" class="t-sub">Note: Loopback ports (:2221–2222, :2251–2253, :8080) are QEMU lab conventions; prod routes over private IPs.</text>
+
+  <!-- Arrows -->
+  <!-- Operator -> mcp-host -->
+  <line x1="158" y1="182" x2="158" y2="246" stroke="#4f46e5" stroke-width="2" marker-end="url(#arr-indigo)"/>
+  <text x="166" y="210" class="t-edge" fill="#4338ca">HTTP/SSE</text>
+
+  <!-- mcp-host -> Git -->
+  <path d="M 225 250 L 225 198 L 430 198 L 430 185" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arr-slate)"/>
+  <text x="275" y="193" class="t-edge">PRs &amp; Status</text>
+
+  <!-- Git -> ci-runner -->
+  <line x1="470" y1="182" x2="470" y2="246" stroke="#d97706" stroke-width="1.8" marker-end="url(#arr-slate)"/>
+  <text x="478" y="210" class="t-edge">PR Trigger</text>
+
+  <!-- Git -> deploy-host -->
+  <path d="M 630 182 L 630 246" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+  <text x="638" y="210" class="t-edge" fill="#0f766e">Git Pull (RO)</text>
+
+  <!-- mcp-host -> deploy-host (Forced-Command RPC) -->
+  <path d="M 168 352 L 168 384 L 682 384 L 682 356" fill="none" stroke="#4f46e5" stroke-width="2" marker-end="url(#arr-indigo)"/>
+  <rect x="332" y="372" width="186" height="22" rx="4" fill="#eef2ff" stroke="#818cf8" stroke-width="1"/>
+  <text x="342" y="387" class="t-edge" fill="#3730a3">SSH Forced-Cmd RPC</text>
+
+  <!-- deploy-host -> asav-staging & asav-prod -->
+  <line x1="780" y1="296" x2="828" y2="296" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-teal)"/>
+  <path d="M 780 326 L 804 326 L 804 438 L 828 438" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-teal)"/>
+  <text x="783" y="286" class="t-edge" fill="#0f766e">SSH</text>
+</svg>

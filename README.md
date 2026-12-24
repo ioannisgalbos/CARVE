@@ -4,7 +4,7 @@
 
 CARVE manages **Cisco ASA 9.16+ / 9.20** firewalls (with multi-platform architecture ready for **Cisco IOS / IOS-XE**) from layered YAML configuration files in Git. It computes deterministic CLI diffs against live running-config, applies changes in Two-Phase Dependency DAG order with automatic ASA snapshots and verified `write memory`, and exposes the exact same guardrails to humans, CI pipelines, and AI assistants over MCP.
 
-> **Documentation Site:** Built with [Zensical](https://zensical.org/) from [`docs/`](docs/index.md) and published to GitHub Pages at **`https://ioannisgalbos.github.io/CARVE/`** (once enabled in repository Settings &rarr; Pages).
+> **Documentation Site:** Live at **[https://ioannisgalbos.se/CARVE/](https://ioannisgalbos.se/CARVE/)** (built with [Zensical](https://zensical.org/) from [`docs/`](docs/index.md) via GitHub Pages).
 
 ---
 
@@ -50,10 +50,11 @@ Browse the full documentation locally in `docs/` or on the published GitHub Page
 | **[2. User Guide](docs/user-guide/repo-layout.md)** | [Repo Layout](docs/user-guide/repo-layout.md) · [Layering](docs/user-guide/layering.md) · [Secrets](docs/user-guide/secrets.md) · [Workflow](docs/user-guide/workflow.md) · [Import](docs/user-guide/importing.md) · [Reporting](docs/user-guide/reporting.md) |
 | **[3. Platforms & Sections](docs/platforms/cisco-asa-tier1.md)** | [ASA Tier-1 Specs](docs/platforms/cisco-asa-tier1.md) · [ASA Tier-2 Plugins](docs/platforms/cisco-asa-tier2.md) · [Cisco IOS Status](docs/platforms/cisco-ios.md) |
 | **[4. GitOps & MCP](docs/gitops-mcp/deployment-models.md)** | [Deploy Models](docs/gitops-mcp/deployment-models.md) · [CI Gates](docs/gitops-mcp/ci-gates.md) · [MCP Server](docs/gitops-mcp/mcp-server.md) · [GitOps Workflow](docs/gitops-mcp/mcp-workflow.md) · [Deploy RPC](docs/gitops-mcp/deploy-rpc.md) · [JSON Contracts](docs/gitops-mcp/json-contracts.md) |
-| **[5. Lab & Testing](docs/lab/single-asav.md)** | [Single ASAv](docs/lab/single-asav.md) · [5-VM Architecture](docs/lab/five-vm-overview.md) · [Lab Tutorial](docs/lab/tutorial.md) · [Lab Kit Status](docs/lab/lab-kit.md) |
-| **[6. Reference](docs/reference/cli.md)** | [CLI](docs/reference/cli.md) · [Config Schema](docs/reference/config-schema.md) · [MCP Tools](docs/reference/mcp-tools.md) · [Env Vars & Paths](docs/reference/env-vars.md) · [Exit Codes](docs/reference/exit-codes.md) · [Glossary](docs/reference/glossary.md) |
-| **[7. Developer](docs/developer/architecture.md)** | [Architecture & DAG](docs/developer/architecture.md) · [Writing Specs](docs/developer/writing-specs.md) · [Writing Plugins](docs/developer/writing-plugins.md) · [Contributing](docs/developer/contributing.md) |
-| **[8. About](docs/about/roadmap.md)** | [Roadmap](docs/about/roadmap.md) · [Changelog](docs/about/changelog.md) · [License & Disclaimer](docs/about/license.md) |
+| **[5. Integrations & Extras](docs/extras/index.md)** | [Overview](docs/extras/index.md) · [GPG](docs/extras/secrets-gpg.md) · [Vault](docs/extras/secrets-vault.md) · [SOPS](docs/extras/secrets-sops.md) · [JSON Schema](docs/extras/json-schema-ide.md) · [Autodoc & Maps](docs/extras/autodoc-network-maps.md) · [GitHub Actions](docs/extras/ci-github-actions.md) · [GitLab CI](docs/extras/ci-gitlab.md) · [Jenkins](docs/extras/ci-jenkins.md) |
+| **[6. Lab & Testing](docs/lab/single-asav.md)** | [Single ASAv](docs/lab/single-asav.md) · [5-VM Architecture](docs/lab/five-vm-overview.md) · [Lab Tutorial](docs/lab/tutorial.md) · [Lab Kit Status](docs/lab/lab-kit.md) |
+| **[7. Reference](docs/reference/cli.md)** | [CLI](docs/reference/cli.md) · [Config Schema](docs/reference/config-schema.md) · [MCP Tools](docs/reference/mcp-tools.md) · [Env Vars & Paths](docs/reference/env-vars.md) · [Exit Codes](docs/reference/exit-codes.md) · [Glossary](docs/reference/glossary.md) |
+| **[8. Developer](docs/developer/architecture.md)** | [Architecture & DAG](docs/developer/architecture.md) · [Writing Specs](docs/developer/writing-specs.md) · [Writing Plugins](docs/developer/writing-plugins.md) · [Contributing](docs/developer/contributing.md) |
+| **[9. About](docs/about/roadmap.md)** | [Roadmap](docs/about/roadmap.md) · [Changelog](docs/about/changelog.md) · [License & Disclaimer](docs/about/license.md) |
 
 ---
 

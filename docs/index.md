@@ -37,10 +37,11 @@ edit YAML  -->  carve validate  -->  carve plan --out plan.json  -->  human appr
 2. **[User Guide](user-guide/repo-layout.md)** — Config repo structure, 4-layer YAML merging, pluggable secret backends, daily reconciliation workflow, brownfield `carve import`, and operator reporting.
 3. **[Platforms & Sections](platforms/cisco-asa-tier1.md)** — Cisco ASA Tier-1 declarative specs (23 sections), Tier-2 specialized plugins (11 sections), and Cisco IOS / IOS-XE roadmap.
 4. **[GitOps & MCP](gitops-mcp/deployment-models.md)** — Deployment models, GitHub Actions / GitLab / Jenkins PR gates, MCP server (`stdio` & HTTP/SSE), 12 MCP tools, forced-command deploy RPC, and JSON contracts.
-5. **[Lab & Testing](lab/single-asav.md)** — Single ASAv setup on macOS, 5-VM reference lab architecture, numbered multi-platform lab tutorial, and Reproducible Lab Kit status.
-6. **[Reference](reference/cli.md)** — CLI flags, configuration schema, 12 MCP tools, environment variables and server paths, exit codes and error hints, and glossary.
-7. **[Developer](developer/architecture.md)** — Package layout, `SectionPlugin` interface, Two-Phase DAG internals, writing Tier-1 specs and Tier-2 plugins, and contributing.
-8. **[About](about/roadmap.md)** — Build milestones, roadmap beyond `v1.0.0`, changelog, Apache-2.0 license, and Cisco trademark disclaimer.
+5. **[Integrations & Extras](extras/index.md)** — GPG, SOPS, and HashiCorp Vault KV v2 secret workflows, VS Code JSON Schema validation, companion autodocumentation & network-map recipes, and full GitHub Actions / GitLab CI / Jenkins helpers.
+6. **[Lab & Testing](lab/single-asav.md)** — Single ASAv setup on macOS, 5-VM reference lab architecture, numbered multi-platform lab tutorial, and Reproducible Lab Kit status.
+7. **[Reference](reference/cli.md)** — CLI flags, configuration schema, 12 MCP tools, environment variables and server paths, exit codes and error hints, and glossary.
+8. **[Developer](developer/architecture.md)** — Package layout, `SectionPlugin` interface, Two-Phase DAG internals, writing Tier-1 specs and Tier-2 plugins, and contributing.
+9. **[About](about/roadmap.md)** — Build milestones, roadmap beyond `v1.0.0`, changelog, Apache-2.0 license, and Cisco trademark disclaimer.
 
 !!! note "Trademark Disclaimer"
     CARVE is an independent open-source project licensed under the [Apache-2.0 License](about/license.md). It is **not affiliated with, endorsed by, or supported by Cisco Systems, Inc.** Cisco, ASA, ASAv, IOS, IOS-XE, AnyConnect, and CML are trademarks or registered trademarks of Cisco Systems, Inc.

@@ -1,5 +1,7 @@
 # Configuration Layering & Merging
 
+![CARVE 4-Layer YAML Merge Order & Runtime Secret Redaction](../assets/images/config-layering.svg)
+
 ## Layered config merge order
 
 Each section is assembled for each device by merging four layers, lowest precedence first:
