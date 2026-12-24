@@ -43,6 +43,8 @@ CARVE (**C**isco **A**utomated **R**econciliation and **V**erification **E**ngin
 - **Post-deploy verification.** After applying, CARVE re-reads the running-config and re-runs the diff. If the ASA silently normalised, ignored, or rejected anything, the run is reported as drift and fails.
 - **One orchestrator, dependency-aware.** A single CLI (`carve`) runs every section in the correct order, forward for adds and updates, reverse for deletes.
 
+> **Key term: DAG (Directed Acyclic Graph).** A DAG is a one-way dependency map with no circular loops. On a Cisco ASA, an `access-list` can reference an `object-group`, which references an `object-network`, and an `access-group` binds that ACL to an interface. "Directed" means each dependency points one way (*X depends on Y*); "acyclic" means nothing ends up depending on itself through a circle. CARVE models these dependencies as a DAG so it can apply changes in a safe order (objects → groups → ACLs → interface bindings) and remove them in reverse order, so the firewall never rejects a command that arrived before the thing it depends on.
+
 Typical workflow:
 
 ```bash
