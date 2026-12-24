@@ -418,6 +418,51 @@ class DeployTrigger(Protocol):
     def trigger(self, host: str, commit_sha: str, dry_run: bool = True) -> dict[str, Any]: ...
 
 
+class _GitHubHttpError(CarveError):
+    """GitHub API HTTP error that also carries the response status code."""
+
+    def __init__(self, message: str, status_code: int) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+_PENDING_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
+_OK_RUN_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
+_FAILED_RUN_CONCLUSIONS = frozenset(
+    {"failure", "timed_out", "cancelled", "action_required", "stale"}
+)
+
+
+def _normalize_run(run_status: str, conclusion: Any) -> str:
+    """Map a check run / workflow run status+conclusion to success/pending/failure."""
+    if run_status in _PENDING_RUN_STATUSES:
+        return "pending"
+    if conclusion in _OK_RUN_CONCLUSIONS:
+        return "success"
+    if conclusion in _FAILED_RUN_CONCLUSIONS:
+        return "failure"
+    return "pending" if run_status != "completed" else "failure"
+
+
+def _run_entry(run: dict[str, Any], source: str) -> dict[str, Any]:
+    run_status = str(run.get("status", ""))
+    conclusion = run.get("conclusion")
+    return {
+        "name": str(run.get("name", "")),
+        "source": source,
+        "status": run_status,
+        "conclusion": conclusion,
+        "normalized": _normalize_run(run_status, conclusion),
+    }
+
+
+def _int_or_zero(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
 class GitHubApiProvider:
     """GitHub REST API provider using only the Python standard library."""
 
@@ -470,8 +515,9 @@ class GitHubApiProvider:
             except Exception:
                 err_body = str(exc.reason)
             safe_body = redact(err_body, [token], mask_keywords=True)
-            raise CarveError(
-                f"GitHub API {method} {path} failed (HTTP {exc.code}): {safe_body}"
+            raise _GitHubHttpError(
+                f"GitHub API {method} {path} failed (HTTP {exc.code}): {safe_body}",
+                status_code=int(exc.code),
             ) from exc
         except urllib.error.URLError as exc:
             safe_reason = redact(str(exc.reason), [token], mask_keywords=True)
@@ -502,6 +548,30 @@ class GitHubApiProvider:
             "head_sha": str(head.get("sha", "")),
         }
 
+    def _actions_runs_as_checks(self, head_sha: str) -> list[dict[str, Any]]:
+        """Fallback for tokens that cannot read check runs: GitHub Actions workflow runs."""
+        runs_resp = self._request(
+            "GET",
+            f"/repos/{self.github_repo}/actions/runs?head_sha={head_sha}&per_page=100",
+        )
+        # Keep only the latest run per workflow so an older failed run that was
+        # replaced by a newer successful re-run does not block the PR forever.
+        latest: dict[Any, dict[str, Any]] = {}
+        for run in runs_resp.get("workflow_runs", []) or []:
+            if not isinstance(run, dict):
+                continue
+            key = run.get("workflow_id")
+            if key is None:
+                key = ("name", str(run.get("name", "")))
+            rank = (_int_or_zero(run.get("id")), _int_or_zero(run.get("run_attempt")))
+            current = latest.get(key)
+            if current is None or rank > (
+                _int_or_zero(current.get("id")),
+                _int_or_zero(current.get("run_attempt")),
+            ):
+                latest[key] = run
+        return [_run_entry(run, "actions_run") for run in latest.values()]
+
     def get_pr_status(self, pr_number: int) -> dict[str, Any]:
         _validate_pr_number(pr_number)
         pr = self._request("GET", f"/repos/{self.github_repo}/pulls/{pr_number}")
@@ -510,35 +580,19 @@ class GitHubApiProvider:
 
         checks: list[dict[str, Any]] = []
         if head_sha and _COMMIT_SHA_RE.match(head_sha):
-            runs_resp = self._request(
-                "GET", f"/repos/{self.github_repo}/commits/{head_sha}/check-runs"
-            )
-            for run in runs_resp.get("check_runs", []):
-                run_status = str(run.get("status", ""))
-                conclusion = run.get("conclusion")
-                if run_status in {"queued", "in_progress", "waiting", "pending", "requested"}:
-                    normalized = "pending"
-                elif conclusion in {"success", "neutral", "skipped"}:
-                    normalized = "success"
-                elif conclusion in {
-                    "failure",
-                    "timed_out",
-                    "cancelled",
-                    "action_required",
-                    "stale",
-                }:
-                    normalized = "failure"
-                else:
-                    normalized = "pending" if run_status != "completed" else "failure"
-                checks.append(
-                    {
-                        "name": str(run.get("name", "")),
-                        "source": "check_run",
-                        "status": run_status,
-                        "conclusion": conclusion,
-                        "normalized": normalized,
-                    }
+            try:
+                runs_resp = self._request(
+                    "GET", f"/repos/{self.github_repo}/commits/{head_sha}/check-runs"
                 )
+            except _GitHubHttpError as exc:
+                if exc.status_code != 403:
+                    raise
+                # Fine-grained PATs have no "Checks" permission, so private repos
+                # answer 403 here; fall back to GitHub Actions workflow runs.
+                checks.extend(self._actions_runs_as_checks(head_sha))
+            else:
+                for run in runs_resp.get("check_runs", []):
+                    checks.append(_run_entry(run, "check_run"))
 
             status_resp = self._request(
                 "GET", f"/repos/{self.github_repo}/commits/{head_sha}/status"
