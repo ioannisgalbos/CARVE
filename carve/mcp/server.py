@@ -1,4 +1,4 @@
-"""MCP server exposing CARVE read-only workflows and plan-gated apply.
+"""MCP server exposing CARVE read-only workflows, plan-gated apply, and optional GitOps.
 
 Read-only tools (never modify a device):
   - carve_sections: list supported sections, tiers, and DAG dependencies
@@ -12,6 +12,13 @@ Gated mutating tool:
   - carve_apply: requires an explicit reviewed plan_file (verified
     against plan_hash) and approved=True for any non-dry-run execution.
     CARVE never accepts free-form CLI from an AI agent.
+
+Optional GitOps tools (registered only when ``gitops`` is configured):
+  - carve_propose_change: stage allowlisted YAML edits, validate, and plan
+  - carve_open_pr: commit approved proposal to a branch and open a PR
+  - carve_pr_status: read-only PR mergeability and CI check status
+  - carve_deploy: trigger an allowlisted host deploy via the deploy server
+  - carve_merge_and_deploy: verify CI + SHA, preview or merge and deploy
 """
 
 from __future__ import annotations
@@ -24,6 +31,12 @@ from carve.core.engine import Engine
 from carve.core.errors import CarveError, PlanIntegrityError
 from carve.core.models import DeviceConfig
 from carve.core.secrets import redact_structure
+from carve.mcp.gitops import (
+    CarveGitOpsToolkit,
+    DeployTrigger,
+    GitHostProvider,
+    GitOpsConfig,
+)
 from carve.transport.session import SessionProtocol
 
 SessionFactory = Callable[[DeviceConfig], SessionProtocol]
@@ -152,6 +165,9 @@ class CarveMcpToolkit:
 def create_mcp_server(
     config_dir: Path | str = ".",
     session_factory: SessionFactory | None = None,
+    gitops: GitOpsConfig | None = None,
+    git_provider: GitHostProvider | None = None,
+    deploy_trigger: DeployTrigger | None = None,
 ) -> Any:
     """Create a FastMCP server exposing the CARVE tool suite."""
     try:
@@ -172,4 +188,18 @@ def create_mcp_server(
     mcp.tool()(toolkit.carve_verify)
     mcp.tool()(toolkit.carve_import)
     mcp.tool()(toolkit.carve_apply)
+
+    if gitops is not None:
+        gitops_toolkit = CarveGitOpsToolkit(
+            config=gitops,
+            session_factory=session_factory,
+            git_provider=git_provider,
+            deploy_trigger=deploy_trigger,
+        )
+        mcp.tool()(gitops_toolkit.carve_propose_change)
+        mcp.tool()(gitops_toolkit.carve_open_pr)
+        mcp.tool()(gitops_toolkit.carve_pr_status)
+        mcp.tool()(gitops_toolkit.carve_deploy)
+        mcp.tool()(gitops_toolkit.carve_merge_and_deploy)
+
     return mcp
