@@ -1,0 +1,144 @@
+[project]
+# Default GitHub Pages URL until a custom domain is configured.
+# When you purchase a custom domain (e.g., docs.carve.dev), update site_url below
+# and configure the custom domain in GitHub Settings -> Pages.
+site_url = "https://ioannisgalbos.github.io/CARVE/"
+site_name = "CARVE Documentation"
+site_description = "CARVE — Cisco Automated Reconciliation and Verification Engine"
+
+copyright = "Apache-2.0 License &middot; Not affiliated with or endorsed by Cisco Systems, Inc."
+
+repo_url = "https://github.com/ioannisgalbos/CARVE"
+repo_name = "ioannisgalbos/CARVE"
+edit_uri = "edit/main/docs/"
+
+nav = [
+  { "Home" = "index.md" },
+  { "Get Started" = [
+    { "Overview & Concepts" = "get-started/overview.md" },
+    { "Installation" = "get-started/installation.md" },
+    { "Quickstart" = "get-started/quickstart.md" },
+  ] },
+  { "User Guide" = [
+    { "Config Repository Layout" = "user-guide/repo-layout.md" },
+    { "Layering & Merging" = "user-guide/layering.md" },
+    { "Secrets & Backends" = "user-guide/secrets.md" },
+    { "Daily Workflow & Reconciliation" = "user-guide/workflow.md" },
+    { "Brownfield Import" = "user-guide/importing.md" },
+    { "Operator Output & Reporting" = "user-guide/reporting.md" },
+  ] },
+  { "Platforms & Sections" = [
+    { "Cisco ASA Tier-1 Specs" = "platforms/cisco-asa-tier1.md" },
+    { "Cisco ASA Tier-2 Plugins" = "platforms/cisco-asa-tier2.md" },
+    { "Cisco IOS / IOS-XE Status" = "platforms/cisco-ios.md" },
+  ] },
+  { "GitOps & MCP" = [
+    { "Deployment Models" = "gitops-mcp/deployment-models.md" },
+    { "CI Validation Gates" = "gitops-mcp/ci-gates.md" },
+    { "MCP Server & Client Setup" = "gitops-mcp/mcp-server.md" },
+    { "GitOps MCP Workflow & PAT Setup" = "gitops-mcp/mcp-workflow.md" },
+    { "Deploy Server RPC Contract" = "gitops-mcp/deploy-rpc.md" },
+    { "AI-Native JSON Contracts" = "gitops-mcp/json-contracts.md" },
+  ] },
+  { "Lab & Testing" = [
+    { "Single ASAv Quickstart" = "lab/single-asav.md" },
+    { "5-VM Lab Architecture" = "lab/five-vm-overview.md" },
+    { "Multi-Platform Lab Tutorial" = "lab/tutorial.md" },
+    { "Reproducible Lab Kit Status" = "lab/lab-kit.md" },
+  ] },
+  { "Reference" = [
+    { "CLI Reference" = "reference/cli.md" },
+    { "Configuration Schema" = "reference/config-schema.md" },
+    { "MCP Tools Reference" = "reference/mcp-tools.md" },
+    { "Environment Variables & Paths" = "reference/env-vars.md" },
+    { "Exit Codes & Error Hints" = "reference/exit-codes.md" },
+    { "Glossary" = "reference/glossary.md" },
+  ] },
+  { "Developer" = [
+    { "Architecture & Dependency DAG" = "developer/architecture.md" },
+    { "Writing Tier-1 Specs" = "developer/writing-specs.md" },
+    { "Writing Tier-2 Plugins & Platforms" = "developer/writing-plugins.md" },
+    { "Testing & Contributing" = "developer/contributing.md" },
+  ] },
+  { "About" = [
+    { "Roadmap & Milestones" = "about/roadmap.md" },
+    { "Changelog" = "about/changelog.md" },
+    { "License & Trademark Disclaimer" = "about/license.md" },
+  ] },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "announce.dismiss",
+  "content.action.edit",
+  "content.action.view",
+  "content.code.annotate",
+  "content.code.copy",
+  "content.code.select",
+  "content.footnote.tooltips",
+  "content.tabs.link",
+  "content.tooltips",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/ioannisgalbos/CARVE"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}
