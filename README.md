@@ -1552,11 +1552,29 @@ cat ~/.ssh/carve_deploy_ed25519.pub
 # Add this public key as a read-only Deploy Key in <YOUR_ORG>/<YOUR_CONFIG_REPO>
 ```
 
-Configure `~/.ssh/config` to use the deploy key for your Git host and clone the repository:
+Configure `~/.ssh/config` (`chmod 600`) to use the deploy key for your Git host, pin the host's published SSH keys in `~/.ssh/known_hosts`, and clone the repository:
 
 ```bash
-GIT_SSH_COMMAND="ssh -i ~/.ssh/carve_deploy_ed25519 -o IdentitiesOnly=yes" \
-  git clone git@github.com:<YOUR_ORG>/<YOUR_CONFIG_REPO>.git /opt/carve-config
+cat <<'EOF' > ~/.ssh/config
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/carve_deploy_ed25519
+  IdentitiesOnly yes
+EOF
+chmod 600 ~/.ssh/config
+
+# Example: pin GitHub's published SSH host keys (adjust for GitLab/self-hosted Git)
+python3 - <<'PY'
+import json, os, urllib.request
+meta = json.loads(urllib.request.urlopen("https://api.github.com/meta").read())
+with open(os.path.expanduser("~/.ssh/known_hosts"), "a") as fh:
+    for key in meta["ssh_keys"]:
+        fh.write("github.com " + key + "\n")
+PY
+chmod 600 ~/.ssh/known_hosts
+
+git clone git@github.com:<YOUR_ORG>/<YOUR_CONFIG_REPO>.git /opt/carve-config
 ```
 
 3. **Create `/etc/carve/secrets.env` with mode `0600`** (outside Git):
@@ -1570,6 +1588,8 @@ export CARVE_SECRET_FW_STG_01_ENABLE='<STAGING_ENABLE>'
 export CARVE_SECRET_FW_PRD_01_PASSWORD='<PROD_PASSWORD>'
 export CARVE_SECRET_FW_PRD_01_ENABLE='<PROD_ENABLE>'
 EOF
+# Optional: symlink if your repo-local wrapper defaults to ~/.carve-secrets.env
+# ln -sfn /etc/carve/secrets.env ~/.carve-secrets.env
 ```
 
 4. **Place a thin operator wrapper script (`bin/deploy`, `chmod +x`)** in your config repository so operators follow the exact same guarded flow (`validate` → `plan --out` → human confirm → `apply --plan-file --log-dir` → `verify`) after `git pull`:
@@ -1652,6 +1672,57 @@ echo ""
 echo "==> Step 4/4: Post-apply drift verification"
 "$CARVE_BIN" verify "${TARGET_ARGS[@]}"
 ```
+
+5. **(Optional) Install a host-level `/usr/local/bin/carve-deploy` shortcut** outside the Git checkout so operators can pull the latest merged `main` commit and run `./bin/deploy` from any directory:
+
+```bash
+sudo tee /usr/local/bin/carve-deploy >/dev/null <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_DIR="${CARVE_REPO_DIR:-/opt/carve-config}"
+DO_PULL=1
+PASS_ARGS=()
+HAS_TARGET=0
+
+usage() {
+  cat <<USAGE
+Usage: carve-deploy [<hostname>] [--no-pull] [--host H | --env E] [--section S]... [--dry-run] [--yes]
+USAGE
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --no-pull) DO_PULL=0; shift ;;
+    --host|-H|--env|-e|--section|-s)
+      [[ $# -ge 2 ]] || { echo "Error: $1 requires a value." >&2; exit 2; }
+      [[ "$1" == "--host" || "$1" == "-H" || "$1" == "--env" || "$1" == "-e" ]] && HAS_TARGET=1
+      PASS_ARGS+=("$1" "$2"); shift 2 ;;
+    --dry-run|--yes|-y) PASS_ARGS+=("$1"); shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *)
+      [[ "$HAS_TARGET" -eq 0 ]] || { echo "Unexpected argument: $1" >&2; usage >&2; exit 2; }
+      HAS_TARGET=1; PASS_ARGS+=(--host "$1"); shift ;;
+  esac
+done
+
+[[ "$HAS_TARGET" -eq 1 ]] || { usage; exit 2; }
+cd "$REPO_DIR"
+
+[[ "$(git rev-parse --abbrev-ref HEAD)" == "main" ]] || { echo "Error: checkout must be on 'main'." >&2; exit 1; }
+[[ -z "$(git status --porcelain)" ]] || { echo "Error: uncommitted changes present." >&2; exit 1; }
+
+if [[ "$DO_PULL" -eq 1 ]]; then
+  git pull --ff-only origin main
+fi
+echo "==> Deploying commit: $(git log -1 --oneline)"
+exec ./bin/deploy "${PASS_ARGS[@]}"
+EOF
+sudo chmod 755 /usr/local/bin/carve-deploy
+```
+
+Operators can then run `carve-deploy fw-stg-01 --dry-run` or `carve-deploy fw-stg-01` (or pass `--no-pull` to re-run without pulling).
 
 #### Why live-state reconciliation beats `git diff` deploys
 
