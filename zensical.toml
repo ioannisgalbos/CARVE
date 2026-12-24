@@ -40,13 +40,24 @@ nav = [
     { "Deploy Server RPC Contract" = "gitops-mcp/deploy-rpc.md" },
     { "AI-Native JSON Contracts" = "gitops-mcp/json-contracts.md" },
   ] },
-  { "5. Lab & Testing" = [
+  { "5. Integrations & Extras" = [
+    { "Overview & Scenario Matrix" = "extras/index.md" },
+    { "GPG Secrets Workflow" = "extras/secrets-gpg.md" },
+    { "HashiCorp Vault Workflow" = "extras/secrets-vault.md" },
+    { "SOPS Secrets Workflow" = "extras/secrets-sops.md" },
+    { "JSON Schema & Editor Validation" = "extras/json-schema-ide.md" },
+    { "Autodocumentation & Network Maps" = "extras/autodoc-network-maps.md" },
+    { "GitHub Actions Helper" = "extras/ci-github-actions.md" },
+    { "GitLab CI Helper" = "extras/ci-gitlab.md" },
+    { "Jenkins Helper" = "extras/ci-jenkins.md" },
+  ] },
+  { "6. Lab & Testing" = [
     { "Single ASAv Quickstart" = "lab/single-asav.md" },
     { "5-VM Lab Architecture" = "lab/five-vm-overview.md" },
     { "Multi-Platform Lab Tutorial" = "lab/tutorial.md" },
     { "Reproducible Lab Kit Status" = "lab/lab-kit.md" },
   ] },
-  { "6. Reference" = [
+  { "7. Reference" = [
     { "CLI Reference" = "reference/cli.md" },
     { "Configuration Schema" = "reference/config-schema.md" },
     { "MCP Tools Reference" = "reference/mcp-tools.md" },
@@ -54,13 +65,13 @@ nav = [
     { "Exit Codes & Error Hints" = "reference/exit-codes.md" },
     { "Glossary" = "reference/glossary.md" },
   ] },
-  { "7. Developer" = [
+  { "8. Developer" = [
     { "Architecture & Dependency DAG" = "developer/architecture.md" },
     { "Writing Tier-1 Specs" = "developer/writing-specs.md" },
     { "Writing Tier-2 Plugins & Platforms" = "developer/writing-plugins.md" },
     { "Testing & Contributing" = "developer/contributing.md" },
   ] },
-  { "8. About" = [
+  { "9. About" = [
     { "Roadmap & Milestones" = "about/roadmap.md" },
     { "Changelog" = "about/changelog.md" },
     { "License & Trademark Disclaimer" = "about/license.md" },

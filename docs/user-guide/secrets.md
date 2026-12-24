@@ -35,3 +35,16 @@ Starting with `CARVE_SECRET_*` environment variables in a restricted `/etc/carve
 ## Secret Placeholders During Brownfield Import
 
 When running [`carve import`](importing.md), any Tier-1 field marked `secret_ref` (or Tier-2 masked credential such as ASA `*****`) is exported as `{{ secret:<GENERATED_KEY> }}` alongside a skeleton secrets template so you never accidentally commit live credentials to Git.
+
+## Reference Syntaxes
+
+CARVE supports two secret reference syntaxes (`carve/core/secrets/base.py`):
+
+- `{{ secret:<KEY> }}` — resolves through the default `secrets.backend` configured in `carve.yaml` (default: `env`).
+- `${secret:<backend>:<key>}` — selects a specific backend (`env`, `gpg`, `sops`, or `vault`) per reference, allowing mixed backends in the same repository.
+
+## Step-by-Step Backend Workflows
+
+- **[GPG Secrets Workflow](../extras/secrets-gpg.md)** — Encrypting `secrets/secrets.gpg.yaml` in Git with no external secret server.
+- **[SOPS Secrets Workflow](../extras/secrets-sops.md)** — Encrypting only values with `age` or GPG for clean Pull Request diffs.
+- **[HashiCorp Vault Workflow](../extras/secrets-vault.md)** — Centralized KV v2 storage with AppRole authentication and read-only HCL policies.

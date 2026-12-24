@@ -29,3 +29,16 @@ Rather than shipping opaque disk images, the planned **CARVE Lab Kit** will be a
 
 !!! note "Using the Lab Today"
     Until the automated Lab Kit is published, follow the [Multi-Platform Lab Tutorial](tutorial.md) or [Single ASAv Quickstart](single-asav.md) to set up your local lab step by step.
+
+## Personal Migration Backup (Private, Local-Only)
+
+If you want to move **your own** local lab between two personal workstations of the same OS and CPU architecture (never for public sharing):
+
+1. Stop all 5 VMs cleanly so qcow2 overlays are quiescent.
+2. Exclude `/etc/carve/*.env`, SSH private keys, and CI runner registrations (or rotate them immediately after restoring).
+3. Archive and encrypt locally with `tar` + `age` or `gpg`, and record a `SHA256SUMS` manifest:
+   ```bash
+   tar -cf - <LAB_DIR>/overlays <LAB_DIR>/seed | age -p -o carve-lab-backup.tar.age
+   sha256sum carve-lab-backup.tar.age > carve-lab-backup.tar.age.sha256
+   ```
+4. Remember that qcow2 overlays reference their backing base image path (`qemu-img info <overlay>.qcow2`), and Cisco ASAv images remain subject to your Cisco license terms.

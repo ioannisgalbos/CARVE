@@ -149,7 +149,7 @@ Windows users have two practical paths depending on whether you prefer a scripta
 
 #### Option 1 — WSL2 with Ubuntu + QEMU (Recommended)
 
-Running QEMU inside **WSL2** lets you reuse the exact Linux `cloud-localds` and QEMU commands from Section 8.4 without manual disk conversions:
+Running QEMU inside **WSL2** lets you reuse the exact Linux `cloud-localds` and QEMU commands from Section 2.2 (Linux) without manual disk conversions:
 
 1. **Install WSL2 and Ubuntu 24.04** from an elevated PowerShell prompt:
 
@@ -165,7 +165,7 @@ nestedVirtualization=true
 memory=8GB
 ```
 
-   Inside Ubuntu, verify `ls -l /dev/kvm`. If `/dev/kvm` is present, use `-accel kvm -cpu host` from Section 8.4; if your CPU/Windows edition does not expose nested KVM, simply omit `-accel kvm -cpu host` (QEMU falls back to TCG software emulation, which is still fine for lab SSH and config tests).
+   Inside Ubuntu, verify `ls -l /dev/kvm`. If `/dev/kvm` is present, use `-accel kvm -cpu host` from Section 2.2 (Linux); if your CPU/Windows edition does not expose nested KVM, simply omit `-accel kvm -cpu host` (QEMU falls back to TCG software emulation, which is still fine for lab SSH and config tests).
 
 3. **Port forwarding:** WSL2 automatically forwards `127.0.0.1` listeners from Ubuntu to the Windows host, so `ssh -p 2231 carve@127.0.0.1` and `http://127.0.0.1:8080/sse` are reachable directly from Windows Terminal and Windows editors.
 
@@ -188,7 +188,7 @@ qemu-img convert -f qcow2 -O vhdx asav-9-20.qcow2 asav-staging.vhdx
    - **Hyper-V:** Use **Generation 2** VMs for Ubuntu 24.04 (disable Secure Boot if booting unsigned kernels) and **Generation 1** VMs for Cisco ASAv (legacy BIOS/IDE boot).
    - **VMware Workstation / VirtualBox:** Import the converted disk and attach a serial port for ASAv console access.
 
-3. **Create the `cidata` NoCloud seed ISO:** Build `seed.iso` inside WSL2 using `cloud-localds` or `xorriso` (Section 8.4), or on Windows with the Windows ADK `oscdimg` tool (`oscdimg -lcidata -j1 <seed_dir> seed.iso`), and attach it as the VM's virtual DVD drive.
+3. **Create the `cidata` NoCloud seed ISO:** Build `seed.iso` inside WSL2 using `cloud-localds` or `xorriso` (see Section 2.2), or on Windows with the Windows ADK `oscdimg` tool (`oscdimg -lcidata -j1 <seed_dir> seed.iso`), and attach it as the VM's virtual DVD drive.
 
 4. **Networking:** Attach all five VMs to a Hyper-V **Default Switch** or an **Internal Switch** backed by Windows NAT (`New-NetNat`) — or a VMware/VirtualBox host-only/NAT network — so `carve-deploy` and `carve-mcp` can reach `asav-staging` and `asav-prod` directly on their management IPs.
 
@@ -248,3 +248,24 @@ curl -sS -I --max-time 2 http://127.0.0.1:8080/sse
 3. Review the YAML diff and live CLI plan returned by `carve_propose_change`.
 4. Approve opening the Pull Request (`carve_open_pr`) and verify `carve_pr_status` reports `checks_status: "success"`.
 5. Approve `carve_merge_and_deploy` and confirm `deploy-host` takes an ASA snapshot, applies the commands, runs `write memory`, and verifies `in_sync: true` with `0 drift`.
+
+## 6. Troubleshooting & Operational Notes
+
+### 6.1 ASAv Serial Console & SSH First-Boot Delay
+- On Apple Silicon (TCG software emulation), Cisco ASAv 9.20 takes approximately **3–5 minutes** to complete its first boot, generate RSA/ECDSA host keys, and bring up `Management0/0`. Watch the serial console (`telnet 127.0.0.1 5001`) until the `asav-staging>` prompt appears before running `carve plan`.
+- On Linux `x86_64` with KVM (`-accel kvm -cpu host`), ASAv boots in under 60 seconds.
+
+### 6.2 Cloud-Init `cidata` ISO Not Detected on macOS
+- Never pass `-hfs` to `hdiutil makehybrid` when generating `seed.iso`. Linux `cloud-init` expects a pure ISO9660/Joliet volume labeled `cidata`.
+
+### 6.3 Verifying Forced-Command Isolation on `deploy-host`
+- Confirm that `mcp-host` cannot open an interactive shell on `deploy-host`:
+  ```bash
+  ssh -i ~/.ssh/carve_deploy_rpc_ed25519 carve@<DEPLOY_HOST> "id"
+  ```
+  Because `authorized_keys` pins `command="/usr/local/bin/carve-deploy-rpc"`, `deploy-host` executes only the JSON RPC wrapper and rejects arbitrary shell commands.
+
+### 6.4 Keeping Secrets Out of Logs and Git
+- Use `read -rsp` (hidden input) whenever writing tokens or passwords into `/etc/carve/*.env` (`0600`).
+- Confirm `/var/lib/carve-mcp` contains zero tokens or passwords after running an end-to-end test.
+- See [Integrations & Extras](../extras/index.md) to upgrade from `env` files to [GPG](../extras/secrets-gpg.md), [SOPS](../extras/secrets-sops.md), or [HashiCorp Vault](../extras/secrets-vault.md).

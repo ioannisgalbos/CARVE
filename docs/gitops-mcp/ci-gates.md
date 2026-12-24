@@ -161,3 +161,11 @@ pipeline {
 ```
 
 ---
+
+## Complete Companion CI/CD Pipeline Helpers
+
+For full end-to-end pipelines combining offline PR validation with guarded deploy stages, runner isolation, and log retention, see:
+
+- **[GitHub Actions Helper](../extras/ci-github-actions.md)**
+- **[GitLab CI Helper](../extras/ci-gitlab.md)**
+- **[Jenkins Helper](../extras/ci-jenkins.md)**
