@@ -14,12 +14,12 @@ edit_uri = "edit/main/docs/"
 
 nav = [
   { "Home" = "index.md" },
-  { "Get Started" = [
+  { "1. Get Started" = [
     { "Overview & Concepts" = "get-started/overview.md" },
     { "Installation" = "get-started/installation.md" },
     { "Quickstart" = "get-started/quickstart.md" },
   ] },
-  { "User Guide" = [
+  { "2. User Guide" = [
     { "Config Repository Layout" = "user-guide/repo-layout.md" },
     { "Layering & Merging" = "user-guide/layering.md" },
     { "Secrets & Backends" = "user-guide/secrets.md" },
@@ -27,12 +27,12 @@ nav = [
     { "Brownfield Import" = "user-guide/importing.md" },
     { "Operator Output & Reporting" = "user-guide/reporting.md" },
   ] },
-  { "Platforms & Sections" = [
+  { "3. Platforms & Sections" = [
     { "Cisco ASA Tier-1 Specs" = "platforms/cisco-asa-tier1.md" },
     { "Cisco ASA Tier-2 Plugins" = "platforms/cisco-asa-tier2.md" },
     { "Cisco IOS / IOS-XE Status" = "platforms/cisco-ios.md" },
   ] },
-  { "GitOps & MCP" = [
+  { "4. GitOps & MCP" = [
     { "Deployment Models" = "gitops-mcp/deployment-models.md" },
     { "CI Validation Gates" = "gitops-mcp/ci-gates.md" },
     { "MCP Server & Client Setup" = "gitops-mcp/mcp-server.md" },
@@ -40,13 +40,13 @@ nav = [
     { "Deploy Server RPC Contract" = "gitops-mcp/deploy-rpc.md" },
     { "AI-Native JSON Contracts" = "gitops-mcp/json-contracts.md" },
   ] },
-  { "Lab & Testing" = [
+  { "5. Lab & Testing" = [
     { "Single ASAv Quickstart" = "lab/single-asav.md" },
     { "5-VM Lab Architecture" = "lab/five-vm-overview.md" },
     { "Multi-Platform Lab Tutorial" = "lab/tutorial.md" },
     { "Reproducible Lab Kit Status" = "lab/lab-kit.md" },
   ] },
-  { "Reference" = [
+  { "6. Reference" = [
     { "CLI Reference" = "reference/cli.md" },
     { "Configuration Schema" = "reference/config-schema.md" },
     { "MCP Tools Reference" = "reference/mcp-tools.md" },
@@ -54,18 +54,20 @@ nav = [
     { "Exit Codes & Error Hints" = "reference/exit-codes.md" },
     { "Glossary" = "reference/glossary.md" },
   ] },
-  { "Developer" = [
+  { "7. Developer" = [
     { "Architecture & Dependency DAG" = "developer/architecture.md" },
     { "Writing Tier-1 Specs" = "developer/writing-specs.md" },
     { "Writing Tier-2 Plugins & Platforms" = "developer/writing-plugins.md" },
     { "Testing & Contributing" = "developer/contributing.md" },
   ] },
-  { "About" = [
+  { "8. About" = [
     { "Roadmap & Milestones" = "about/roadmap.md" },
     { "Changelog" = "about/changelog.md" },
     { "License & Trademark Disclaimer" = "about/license.md" },
   ] },
 ]
+
+extra_css = ["stylesheets/extra.css"]
 
 [project.theme]
 language = "en"
@@ -84,9 +86,7 @@ features = [
   "navigation.instant",
   "navigation.instant.prefetch",
   "navigation.path",
-  "navigation.sections",
-  "navigation.tabs",
-  "navigation.tabs.sticky",
+  "navigation.expand",
   "navigation.top",
   "navigation.tracking",
   "search.highlight",

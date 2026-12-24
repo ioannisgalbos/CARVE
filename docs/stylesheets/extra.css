@@ -1,0 +1,38 @@
+/* CARVE docs: complete, numbered, indented left-hand sidebar.
+   Selectors target the classes emitted by Zensical 0.1.8's "modern" theme. */
+
+/* Desktop layout only: the mobile drawer keeps its slide-in behaviour. */
+@media screen and (min-width: 76.25em) {
+  /* 1. Top-level entries: Home + the 8 numbered sections */
+  .md-sidebar--primary .md-nav--primary > .md-nav__list > .md-nav__item > .md-nav__link {
+    font-weight: 600;
+    color: var(--md-default-fg-color);
+  }
+
+  /* 2. Indent child pages of each section, with a subtle left guide line */
+  .md-sidebar--primary .md-nav--primary .md-nav[data-md-level="1"] > .md-nav__list {
+    margin-left: 0.85rem;
+    padding-left: 0.35rem;
+    border-left: 1px solid var(--md-default-fg-color--lightest);
+  }
+
+  .md-sidebar--primary .md-nav--primary .md-nav[data-md-level="1"] > .md-nav__list > .md-nav__item > .md-nav__link,
+  .md-sidebar--primary .md-nav--primary .md-nav[data-md-level="1"] > .md-nav__list > .md-nav__item > a.md-nav__link {
+    font-weight: 400;
+  }
+
+  /* Slightly separate the numbered sections from each other */
+  .md-sidebar--primary .md-nav--primary > .md-nav__list > .md-nav__item--nested {
+    margin-top: 0.15rem;
+  }
+
+  /* Highlight the guide line next to the section that contains the active page */
+  .md-sidebar--primary .md-nav--primary .md-nav__item--active > .md-nav__toggle ~ .md-nav[data-md-level="1"] > .md-nav__list {
+    border-left-color: var(--md-accent-fg-color);
+  }
+}
+
+/* Active page: keep the accent colour and add a little emphasis in both schemes */
+.md-sidebar--primary .md-nav__link--active {
+  font-weight: 600;
+}
