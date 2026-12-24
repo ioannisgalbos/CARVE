@@ -2012,6 +2012,29 @@ Example SSE client entry:
 }
 ```
 
+#### Connecting AI assistants over SSE (including Grok Bot)
+
+Any MCP client that supports HTTP/SSE can connect to CARVE's SSE endpoint at `http://127.0.0.1:8080/sse` (same machine) or `http://<mcp-host>:8080/sse` through an SSH tunnel or authenticated proxy. Keep the endpoint off untrusted networks (see the network exposure note below).
+
+**Grok Bot:** add a custom connector, give it a name (for example `carve`) and the SSE URL `http://127.0.0.1:8080/sse`, and choose **This computer** as the execution target when the endpoint is `127.0.0.1` on your workstation. Custom connectors are account-wide, so the connector is available to all of your Grok Bot agents. Optionally, create a dedicated operator agent for a least-distraction workflow: it starts with the read-only tools, drafts schema-valid YAML for review, and never calls `carve_apply` with `dry_run=False, approved=True` without explicit human confirmation of the exact `plan_file`, host and `plan_hash`.
+
+**Plan files and the apply gate:**
+
+- `carve_plan` returns the plan as JSON directly. It has **no `out_file` parameter** and does not write a plan file to disk.
+- `carve_apply(plan_file, host=None, approved=False, dry_run=True, snapshot=True, write_memory=True)` requires an explicit `plan_file` that exists on the MCP server host and whose `plan_hash` still matches the live device, plus `dry_run=False` **and** `approved=True`. Without them it refuses to change the device.
+- To produce a plan file for `carve_apply`, save one on the MCP host with the CLI, for example `carve plan --config-dir /opt/carve-config --host <hostname> --out /tmp/plan.json`.
+
+**Recommended AI + GitOps workflow:**
+
+1. Ask the assistant to inspect, read-only: `carve_schema` for the exact allowed fields, then `carve_validate`, `carve_plan` and `carve_verify` for the current state.
+2. Have it draft a schema-valid YAML change.
+3. Apply the edit yourself on a Git branch in your configuration repository, push, and open a pull request.
+4. Let CI run offline `carve validate`, review the plan, and merge.
+5. Deploy from the deploy server (for example with a deploy wrapper that pulls `main` and runs validate, plan, apply and verify).
+6. Optionally ask the assistant for `carve_verify` afterwards.
+
+> **Keep MCP config in sync with Git.** Point `CARVE_CONFIG_DIR` at a read-only Git checkout of your configuration repository (updated after each merge) so MCP validation, plans and drift checks reflect merged pull requests, instead of a static copy that silently goes stale.
+
 > **Network exposure note:** CARVE's SSE transport does not implement its own authentication layer. Never bind it to a public or untrusted network interface; keep it bound to `127.0.0.1` or behind an authenticated reverse proxy / SSH tunnel.
 
 ---
