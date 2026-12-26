@@ -32,6 +32,7 @@ class MockSession:
         filesystem: str = "disk0:",
         write_memory_output: str = "Building configuration...\nCryptochecksum: 1234abcd\n\n[OK]",
         config_handler: Callable[[MockSession, list[str]], None] | None = None,
+        timing_handler: Callable[[MockSession, str], str] | None = None,
     ) -> None:
         self.host = host
         self.running_config = running_config
@@ -40,10 +41,13 @@ class MockSession:
         self.filesystem = filesystem
         self.write_memory_output = write_memory_output
         self.config_handler = config_handler
+        self.timing_handler = timing_handler
         self.connected = False
         self.connect_count = 0
+        self.in_config_mode = False
         self.commands: list[str] = []
         self.config_commands: list[str] = []
+        self.timing_commands: list[str] = []
         self.transfers: list[dict[str, Any]] = []
         self.saved = False
         self.startup_config: str | None = None
@@ -107,6 +111,24 @@ class MockSession:
             self.config_handler(self, list(commands))
         output = "\n".join(outputs)
         return check_asa_response(output, "; ".join(commands)) if check else output
+
+    def send_command_timing(
+        self, command: str, read_timeout: float = 30.0, check: bool = False
+    ) -> str:
+        self.timing_commands.append(command)
+        if self.timing_handler is not None:
+            output = self.timing_handler(self, command)
+        else:
+            output = self._lookup(command) or ""
+        return check_asa_response(output, command) if check else output
+
+    def config_mode(self) -> str:
+        self.in_config_mode = True
+        return ""
+
+    def exit_config_mode(self) -> str:
+        self.in_config_mode = False
+        return ""
 
     def file_transfer(
         self, source_file: str, dest_file: str, direction: str = "put", overwrite: bool = True

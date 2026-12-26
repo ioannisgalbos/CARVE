@@ -65,6 +65,7 @@ class Change(_Strict):
     after: list[str] = Field(default_factory=list)  # desired CLI
     phase: Phase = "forward"
     risks: list[RiskFlag] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _default_phase(self) -> Change:

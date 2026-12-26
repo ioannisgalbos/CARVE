@@ -24,9 +24,67 @@ These sections get dedicated Tier-2 plugins that still implement the same `Secti
 | `tunnel-group` | VPN connection profiles & pre-shared keys | Protects built-in `DefaultWEBVPNGroup` and `DefaultRAGroup`; masks PSKs as `secret_ref` |
 | `dap` | Dynamic Access Policies backed by `dap.xml` on `disk0:` | Manages out-of-band SCP upload and checksum verification |
 | `webvpn` | AnyConnect packages, client profiles, and portal settings | Coordinates SCP file transfers and XML profiles |
-| `crypto-pki` | Trustpoints, CA certificates, and enrollment settings | Guards against deleting active trustpoints referenced by SSL/VPN |
+| `crypto-pki` | Trustpoints, public CA & SAML IdP certificates, and SSL bindings | Rejects private keys in YAML; detects X.509 serial drift; unbinds/rebinds active `webvpn` SAML IdP & `ssl trust-point` references |
 | `failover` | Active/Standby HA configuration | Defaults to **plan-only** guard so HA changes require explicit confirmation |
 | `boot-image` | Boot system image selection | Emits `REQUIRES_RELOAD` risk flag and verifies image presence on flash |
+
+## Public CA & SAML IdP Certificate Installation (`crypto-pki`)
+
+The `crypto-pki` Tier-2 plugin manages `crypto ca trustpoint` definitions, `ssl trust-point <tp> <iface>` bindings, and automated installation of **public X.509 certificates** (certificates that carry no private key):
+
+- **Public CA certificates (`cert_type: ca`, default):** Installed via `crypto ca authenticate <name> [nointeractive]`. Ideal for corporate root/intermediate CAs and external partner CAs.
+- **Public SAML IdP certificates (`cert_type: identity`):** Installed via `crypto ca import <name> certificate`. Ideal for identity provider signing certificates used by WebVPN SAML SSO.
+- **Exempt / manual identity certificates:** CA-signed SSL server certificates that require a private key (or PKCS#12 bundle) stay manual by omitting `cert`. CARVE still manages their trustpoint definition and `ssl trust-point` interface binding without touching the installed certificate or keypair.
+
+### Drift Detection, Prompt Handling & Reference Safety
+
+1. **X.509 Serial-Number Drift Detection:** During `carve plan` and `carve verify`, CARVE parses the canonical X.509 serial number directly from the YAML `cert` (using Python stdlib ASN.1 DER parsing — no extra native dependencies) and compares it against `show crypto ca certificates`. If both the persisted trustpoint config and installed serial match, the plan is empty (fully idempotent). Rotating a certificate changes the serial and `plan_hash`, triggering a clean reinstall.
+2. **Safe Unbind / Recreate / Rebind:** Because Cisco ASA requires deleting a trustpoint before re-enrolling a new certificate and blocks deletion while references exist, `crypto-pki` automatically checks `show running-config webvpn` (`saml idp <url>` → `trustpoint idp <name>`) and `show running-config ssl` (`ssl trust-point <name> <iface>`), unbinds them, deletes and recreates the trustpoint, installs the certificate, and rebinds every reference afterward.
+3. **Interactive Prompt Handling:** CARVE streams 64-character wrapped Base64 lines followed by `quit`, and automatically answers `yes` whenever the ASA prompts `Are you sure you want to do this? [yes/no]` or `Do you accept this certificate? [yes/no]:`.
+4. **Strict Private-Key Guardrail:** `carve validate` rejects any `cert` value containing a `-----BEGIN ... PRIVATE KEY-----` block. Private keys are never accepted in YAML, plans, or logs.
+
+### Example YAML
+
+```yaml
+crypto-pki:
+  trustpoints:
+    # 1. Public Root/Intermediate CA (automated, non-interactive)
+    - name: TP_CORP_ROOT_CA
+      enrollment: terminal
+      revocation_check: none
+      id_usage: false
+      ca_check: false
+      cert_type: ca
+      nointeractive: true
+      cert: |
+        -----BEGIN CERTIFICATE-----
+        <BASE64_CERT_BODY>
+        -----END CERTIFICATE-----
+
+    # 2. Public SAML IdP signing certificate (automated, interactive confirmation)
+    - name: TP_SAML_IDP
+      enrollment: terminal
+      revocation_check: none
+      id_usage: false
+      ca_check: false
+      cert_type: identity
+      nointeractive: false
+      cert: |
+        -----BEGIN CERTIFICATE-----
+        <BASE64_CERT_BODY>
+        -----END CERTIFICATE-----
+
+    # 3. CA-signed SSL server identity certificate (exempt — private key stays on ASA)
+    - name: TP_EDGE_SSL
+      enrollment: pkcs12
+
+  ssl_trustpoints:
+    - trustpoint: TP_EDGE_SSL
+      interface: outside
+```
+
+!!! note "ASA Ephemeral Trustpoint Lines"
+    On Cisco ASA, `revocation-check none` and `no id-usage` are sent during trustpoint creation but are omitted from `show running-config crypto ca` after authentication. CARVE accounts for this during `plan` and `verify` so authenticated trustpoints report `in_sync: true` without false drift.
 
 ## Next Steps
 
