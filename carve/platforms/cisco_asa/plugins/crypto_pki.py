@@ -50,9 +50,9 @@ _PKI_ERROR_PATTERNS = [
     re.compile(r"^\s*%\s*Invalid\b.*$", re.IGNORECASE | re.MULTILINE),
     re.compile(r"^\s*ERROR:.*$", re.IGNORECASE | re.MULTILINE),
 ]
-# Lines that Cisco ASA applies during trustpoint creation but omits from
-# 'show running-config crypto ca' once authenticated.
-_ASA_EPHEMERAL_TP_LINES = frozenset({"revocation-check none", "no id-usage"})
+# Lines that Cisco ASA either omits (defaults) or auto-injects ('crl configure')
+# in 'show running-config crypto ca' once a trustpoint is created/authenticated.
+_ASA_EPHEMERAL_TP_LINES = frozenset({"revocation-check none", "no id-usage", "crl configure"})
 
 
 def _norm(text: str) -> str:

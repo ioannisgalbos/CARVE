@@ -84,7 +84,7 @@ crypto-pki:
 ```
 
 !!! note "ASA Ephemeral Trustpoint Lines"
-    On Cisco ASA, `revocation-check none` and `no id-usage` are sent during trustpoint creation but are omitted from `show running-config crypto ca` after authentication. CARVE accounts for this during `plan` and `verify` so authenticated trustpoints report `in_sync: true` without false drift.
+    On Cisco ASA, `revocation-check none`, `no id-usage`, and ASA's auto-injected `crl configure` are sent during trustpoint creation but are omitted from `show running-config crypto ca` after authentication. CARVE accounts for this during `plan` and `verify` so authenticated trustpoints report `in_sync: true` without false drift.
 
 ## Next Steps
 
