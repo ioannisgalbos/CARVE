@@ -1,20 +1,30 @@
-"""Tier-2 plugin for Cisco ASA Crypto / PKI trustpoints and SSL bindings.
+"""Tier-2 plugin for Cisco ASA Crypto / PKI trustpoints, public certs, and SSL bindings.
 
-Manages 'crypto ca trustpoint <name>' configuration and 'ssl trust-point <tp> <iface>'
-bindings. Private keys are never exported, logged, or stored in plans.
+Manages 'crypto ca trustpoint <name>' configuration, public CA and SAML IdP
+X.509 certificate installation (with ASN.1 DER serial-number drift detection,
+safe unbind/recreate/rebind, and interactive prompt handling), and
+'ssl trust-point <tp> <iface>' bindings.
+
+Private keys are strictly rejected in YAML and are never exported, logged, or
+stored in plans; CA-signed SSL identity certificates carrying private keys
+remain manual/exempt by omitting the 'cert' field.
 """
 
 from __future__ import annotations
 
+import base64
 import re
+import textwrap
 from typing import Any
 
+from carve.core.errors import DeviceCommandError
 from carve.core.models import (
     Change,
     ChangeAction,
     ImportedSecret,
     RiskFlag,
     RiskSeverity,
+    SectionApplyResult,
     SectionPlan,
     ValidationIssue,
 )
@@ -23,14 +33,180 @@ from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_inde
 from carve.transport.session import SessionProtocol
 
 _SSL_TP_RE = re.compile(r"^ssl\s+trust-point\s+(\S+)\s+(\S+)$")
+_SAML_IDP_RE = re.compile(r"^saml\s+idp\s+(\S+)$")
+_PRIVATE_KEY_RE = re.compile(r"-----\s*BEGIN\s+[^-]*PRIVATE\s+KEY\s*-----", re.IGNORECASE)
+_PEM_CERT_RE = re.compile(
+    r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",
+    re.DOTALL,
+)
+_CONFIRM_DELETE_RE = re.compile(
+    r"Are you sure you want to do this\?\s*\[yes/no\]", re.IGNORECASE
+)
+_ACCEPT_CERT_RE = re.compile(
+    r"Do you accept this certificate\?\s*\[yes/no\]", re.IGNORECASE
+)
+_PKI_ERROR_PATTERNS = [
+    re.compile(r"^\s*%\s*Error\b.*$", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"^\s*%\s*Invalid\b.*$", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"^\s*ERROR:.*$", re.IGNORECASE | re.MULTILINE),
+]
+# Lines that Cisco ASA either omits (defaults) or auto-injects ('crl configure')
+# in 'show running-config crypto ca' once a trustpoint is created/authenticated.
+_ASA_EPHEMERAL_TP_LINES = frozenset({"revocation-check none", "no id-usage", "crl configure"})
 
 
 def _norm(text: str) -> str:
     return " ".join(text.strip().split())
 
 
-def parse_crypto_pki(crypto_out: str, ssl_out: str = "") -> dict[str, Any]:
-    """Parse 'show running-config crypto ca' and 'show running-config ssl'."""
+def _normalize_serial(raw: str) -> str:
+    """Normalize an X.509 hex serial (colons/spaces/leading zeros) to lowercase hex."""
+    cleaned = raw.strip().replace(":", "").replace(" ", "").lower()
+    if cleaned.startswith("0x"):
+        cleaned = cleaned[2:]
+    if not cleaned:
+        return ""
+    try:
+        return f"{int(cleaned, 16):x}"
+    except ValueError:
+        return cleaned.lstrip("0") or "0"
+
+
+def _read_der_tlv(data: bytes, offset: int) -> tuple[int, bytes, int]:
+    """Read one ASN.1 DER Tag-Length-Value element starting at offset."""
+    if offset >= len(data):
+        raise ValueError("Unexpected end of ASN.1 DER data")
+    tag = data[offset]
+    pos = offset + 1
+    if pos >= len(data):
+        raise ValueError("Truncated ASN.1 DER length")
+    first_len = data[pos]
+    pos += 1
+    if first_len < 0x80:
+        length = first_len
+    else:
+        num_bytes = first_len & 0x7F
+        if num_bytes == 0 or pos + num_bytes > len(data):
+            raise ValueError("Invalid ASN.1 DER length encoding")
+        length = int.from_bytes(data[pos : pos + num_bytes], "big")
+        pos += num_bytes
+    end = pos + length
+    if end > len(data):
+        raise ValueError("ASN.1 DER value exceeds buffer length")
+    return tag, data[pos:end], end
+
+
+def _decode_cert_der(cert_text: str) -> bytes:
+    """Validate and decode a PEM or raw-Base64 public X.509 certificate to DER bytes."""
+    if not isinstance(cert_text, str) or not cert_text.strip():
+        raise ValueError("Certificate must be a non-empty PEM or Base64 string")
+    if _PRIVATE_KEY_RE.search(cert_text):
+        raise ValueError(
+            "Private keys are not allowed in crypto-pki 'cert'; "
+            "only public X.509 certificates are supported"
+        )
+    if "-----BEGIN" in cert_text:
+        m = _PEM_CERT_RE.search(cert_text)
+        if not m:
+            raise ValueError(
+                "PEM block must be a valid '-----BEGIN CERTIFICATE-----' certificate"
+            )
+        raw_b64 = "".join(m.group(1).split())
+    else:
+        raw_b64 = "".join(cert_text.split())
+    if not raw_b64:
+        raise ValueError("Certificate Base64 payload is empty")
+    try:
+        der = base64.b64decode(raw_b64, validate=True)
+    except Exception as exc:
+        raise ValueError(f"Invalid Base64 certificate data: {exc}") from exc
+    if not der:
+        raise ValueError("Decoded certificate DER payload is empty")
+    return der
+
+
+def extract_cert_serial(cert_text: str) -> str:
+    """Extract the canonical lowercase hex X.509 serial number using stdlib ASN.1 DER."""
+    der = _decode_cert_der(cert_text)
+    tag, cert_seq, _ = _read_der_tlv(der, 0)
+    if tag != 0x30:
+        raise ValueError("Certificate is not an ASN.1 SEQUENCE")
+    tag, tbs_seq, _ = _read_der_tlv(cert_seq, 0)
+    if tag != 0x30:
+        raise ValueError("TBSCertificate is not an ASN.1 SEQUENCE")
+    tag, val, next_pos = _read_der_tlv(tbs_seq, 0)
+    if tag == 0xA0:
+        # Optional explicit [0] version tag (X.509 v2/v3); serialNumber follows.
+        tag, val, _ = _read_der_tlv(tbs_seq, next_pos)
+    if tag != 0x02 or not val:
+        raise ValueError("TBSCertificate serialNumber is not a valid ASN.1 INTEGER")
+    serial_int = int.from_bytes(val, "big", signed=False)
+    return f"{serial_int:x}"
+
+
+def normalize_cert_base64(cert_text: str) -> str:
+    """Validate a PEM/Base64 public certificate and return 64-char wrapped Base64."""
+    der = _decode_cert_der(cert_text)
+    extract_cert_serial(cert_text)
+    encoded = base64.b64encode(der).decode("ascii")
+    return textwrap.fill(encoded, width=64)
+
+
+def parse_installed_certs(certs_out: str) -> dict[str, dict[str, str]]:
+    """Parse 'show crypto ca certificates' into {tp_name: {cert_type: serial}}.
+
+    cert_type is 'ca' for 'CA Certificate' blocks and 'identity' for 'Certificate' blocks.
+    """
+    installed: dict[str, dict[str, str]] = {}
+    current_type: str | None = None
+    serial: str | None = None
+
+    for raw in (certs_out or "").splitlines():
+        stripped = raw.strip()
+        if stripped == "CA Certificate":
+            current_type = "ca"
+            serial = None
+            continue
+        if stripped == "Certificate":
+            current_type = "identity"
+            serial = None
+            continue
+        if stripped.startswith("Certificate Serial Number:"):
+            raw_serial = stripped.split(":", 1)[1].strip()
+            serial = _normalize_serial(raw_serial)
+            continue
+        if stripped.startswith("Associated Trustpoints:"):
+            rest = stripped.split(":", 1)[1].strip()
+            tp_name = rest.split()[0] if rest else ""
+            if tp_name and current_type and serial is not None:
+                installed.setdefault(tp_name, {})[current_type] = serial
+            current_type = None
+            serial = None
+
+    return installed
+
+
+def parse_saml_idp_refs(webvpn_out: str, tp_name: str) -> list[str]:
+    """Return SAML IdP URLs in 'show running-config webvpn' referencing tp_name."""
+    refs: list[str] = []
+    current_idp: str | None = None
+    target = f"trustpoint idp {tp_name}"
+    for raw in (webvpn_out or "").splitlines():
+        stripped = _norm(raw)
+        m = _SAML_IDP_RE.match(stripped)
+        if m:
+            current_idp = m.group(1)
+            continue
+        if current_idp and stripped == target:
+            if current_idp not in refs:
+                refs.append(current_idp)
+    return refs
+
+
+def parse_crypto_pki(
+    crypto_out: str, ssl_out: str = "", certs_out: str = ""
+) -> dict[str, Any]:
+    """Parse show running-config crypto ca, show running-config ssl, and certs."""
     trustpoints: dict[str, list[str]] = {}
     for header, children in parse_indented_blocks(crypto_out, "crypto ca trustpoint "):
         name = header[len("crypto ca trustpoint ") :].strip()
@@ -43,13 +219,32 @@ def parse_crypto_pki(crypto_out: str, ssl_out: str = "") -> dict[str, Any]:
         if m:
             ssl_bindings[m.group(2)] = m.group(1)  # interface -> trustpoint
 
-    return {"trustpoints": trustpoints, "ssl_trustpoints": ssl_bindings}
+    installed_certs = parse_installed_certs(certs_out)
+    return {
+        "trustpoints": trustpoints,
+        "ssl_trustpoints": ssl_bindings,
+        "certificates": installed_certs,
+    }
+
+
+def _check_pki_response(output: str, command: str) -> str:
+    """Check ASA PKI output for real errors while tolerating ASA WARNING lines."""
+    errors: list[str] = []
+    for pattern in _PKI_ERROR_PATTERNS:
+        errors.extend(m.group(0).strip() for m in pattern.finditer(output or ""))
+    if errors:
+        raise DeviceCommandError(command, output, errors)
+    return output
 
 
 def _desired_tp_lines(tp: dict[str, Any]) -> list[str]:
+    """Build ordered trustpoint sub-commands to send during creation/configuration."""
     lines: list[str] = []
-    if tp.get("enrollment"):
-        lines.append(f"enrollment {tp['enrollment']}")
+    enrollment = tp.get("enrollment")
+    if not enrollment and tp.get("cert"):
+        enrollment = "terminal"
+    if enrollment:
+        lines.append(f"enrollment {enrollment}")
     if tp.get("fqdn"):
         lines.append(f"fqdn {tp['fqdn']}")
     if tp.get("subject_name"):
@@ -60,13 +255,24 @@ def _desired_tp_lines(tp: dict[str, Any]) -> list[str]:
         lines.append("crl configure")
     if tp.get("revocation_check"):
         lines.append(f"revocation-check {tp['revocation_check']}")
+    if tp.get("id_usage") is False:
+        lines.append("no id-usage")
+    if tp.get("ca_check") is False:
+        lines.append("no ca-check")
     for extra in tp.get("attributes") or []:
-        lines.append(_norm(extra))
+        normed = _norm(extra)
+        if normed and normed not in lines:
+            lines.append(normed)
     return lines
 
 
+def _persisted_tp_lines(lines: list[str]) -> list[str]:
+    """Return lines that ASA persists in running-config for drift comparison."""
+    return [ln for ln in lines if ln not in _ASA_EPHEMERAL_TP_LINES]
+
+
 class CryptoPkiPlugin(AsaTier2Plugin):
-    """Tier-2 plugin for Cisco ASA PKI trustpoints and SSL trust-point bindings."""
+    """Tier-2 plugin for Cisco ASA PKI trustpoints, public certs, and SSL bindings."""
 
     name = "crypto-pki"
     depends_on: tuple[str, ...] = ("interface",)
@@ -96,6 +302,11 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                             "keypair": {"type": "string", "minLength": 1},
                             "crl_configure": {"type": "boolean"},
                             "revocation_check": {"type": "string"},
+                            "id_usage": {"type": "boolean"},
+                            "ca_check": {"type": "boolean"},
+                            "cert_type": {"type": "string", "enum": ["ca", "identity"]},
+                            "cert": {"type": "string", "minLength": 1},
+                            "nointeractive": {"type": "boolean"},
                             "attributes": {"type": "array", "items": {"type": "string"}},
                         },
                     },
@@ -138,6 +349,19 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                 )
             seen_tp.add(name)
 
+            cert_text = tp.get("cert")
+            if cert_text is not None:
+                try:
+                    normalize_cert_base64(cert_text)
+                except ValueError as exc:
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"trustpoints[{idx}].cert",
+                            message=str(exc),
+                        )
+                    )
+
         seen_if: set[str] = set()
         for idx, bind in enumerate(desired.get("ssl_trustpoints") or []):
             iface = bind.get("interface", "")
@@ -155,7 +379,8 @@ class CryptoPkiPlugin(AsaTier2Plugin):
     def fetch(self, session: SessionProtocol) -> dict[str, Any]:
         crypto_out = session.send_command("show running-config crypto ca")
         ssl_out = session.send_command("show running-config ssl")
-        return parse_crypto_pki(crypto_out, ssl_out)
+        certs_out = session.send_command("show crypto ca certificates", check=False)
+        return parse_crypto_pki(crypto_out, ssl_out, certs_out)
 
     def plan(
         self,
@@ -169,6 +394,7 @@ class CryptoPkiPlugin(AsaTier2Plugin):
         changes: list[Change] = []
         live_tps: dict[str, list[str]] = dict(current.get("trustpoints") or {})
         live_ssl: dict[str, str] = dict(current.get("ssl_trustpoints") or {})
+        live_certs: dict[str, dict[str, str]] = dict(current.get("certificates") or {})
 
         for tp in desired.get("trustpoints") or []:
             name = tp["name"]
@@ -197,11 +423,99 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                                 commands=cmds,
                             )
                         ],
+                        metadata={"trustpoint_delete": {"name": name}},
                     )
                 )
                 continue
 
             want_lines = _desired_tp_lines(tp)
+            cert_text = tp.get("cert")
+
+            if cert_text is not None:
+                cert_type = tp.get("cert_type", "ca")
+                nointeractive = tp.get("nointeractive", cert_type == "ca")
+                cert_b64 = normalize_cert_base64(cert_text)
+                expected_serial = extract_cert_serial(cert_text)
+                current_serial = (live_certs.get(name) or {}).get(cert_type)
+
+                want_persisted = _persisted_tp_lines(want_lines)
+                live_persisted = _persisted_tp_lines(live) if live is not None else None
+                config_ok = live_persisted is not None and set(want_persisted) == set(
+                    live_persisted
+                )
+                cert_ok = current_serial == expected_serial
+
+                if config_ok and cert_ok:
+                    continue
+
+                if cert_type == "ca":
+                    suffix = " nointeractive" if nointeractive else ""
+                    install_cmd = f"crypto ca authenticate {name}{suffix}"
+                else:
+                    install_cmd = f"crypto ca import {name} certificate"
+
+                cmds: list[str] = []
+                if live is not None:
+                    cmds.append(f"no crypto ca trustpoint {name} noconfirm")
+                cmds.extend(
+                    [
+                        f"crypto ca trustpoint {name}",
+                        *[f" {ln}" for ln in want_lines],
+                        "exit",
+                        f"{install_cmd}  ! cert_type={cert_type} serial={expected_serial}",
+                    ]
+                )
+                before_lines: list[str] = []
+                if live is not None:
+                    before_lines = [f"crypto ca trustpoint {name}", *[f" {c}" for c in live]]
+                    if current_serial:
+                        before_lines.append(f"! {cert_type} cert serial={current_serial}")
+                    else:
+                        before_lines.append(f"! no installed {cert_type} cert")
+                after_lines = [
+                    f"crypto ca trustpoint {name}",
+                    *[f" {ln}" for ln in want_lines],
+                    f"! {cert_type} cert serial={expected_serial}",
+                ]
+                action = ChangeAction.ADD if live is None else ChangeAction.UPDATE
+                verb = "Creating" if live is None else "Reinstalling"
+                changes.append(
+                    self.make_change(
+                        action=action,
+                        section=self.name,
+                        target=f"crypto ca trustpoint {name}",
+                        commands=cmds,
+                        before=before_lines,
+                        after=after_lines,
+                        phase="forward",
+                        risks=[
+                            RiskFlag(
+                                code="CRYPTO_CHANGE",
+                                severity=RiskSeverity.HIGH,
+                                message=(
+                                    f"{verb} PKI trustpoint {name} with {cert_type} certificate "
+                                    f"(serial {expected_serial})"
+                                ),
+                                section=self.name,
+                                commands=cmds,
+                            )
+                        ],
+                        metadata={
+                            "cert_install": {
+                                "name": name,
+                                "cert_type": cert_type,
+                                "cert_b64": cert_b64,
+                                "expected_serial": expected_serial,
+                                "nointeractive": nointeractive,
+                                "exists": live is not None,
+                                "config_lines": want_lines,
+                            }
+                        },
+                    )
+                )
+                continue
+
+            # Config-only trustpoint management (installed cert is exempt/untouched).
             if live is None:
                 cmds = [f"crypto ca trustpoint {name}", *[f" {ln}" for ln in want_lines], "exit"]
                 changes.append(
@@ -224,10 +538,12 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                         ],
                     )
                 )
-            elif set(want_lines) != set(live):
+            elif set(_persisted_tp_lines(want_lines)) != set(_persisted_tp_lines(live)):
                 sub_cmds: list[str] = []
-                for old in live:
-                    if old not in want_lines:
+                want_p = _persisted_tp_lines(want_lines)
+                live_p = _persisted_tp_lines(live)
+                for old in live_p:
+                    if old not in want_p:
                         sub_cmds.append(f" no {old}")
                 for new in want_lines:
                     if new not in live:
@@ -277,7 +593,7 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                             RiskFlag(
                                 code="CRYPTO_CHANGE",
                                 severity=RiskSeverity.HIGH,
-                                message=f"Removing SSL trust-point binding on {iface}",
+                                message=f"Removing SSL trust-point on interface {iface}",
                                 section=self.name,
                                 commands=[cmd],
                             )
@@ -311,6 +627,139 @@ class CryptoPkiPlugin(AsaTier2Plugin):
             )
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
+
+    def _delete_trustpoint_interactive(self, session: SessionProtocol, name: str) -> str:
+        """Delete a trustpoint via config mode, answering [yes/no] if ASA prompts."""
+        cmd = f"no crypto ca trustpoint {name} noconfirm"
+        session.config_mode()
+        try:
+            out = session.send_command_timing(cmd, read_timeout=30.0)
+            if _CONFIRM_DELETE_RE.search(out):
+                out += session.send_command_timing("yes", read_timeout=30.0)
+        finally:
+            session.exit_config_mode()
+        return _check_pki_response(out, cmd)
+
+    def _apply_cert_install(
+        self,
+        session: SessionProtocol,
+        info: dict[str, Any],
+        planned_ssl_ifaces: set[str],
+    ) -> str:
+        """Safely unbind, delete, recreate, install public cert, and rebind references."""
+        name = info["name"]
+        cert_type = info["cert_type"]
+        cert_b64 = info["cert_b64"]
+        nointeractive = bool(info.get("nointeractive", cert_type == "ca"))
+        exists = bool(info.get("exists", False))
+        config_lines: list[str] = list(info.get("config_lines") or [])
+
+        outputs: list[str] = []
+        unbound_saml_idps: list[str] = []
+        unbound_ssl_ifaces: list[str] = []
+
+        # 1. Unbind active references and delete existing trustpoint before re-enrollment.
+        if exists:
+            webvpn_out = session.send_command("show running-config webvpn", check=False)
+            unbound_saml_idps = parse_saml_idp_refs(webvpn_out, name)
+            for idp_url in unbound_saml_idps:
+                outputs.append(
+                    session.send_config(
+                        ["webvpn", f"saml idp {idp_url}", f"no trustpoint idp {name}"]
+                    )
+                )
+
+            ssl_out = session.send_command("show running-config ssl", check=False)
+            ssl_bindings = parse_crypto_pki("", ssl_out)["ssl_trustpoints"]
+            for iface, bound_tp in sorted(ssl_bindings.items()):
+                if bound_tp == name:
+                    outputs.append(session.send_config([f"no ssl trust-point {name} {iface}"]))
+                    unbound_ssl_ifaces.append(iface)
+
+            outputs.append(self._delete_trustpoint_interactive(session, name))
+
+        # 2. Create trustpoint configuration cleanly.
+        tp_cmds = [f"crypto ca trustpoint {name}", *[f" {ln}" for ln in config_lines], "exit"]
+        tp_out = session.send_config(tp_cmds, check=False)
+        _check_pki_response(tp_out, f"crypto ca trustpoint {name}")
+        outputs.append(tp_out)
+
+        # 3. Stream public Base64 certificate interactively and handle confirmation prompts.
+        if cert_type == "ca":
+            suffix = " nointeractive" if nointeractive else ""
+            install_cmd = f"crypto ca authenticate {name}{suffix}"
+        else:
+            install_cmd = f"crypto ca import {name} certificate"
+
+        session.config_mode()
+        try:
+            install_out = session.send_command_timing(install_cmd, read_timeout=30.0)
+            _check_pki_response(install_out, install_cmd)
+            for line in cert_b64.splitlines():
+                install_out += session.send_command_timing(line, read_timeout=10.0)
+            install_out += session.send_command_timing("quit", read_timeout=60.0)
+            if _ACCEPT_CERT_RE.search(install_out):
+                install_out += session.send_command_timing("yes", read_timeout=30.0)
+        finally:
+            session.exit_config_mode()
+
+        _check_pki_response(install_out, install_cmd)
+        outputs.append(install_out)
+
+        # 4. Rebind previously unbound SAML IdP and SSL trust-point references.
+        for idp_url in unbound_saml_idps:
+            outputs.append(
+                session.send_config(["webvpn", f"saml idp {idp_url}", f"trustpoint idp {name}"])
+            )
+        for iface in unbound_ssl_ifaces:
+            if iface not in planned_ssl_ifaces:
+                outputs.append(session.send_config([f"ssl trust-point {name} {iface}"]))
+
+        return "\n".join(part for part in outputs if part)
+
+    def apply(self, plan: SectionPlan, session: SessionProtocol) -> SectionApplyResult:
+        """Apply planned PKI changes, using interactive prompt flows for cert installs."""
+        sent: list[str] = []
+        outputs: list[str] = []
+        planned_ssl_ifaces = {
+            c.target[len("ssl trust-point ") :].strip()
+            for c in plan.changes
+            if c.target.startswith("ssl trust-point ")
+        }
+        try:
+            for change in plan.changes:
+                if change.action == ChangeAction.NOOP:
+                    continue
+                cert_info = change.metadata.get("cert_install")
+                delete_info = change.metadata.get("trustpoint_delete")
+                if cert_info is not None:
+                    sent.extend(change.commands)
+                    outputs.append(
+                        self._apply_cert_install(session, cert_info, planned_ssl_ifaces)
+                    )
+                elif delete_info is not None:
+                    sent.extend(change.commands)
+                    outputs.append(
+                        self._delete_trustpoint_interactive(session, delete_info["name"])
+                    )
+                elif change.commands:
+                    sent.extend(change.commands)
+                    outputs.append(session.send_config(change.commands))
+        except Exception as exc:  # noqa: BLE001 - reported as a failed section result
+            return SectionApplyResult(
+                section=plan.section,
+                phase=plan.phase,
+                success=False,
+                commands_sent=sent,
+                output="\n".join(part for part in outputs if part),
+                error=str(exc),
+            )
+        return SectionApplyResult(
+            section=plan.section,
+            phase=plan.phase,
+            commands_sent=sent,
+            output="\n".join(part for part in outputs if part),
+        )
 
     def export_state(
         self, current: Any, host: str = ""

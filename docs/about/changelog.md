@@ -4,6 +4,7 @@ All notable changes to CARVE are summarized below.
 
 ## Unreleased (Post-`v1.0.0` Docs & GitOps Enhancements)
 
+- **Public CA & SAML IdP certificate installation (`crypto-pki`):** Added zero-dependency ASN.1 DER X.509 serial-number drift detection, interactive prompt handling (`crypto ca authenticate` / `crypto ca import`), automatic unbind/rebind of `webvpn` SAML IdP and `ssl trust-point` references, and strict private-key rejection in `carve validate`.
 - **Documentation site:** Split the single `README.md` into a structured 8-section [Zensical](https://zensical.org/) documentation site under `docs/` with automated GitHub Pages deployment (`.github/workflows/docs.yml`).
 - **GitOps MCP Actions fallback:** Added automatic fallback from GitHub `/check-runs` to `/actions/runs` in `carve_pr_status` when a Fine-Grained PAT receives HTTP `403` on check runs.
 - **Opt-in GitOps MCP toolkit:** Added 5 opt-in GitOps tools (`carve_propose_change`, `carve_open_pr`, `carve_pr_status`, `carve_deploy`, `carve_merge_and_deploy`) and SSH forced-command RPC integration (`carve-deploy-rpc`).

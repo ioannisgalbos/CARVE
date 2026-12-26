@@ -87,6 +87,14 @@ class SessionProtocol(Protocol):
 
     def send_config(self, commands: list[str], check: bool = True) -> str: ...
 
+    def send_command_timing(
+        self, command: str, read_timeout: float = 30.0, check: bool = False
+    ) -> str: ...
+
+    def config_mode(self) -> str: ...
+
+    def exit_config_mode(self) -> str: ...
+
     def file_transfer(
         self, source_file: str, dest_file: str, direction: str = "put", overwrite: bool = True
     ) -> dict[str, Any]: ...
@@ -192,6 +200,18 @@ class NetmikoSession:
             return ""
         output = self._require().send_config_set(list(commands), exit_config_mode=True)
         return check_asa_response(output, "; ".join(commands)) if check else output
+
+    def send_command_timing(
+        self, command: str, read_timeout: float = 30.0, check: bool = False
+    ) -> str:
+        output = self._require().send_command_timing(command, read_timeout=read_timeout)
+        return check_asa_response(output, command) if check else output
+
+    def config_mode(self) -> str:
+        return str(self._require().config_mode())
+
+    def exit_config_mode(self) -> str:
+        return str(self._require().exit_config_mode())
 
     def file_transfer(
         self, source_file: str, dest_file: str, direction: str = "put", overwrite: bool = True

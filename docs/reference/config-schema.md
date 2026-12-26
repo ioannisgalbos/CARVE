@@ -43,6 +43,27 @@ carve schema object-network --json
 carve schema --out all-schemas.json
 ```
 
+## `crypto-pki` Trustpoint Schema Fields
+
+Every entry under `crypto-pki.trustpoints[]` accepts the following fields (all optional except `name`):
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `name` | `string` | Required | Trustpoint name (`crypto ca trustpoint <name>`) |
+| `state` | `"present" \| "absent"` | `"present"` | Desired trustpoint presence |
+| `enrollment` | `"terminal" \| "self" \| "url" \| "pkcs12"` | `"terminal"` when `cert` is set | Trustpoint enrollment method |
+| `fqdn` | `string` | — | Trustpoint FQDN |
+| `subject_name` | `string` | — | X.509 subject DN (`subject-name`) |
+| `keypair` | `string` | — | Existing RSA/ECDSA keypair name on the ASA |
+| `crl_configure` | `boolean` | — | Emit `crl configure` |
+| `revocation_check` | `string` | — | Revocation check policy (e.g., `none`, `crl`) |
+| `id_usage` | `boolean` | — | Set `false` to emit `no id-usage` during trustpoint creation |
+| `ca_check` | `boolean` | — | Set `false` to emit `no ca-check` |
+| `cert_type` | `"ca" \| "identity"` | `"ca"` | `"ca"` uses `crypto ca authenticate`; `"identity"` uses `crypto ca import <name> certificate` |
+| `cert` | `string` | — | Public X.509 certificate in PEM or raw Base64 (private keys are rejected by `carve validate`); omit to keep installed cert manual/exempt |
+| `nointeractive` | `boolean` | `true` for `ca`, `false` for `identity` | Appends `nointeractive` to `crypto ca authenticate`; interactive `[yes/no]` prompts are answered automatically |
+| `attributes` | `list[string]` | `[]` | Additional raw trustpoint sub-commands |
+
 ## Core Plan, Change & RiskFlag Models
 
 ## 3.2 Plan, Change and RiskFlag models

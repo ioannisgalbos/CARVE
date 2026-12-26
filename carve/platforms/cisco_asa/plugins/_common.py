@@ -150,6 +150,7 @@ class AsaTier2Plugin(BaseSectionPlugin):
         after: list[str] | None = None,
         phase: str | None = None,
         risks: list[Any] | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Change:
         kwargs: dict[str, Any] = {
             "action": action,
@@ -162,4 +163,6 @@ class AsaTier2Plugin(BaseSectionPlugin):
         }
         if phase is not None:
             kwargs["phase"] = phase
+        if metadata:
+            kwargs["metadata"] = metadata
         return Change(**kwargs)
