@@ -13,6 +13,8 @@ from typing import Any
 from carve.generic.engine import SpecDrivenPlugin
 from carve.generic.spec import Tier1Spec, load_specs_from_dir
 from carve.platforms.cisco_asa.plugins import register_tier2_plugins
+from carve.platforms.cisco_asa.raw import build_asa_raw_profile
+from carve.raw.plugin import RawCliPlugin
 
 PLATFORM = "cisco_asa"
 NETMIKO_DEVICE_TYPE = "cisco_asa"
@@ -66,11 +68,15 @@ def register(
     registry: Any,
     custom_spec_dirs: Iterable[str | Path] | None = None,
 ) -> None:
-    """Register all Cisco ASA Tier-1 specs, Tier-2 plugins, and optional user spec dirs."""
+    """Register Cisco ASA Tier-0 raw base layer, Tier-1 specs, Tier-2 plugins, and custom specs."""
+    loaded_specs: dict[str, Tier1Spec] = {}
     for spec in load_builtin_specs():
+        loaded_specs[spec.section] = spec
         registry.register(SpecDrivenPlugin(spec))
     register_tier2_plugins(registry)
     for extra_dir in custom_spec_dirs or ():
         for spec in load_specs_from_dir(extra_dir):
+            loaded_specs[spec.section] = spec
             registry.unregister(spec.platform, spec.section)
             registry.register(SpecDrivenPlugin(spec))
+    registry.register(RawCliPlugin(build_asa_raw_profile(loaded_specs.values())))

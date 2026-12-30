@@ -373,7 +373,7 @@ def schema(
 def sections(
     config_dir: ConfigDir = Path("."),
     platform: Annotated[str, typer.Option("--platform", help="Platform namespace.")] = "cisco_asa",
-    tier: Annotated[int | None, typer.Option("--tier", help="Filter by tier (1 or 2).")] = None,
+    tier: Annotated[int | None, typer.Option("--tier", help="Filter by tier (0, 1, or 2).")] = None,
     json_output: JsonOpt = False,
 ) -> None:
     """List registered configuration sections, tiers, and DAG dependencies."""

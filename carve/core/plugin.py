@@ -45,7 +45,7 @@ class SectionPlugin(Protocol):
 
     name: str  # e.g. "ntp", "access-list", "dap"
     platform: str  # e.g. "cisco_asa"
-    tier: Literal[1, 2]  # 1 = generic spec engine, 2 = specialized plugin
+    tier: Literal[0, 1, 2]  # 0 = raw base layer, 1 = spec engine, 2 = specialized plugin
     depends_on: tuple[str, ...]  # sections that must be applied before this one
 
     def schema(self) -> dict[str, Any]:
@@ -80,7 +80,7 @@ class BaseSectionPlugin(ABC):
 
     name: str
     platform: str = "cisco_asa"
-    tier: Literal[1, 2] = 2
+    tier: Literal[0, 1, 2] = 2
     depends_on: tuple[str, ...] = ()
 
     @abstractmethod
