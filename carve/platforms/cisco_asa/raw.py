@@ -1,7 +1,7 @@
 """Cisco ASA platform profile for the Tier-0 raw-CLI base layer.
 
 Supplies ASA-specific ephemeral lines, ownership rules (auto-derived from all
-Tier-1 specs plus explicit rules for all 13 Tier-2 plugins), ASA 9.20 negation
+Tier-1 specs plus explicit rules for all 19 Tier-2 plugins), ASA 9.20 negation
 quirks, management-access guards, and secret masking patterns.
 """
 
@@ -31,7 +31,7 @@ ASA_EPHEMERAL_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^Current configuration\b"),
 )
 
-# Explicit ownership rules for all 13 ASA Tier-2 plugins plus ASA default
+# Explicit ownership rules for all 19 ASA Tier-2 plugins plus ASA default
 # argumentless "no ..." lines belonging to Tier-1 sections.
 ASA_TIER2_OWNERSHIP_RULES: tuple[OwnershipRule, ...] = (
     OwnershipRule("interface", re.compile(r"^interface\s+")),
@@ -50,6 +50,12 @@ ASA_TIER2_OWNERSHIP_RULES: tuple[OwnershipRule, ...] = (
     OwnershipRule("boot-image", re.compile(r"^(?:boot system|asdm image)\b")),
     OwnershipRule("username", re.compile(r"^(?:username|enable password)\b")),
     OwnershipRule("banner", re.compile(r"^banner (?:login|motd|exec|asdm)\b")),
+    OwnershipRule("crypto-ikev1", re.compile(r"^crypto ikev1\b")),
+    OwnershipRule("crypto-ikev2", re.compile(r"^crypto ikev2\b")),
+    OwnershipRule("crypto-ipsec", re.compile(r"^crypto ipsec\b")),
+    OwnershipRule("crypto-map", re.compile(r"^crypto map\b")),
+    OwnershipRule("router-ospf", re.compile(r"^router ospf\b")),
+    OwnershipRule("router-bgp", re.compile(r"^router bgp\b")),
     # ASA default argumentless negated lines owned by Tier-1 specs
     OwnershipRule(
         "snmp",

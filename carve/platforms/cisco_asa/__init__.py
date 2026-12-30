@@ -56,6 +56,21 @@ SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "dhcprelay": ("interface",),
     "sysopt": ("interface",),
     "fragment": ("interface",),
+    "crypto-ikev1": ("interface",),
+    "crypto-ikev2": ("interface",),
+    "crypto-ipsec": (),
+    "crypto-map": (
+        "interface",
+        "access-list",
+        "crypto-ipsec",
+        "crypto-ikev1",
+        "crypto-ikev2",
+        "tunnel-group",
+    ),
+    "prefix-list": (),
+    "route-map": ("prefix-list", "access-list"),
+    "router-ospf": ("interface", "route-map", "prefix-list"),
+    "router-bgp": ("interface", "route-map", "prefix-list"),
 }
 
 

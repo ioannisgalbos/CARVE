@@ -27,7 +27,7 @@ from tests.unit.conftest import write
 
 def test_all_builtin_specs_load_and_export_valid_json_schemas():
     specs = load_builtin_specs()
-    assert len(specs) == 33
+    assert len(specs) == 35
     names = {s.section for s in specs}
     assert "object-network" in names
     assert "object-group-network" in names

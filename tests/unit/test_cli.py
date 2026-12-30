@@ -157,10 +157,10 @@ def test_sections_cli_json():
     result = runner.invoke(app, ["sections", "--json"])
     assert result.exit_code == 0
     items = json.loads(result.stdout)
-    assert len(items) == 47
+    assert len(items) == 55
     tier0 = [i for i in items if i["tier"] == 0]
     tier1 = [i for i in items if i["tier"] == 1]
     tier2 = [i for i in items if i["tier"] == 2]
     assert len(tier0) == 1
-    assert len(tier1) == 33
-    assert len(tier2) == 13
+    assert len(tier1) == 35
+    assert len(tier2) == 19
