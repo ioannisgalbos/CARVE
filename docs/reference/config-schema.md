@@ -39,7 +39,7 @@ Every Tier-1 and Tier-2 section publishes a strict **Draft 2020-12 JSON Schema**
 # Export a single section schema
 carve schema object-network --json
 
-# Export all 46 section schemas to a file
+# Export all 47 section schemas to a file
 carve schema --out all-schemas.json
 ```
 
@@ -112,7 +112,7 @@ class Change(BaseModel):
 
 class SectionPlan(BaseModel):
     section: str
-    tier: Literal[1, 2]
+    tier: Literal[0, 1, 2]
     order: int                    # position in the execution sequence
     phase: Literal["forward", "reverse"]
     changes: list[Change] = Field(default_factory=list)
@@ -139,3 +139,26 @@ class Plan(BaseModel):
     risks: list[RiskFlag] = Field(default_factory=list)
     requires_approval: bool = False
 ```
+
+
+---
+
+## Raw-CLI Base Layer (`raw`, Tier 0)
+
+For configuration lines without a dedicated Tier-1 spec or Tier-2 plugin, use the `raw` section:
+
+```yaml
+raw:
+  lines:
+    - "ftp mode passive"
+  blocks:
+    - parent: "crypto ikev2 policy 10"
+      children:
+        - "encryption aes-256"
+        - "integrity sha256"
+        - "group 14"
+  absent:
+    - "crypto ikev2 policy 99"
+```
+
+See [Raw-CLI Base Layer (Tier 0)](../platforms/raw-cli.md) for ownership rules, negation overrides, secret masking, and `MGMT_ACCESS` guards.

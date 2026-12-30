@@ -76,7 +76,7 @@ class Change(_Strict):
 
 class SectionPlan(_Strict):
     section: str
-    tier: Literal[1, 2] = 1
+    tier: Literal[0, 1, 2] = 1
     order: int = 0  # position in the execution sequence
     phase: Phase = "forward"
     changes: list[Change] = Field(default_factory=list)
@@ -320,7 +320,7 @@ class ImportedSecret(_Strict):
 
 class SectionImportResult(_Strict):
     section: str
-    tier: Literal[1, 2]
+    tier: Literal[0, 1, 2]
     imported: bool = False
     item_count: int = 0
     file: str | None = None
@@ -352,6 +352,6 @@ class ImportResult(_Strict):
 class SectionInfo(_Strict):
     name: str
     platform: str
-    tier: Literal[1, 2]
+    tier: Literal[0, 1, 2]
     depends_on: list[str] = Field(default_factory=list)
     description: str = ""

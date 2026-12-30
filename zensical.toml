@@ -28,6 +28,7 @@ nav = [
     { "Operator Output & Reporting" = "user-guide/reporting.md" },
   ] },
   { "3. Platforms & Sections" = [
+    { "Raw-CLI Base Layer (Tier 0)" = "platforms/raw-cli.md" },
     { "Cisco ASA Tier-1 Specs" = "platforms/cisco-asa-tier1.md" },
     { "Cisco ASA Tier-2 Plugins" = "platforms/cisco-asa-tier2.md" },
     { "Cisco IOS / IOS-XE Status" = "platforms/cisco-ios.md" },
