@@ -33,8 +33,8 @@ See [Roadmap & Milestones](roadmap.md) for the build milestones that led to `v1.
 | Layer | What it handles | Status |
 |---|---|---|
 | **Base layer: generic raw CLI** (Tier 0) | Parses `show running-config` into a generic tree of parent lines and indented child lines. Sections without a spec or plugin can be declared as raw CLI blocks in YAML (`raw`). CARVE diffs the tree, enforces ownership rules against Tier-1/Tier-2 sections, and removes lines with their `no` form plus platform overrides. Safety guards flag any management-access change as high-severity `MGMT_ACCESS`. | **Done** ([Raw-CLI base layer](../platforms/raw-cli.md)) |
-| **Spec engine** (Tier 1) | Regular sections described by YAML spec files: rendering, validation, JSON Schema, version checks, secret masking, negation rules and reverse import. | **Done** for 33 ASA sections ([Tier-1 specs](../platforms/cisco-asa-tier1.md)) |
-| **Plugins** (Tier 2) | Sections where order matters (ACLs, NAT), references lock deletions, or state lives outside `running-config` (DAP XML, certificates, AnyConnect files). | **Done** for 13 ASA sections ([Tier-2 plugins](../platforms/cisco-asa-tier2.md)) |
+| **Spec engine** (Tier 1) | Regular sections described by YAML spec files: rendering, validation, JSON Schema, version checks, secret masking, negation rules and reverse import. | **Done** for 35 ASA sections ([Tier-1 specs](../platforms/cisco-asa-tier1.md)) |
+| **Plugins** (Tier 2) | Sections where order matters (ACLs, NAT), references lock deletions, or state lives outside `running-config` (DAP XML, certificates, AnyConnect files). | **Done** for 19 ASA sections ([Tier-2 plugins](../platforms/cisco-asa-tier2.md)) |
 
 The base layer and the spec engine are platform-neutral. That is what makes support for IOS/IOS-XE and other vendors realistic: the raw-CLI layer gives basic coverage of a new CLI-based platform quickly, and specs and plugins are then added for the common features.
 

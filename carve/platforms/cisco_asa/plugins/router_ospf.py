@@ -322,8 +322,6 @@ def _proc_schema() -> dict[str, Any]:
                     },
                 },
             },
-            "passive_interfaces": {"type": "array", "items": {"type": "string"}},
-            "passive_interface_default": {"type": "boolean"},
             "default_information_originate": {"type": "boolean"},
             "default_information_always": {"type": "boolean"},
             "default_information_route_map": {"type": ["string", "null"]},
@@ -397,14 +395,20 @@ class RouterOspfPlugin(AsaTier2Plugin):
                     ValidationIssue(section=self.name, path=f"[{idx}]", message="must be a mapping")
                 )
                 continue
-            if item.get("passive_interfaces") or item.get("passive_interface_default"):
+            rejected = [
+                key
+                for key in ("passive_interfaces", "passive_interface_default")
+                if key in item
+            ]
+            if rejected:
                 issues.append(
                     ValidationIssue(
                         section=self.name,
                         path=f"[{idx}]",
                         message=(
                             "Cisco ASA does not support 'passive-interface' under 'router ospf'; "
-                            "remove passive_interfaces / passive_interface_default"
+                            f"remove {', '.join(rejected)}. Omit an interface's subnet from "
+                            "'networks' to keep that interface out of OSPF"
                         ),
                     )
                 )
@@ -567,10 +571,6 @@ class RouterOspfPlugin(AsaTier2Plugin):
                 rec["router_id"] = p["router_id"]
             if p.get("networks"):
                 rec["networks"] = list(p["networks"])
-            if p.get("passive_interface_default"):
-                rec["passive_interface_default"] = True
-            if p.get("passive_interfaces"):
-                rec["passive_interfaces"] = list(p["passive_interfaces"])
             if p.get("areas"):
                 rec["areas"] = list(p["areas"])
             if p.get("redistribute"):

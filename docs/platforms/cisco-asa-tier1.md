@@ -1,6 +1,6 @@
 # Cisco ASA Tier-1 Declarative Specs
 
-CARVE's **Tier-1 generic engine** (`carve/generic/`) drives **33 Cisco ASA configuration sections** purely from declarative YAML spec files under `carve/platforms/cisco_asa/specs/`.
+CARVE's **Tier-1 generic engine** (`carve/generic/`) drives **35 Cisco ASA configuration sections** purely from declarative YAML spec files under `carve/platforms/cisco_asa/specs/`.
 
 ## 4.1 One engine, many specs
 
@@ -32,7 +32,7 @@ A typo in a command keyword is dangerous: the engine would see the correct line 
 
 ## Cisco ASA Tier-1 Sections (`v1.0.0`)
 
-The following 33 sections are implemented as Tier-1 declarative YAML specs in `v1.0.0`:
+The following 35 sections are implemented as Tier-1 declarative YAML specs in `v1.0.0`:
 
 - `aaa`
 - `aaa-server`
@@ -124,4 +124,4 @@ Run `carve sections` for the live list with exact DAG dependencies, or `carve sc
 ## Next Steps
 
 - Learn how to author your own Tier-1 specs in [Writing Tier-1 Specs](../developer/writing-specs.md).
-- See the 13 stateful/ordered sections in [Cisco ASA Tier-2 Plugins](cisco-asa-tier2.md).
+- See the 19 stateful/ordered sections in [Cisco ASA Tier-2 Plugins](cisco-asa-tier2.md).

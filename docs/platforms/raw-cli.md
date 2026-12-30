@@ -90,7 +90,7 @@ Secret values following keywords such as `password`, `secret`, `key`, `community
 A raw block **never** overrides a line owned by a Tier-1 spec or a Tier-2 plugin. During `carve validate`, every entry in `raw.lines`, `raw.blocks[*].parent`, and `raw.absent` is checked against the platform's ownership rules:
 
 - Tier-1 ownership rules are auto-derived directly from every loaded Tier-1 YAML spec (including custom user specs).
-- Tier-2 ownership rules cover all 13 specialized ASA plugins (`interface`, `access-list`, `access-group`, `nat`, `group-policy`, `tunnel-group`, `dap`, `webvpn`, `crypto-pki`, `failover`, `boot-image`, `username`, `banner`).
+- Tier-2 ownership rules cover all 19 specialized ASA plugins (`interface`, `access-list`, `access-group`, `nat`, `group-policy`, `tunnel-group`, `dap`, `webvpn`, `crypto-pki`, `failover`, `boot-image`, `username`, `banner`, `crypto-ikev1`, `crypto-ikev2`, `crypto-ipsec`, `crypto-map`, `router-ospf`, `router-bgp`).
 
 If a raw entry overlaps an owned section, `carve validate` fails with an error naming the owning section:
 

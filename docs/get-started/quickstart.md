@@ -31,27 +31,25 @@ snapshot:
 ```yaml
 metadata:
   hostname: fw-01
-  host: 192.0.2.10
+  ip: 192.0.2.10
   port: 22
   platform: cisco_asa
   asa_version: "9.20"
   environment: lab
   username: "{{ secret:ASA_USER }}"
   password: "{{ secret:ASA_PASS }}"
-  enable_secret: "{{ secret:ASA_ENABLE }}"
+  enable_password: "{{ secret:ASA_ENABLE }}"
 
 ntp:
   servers:
-    - host: 192.0.2.20
-      interface: management
+    - address: 192.0.2.20
+      source_if: management
       prefer: true
 
 object-network:
-  objects:
-    - name: APP_WEB_VIP
-      type: host
-      value: 192.0.2.50
-      description: Managed by CARVE
+  - name: APP_WEB_VIP
+    host: 192.0.2.50
+    description: Managed by CARVE
 ```
 
 Export the credentials into your shell environment (never commit plaintext secrets to Git):

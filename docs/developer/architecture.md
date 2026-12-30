@@ -6,9 +6,10 @@ CARVE (**Cisco Automated Reconciliation and Verification Engine**) is a declarat
 
 1. **Declarative desired state:** Configuration is defined in layered YAML files, never imperative CLI scripts.
 2. **Read-only by default:** `validate`, `plan`, `verify`, `import`, `schema`, and `sections` never mutate a device.
-3. **Two-tier plugin architecture:**
-   - **Tier 1 (`carve/generic/`):** A single spec-driven engine that turns declarative YAML specs into parsers, CLI renderers, diff engines, JSON Schemas, and brownfield exporters. Covers 23 Cisco ASA sections.
-   - **Tier 2 (`carve/platforms/cisco_asa/plugins/`):** Specialized Python plugins for stateful, ordered, or file-backed sections (`interface`, `access-list`, `access-group`, `nat`, `group-policy`, `tunnel-group`, `dap`, `webvpn`, `crypto-pki`, `failover`, `boot-image`). Covers 11 Cisco ASA sections.
+3. **Three-tier plugin architecture:**
+   - **Tier 0 (`carve/raw/`):** A generic raw-CLI base layer for configuration lines that have no dedicated spec or plugin. Covers 1 Cisco ASA section (`raw`).
+   - **Tier 1 (`carve/generic/`):** A single spec-driven engine that turns declarative YAML specs into parsers, CLI renderers, diff engines, JSON Schemas, and brownfield exporters. Covers 35 Cisco ASA sections.
+   - **Tier 2 (`carve/platforms/cisco_asa/plugins/`):** Specialized Python plugins for stateful, ordered, or file-backed sections (`interface`, `access-list`, `access-group`, `nat`, `group-policy`, `tunnel-group`, `dap`, `webvpn`, `crypto-pki`, `failover`, `boot-image`, `username`, `banner`, `crypto-ikev1`, `crypto-ikev2`, `crypto-ipsec`, `crypto-map`, `router-ospf`, `router-bgp`). Covers 19 Cisco ASA sections.
 4. **Two-phase Dependency DAG (`carve/core/dag.py`):**
    - **Phase 1 (Forward / topological order):** Additions, updates, and SCP file uploads run dependencies-first (e.g., `interface` -> `object-network` -> `access-list` -> `access-group` -> `nat`).
    - **Phase 2 (Reverse / reverse-topological order):** Removals run dependants-first so Cisco ASA reference locks are cleanly unwound (e.g., unbind `access-group` before deleting an `access-list` or referenced `object-network`).
