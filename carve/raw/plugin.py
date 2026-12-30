@@ -310,6 +310,7 @@ class RawCliPlugin(BaseSectionPlugin):
         desired_keys: set[str] = set()
         cmds: list[str] = []
 
+        add_cmds: list[str] = []
         for child in desired.children:
             if isinstance(child, str):
                 matched_live = (
@@ -322,25 +323,28 @@ class RawCliPlugin(BaseSectionPlugin):
                 )
                 desired_keys.add(matched_live or child)
                 if matched_live is None:
-                    cmds.append(f"{ind * (depth + 1)}{child}")
+                    add_cmds.append(f"{ind * (depth + 1)}{child}")
             else:
                 desired_keys.add(child.parent)
                 cur_sub = cur_map.get(child.parent)
                 if cur_sub is None:
-                    cmds.extend(self._render_add_block(child, depth=depth + 1))
+                    add_cmds.extend(self._render_add_block(child, depth=depth + 1))
                 else:
                     nested = self._diff_block_children(child, cur_sub, depth=depth + 1)
                     if nested:
-                        cmds.append(f"{ind * (depth + 1)}{child.parent}")
-                        cmds.extend(nested)
-                        cmds.append(f"{ind * (depth + 1)}{self.profile.exit_command}")
+                        add_cmds.append(f"{ind * (depth + 1)}{child.parent}")
+                        add_cmds.extend(nested)
+                        add_cmds.append(f"{ind * (depth + 1)}{self.profile.exit_command}")
 
-        # Remove extra children inside this owned parent
+        # Remove extra children before adding replacements so single-value
+        # submode commands (e.g. ASA crypto ikev2 policy encryption) do not
+        # fail when negating the replaced value.
         for cur_child in current.children:
             if cur_child.line not in desired_keys:
                 neg = self.profile.negate(cur_child.line)
                 cmds.append(f"{ind * (depth + 1)}{neg}")
 
+        cmds.extend(add_cmds)
         return cmds
 
     def _mgmt_risk(
