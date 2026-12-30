@@ -1,6 +1,6 @@
 # Coverage Roadmap: Common Features First, Then More Platforms
 
-CARVE `v1.0.0` manages **47 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 33 declarative Tier-1 specs, and 13 Tier-2 plugins (Phases 1 and 2 complete). That covers bringing a fresh ASA to a working baseline and running a firewall and remote-access VPN day to day, while leaving rarely used or specialised areas for later phases.
+CARVE `v1.0.0` manages **55 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 35 declarative Tier-1 specs, and 19 Tier-2 plugins (Phases 1, 2 and 3 complete). That covers bringing a fresh ASA to a working baseline and running a firewall and remote-access VPN day to day, while leaving rarely used or specialised areas for later phases.
 
 This page sets out how CARVE grows from here:
 
@@ -46,7 +46,7 @@ The base layer and the spec engine are platform-neutral. That is what makes supp
 |---|---|---|---|
 | **Phase 1: ASA day-0 and common gaps** (**Done**) | `hostname`, `domain-name`, local `username` and `enable password`, `banner`, `clock timezone`, `icmp` rules, `mtu`, DHCP server and relay, basic threat detection, management AAA (`aaa authentication`), `sysopt connection permit-vpn`, `fragment`. 10 Tier-1 specs + 2 Tier-2 plugins (`username`, `banner`). | Implemented with Draft 2020-12 JSON Schemas, hashed-password drift prevention, secret masking, `MGMT_ACCESS` safety rails, unit tests, and docs examples. | **Done** |
 | **Phase 2: raw-CLI base layer** (**Done**) | Platform-neutral running-config tree (`carve/raw/`), Tier-0 `raw` section (`lines`, recursive `blocks`, `absent`) with Draft 2020-12 JSON Schema, diff and ASA 9.20 negation override table, auto-derived Tier-1 + explicit Tier-2 ownership rules, high-severity `MGMT_ACCESS` guards, `{{ secret:... }}` masking, and `carve import` round-trip support. | Live-tested on `asav-staging` (add, update, delete, verify, and 0-drift re-plan after full import). | **Done** |
-| **Phase 3: ASA site-to-site VPN and dynamic routing** | IKEv1 and IKEv2 policies, IKEv1 transform sets and IKEv2 IPsec proposals, crypto maps and their interface binding, route maps, prefix lists, OSPF and BGP. Specs where the syntax is regular; plugins where order or neighbour state matters. | A site-to-site IKEv2 tunnel and a basic OSPF or BGP setup can be managed from YAML, with pre-shared keys handled as secrets. | **4–6 weeks** |
+| **Phase 3: ASA site-to-site VPN and dynamic routing** | IKEv1 and IKEv2 policies, IKEv1 transform sets and IKEv2 IPsec proposals, crypto maps and their interface binding, route maps, prefix lists, OSPF and BGP. Specs where the syntax is regular; plugins where order or neighbour state matters. | A site-to-site IKEv2 tunnel and a basic OSPF or BGP setup can be managed from YAML, with pre-shared keys handled as secrets. | **Done** |
 | **Phase 4: IOS / IOS-XE common features** | Platform driver (snapshot on `flash:`/`bootflash:`, verified save), raw-CLI base layer on IOS, and specs for hostname, users, NTP, logging, SNMP, SSH, banners, interfaces, VLANs, static routes, ACLs, prefix lists, route maps, OSPF and BGP basics. | A lab IOS/IOS-XE device can be imported, planned, changed and verified for the listed features, with zero diff after import. | **4–6 weeks** |
 | **Phase 5: multi-vendor over netmiko/SSH** | Huawei VRP first (system basics, interfaces, VLANs, static routes, users, NTP, SNMP, ACLs), then other SSH-based platforms through the base layer plus specs for common features. Junos and PAN-OS are evaluated for their structured APIs (see [section 6](#6-ios-and-planned-vendors)). | Huawei VRP: common features managed from YAML with plan, apply and verify. Other vendors: at least raw-block coverage plus a documented decision on CLI versus API. | **6–8 weeks** for Huawei VRP; **4–6 weeks per additional vendor** |
 | **Later / not planned yet** | Rarely used or specialised areas (see [section 7](#7-later-not-planned-yet)). | Revisited when there is a real use case. Until then, the raw-CLI base layer can carry these lines without validation. | Not estimated |
@@ -61,7 +61,7 @@ The phases can overlap. Phase 2 does not depend on Phase 1, and work on Phase 4 
 
 **Documentation links** point to the chapter of the official *CLI Configuration Guide, 9.20* that covers the feature, which shows where the setting lives. The command syntax itself is in the [ASA Command Reference list](https://www.cisco.com/c/en/us/support/security/adaptive-security-appliance-asa-software/products-command-reference-list.html).
 
-The matrix lists each feature with its status, CARVE section and documentation link. The YAML examples follow in [section 4.2](#42-yaml-examples-features-available-today) (features available today) and [section 4.3](#43-yaml-examples-planned-features) (planned features).
+The matrix lists each feature with its status, CARVE section and documentation link. The YAML examples for all completed ASA features follow in [section 4.2](#42-yaml-examples-features-available-today).
 
 ### 4.1 Matrix
 
@@ -113,13 +113,13 @@ The matrix lists each feature with its status, CARVE section and documentation l
 | VPN traffic bypass of interface ACLs | Done | `sysopt` (spec) | [General VPN Parameters](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-params.html) |
 | Fragment settings | Done | `fragment` (spec) | [Advanced Interface Configuration](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-mtu.html) |
 | Any section without a spec or plugin | Done | `raw` (Tier-0 base layer) | [ASA Command Reference list](https://www.cisco.com/c/en/us/support/security/adaptive-security-appliance-asa-software/products-command-reference-list.html) |
-| IKEv1 / IKEv2 policies | Phase 3 | `crypto-ikev1`, `crypto-ikev2` (planned specs) | [IPsec and ISAKMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-ike.html) |
-| IKEv1 transform sets, IKEv2 IPsec proposals | Phase 3 | `crypto-ipsec` (planned spec) | [IPsec and ISAKMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-ike.html) |
-| Site-to-site crypto maps | Phase 3 | `crypto-map` (planned plugin) | [LAN-to-LAN IPsec VPNs](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-site2site.html) |
-| Prefix lists | Phase 3 | `prefix-list` (planned spec) | [Route Maps](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html) |
-| Route maps | Phase 3 | `route-map` (planned spec) | [Route Maps](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html) |
-| OSPF | Phase 3 | `router-ospf` (planned plugin) | [OSPF](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-ospf.html) |
-| BGP | Phase 3 | `router-bgp` (planned plugin) | [BGP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-bgp.html) |
+| IKEv1 / IKEv2 policies | Done | `crypto-ikev1`, `crypto-ikev2` (Tier 2) | [IPsec and ISAKMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-ike.html) |
+| IKEv1 transform sets, IKEv2 IPsec proposals | Done | `crypto-ipsec` (Tier 2) | [IPsec and ISAKMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-ike.html) |
+| Site-to-site crypto maps | Done | `crypto-map` (Tier 2) | [LAN-to-LAN IPsec VPNs](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-site2site.html) |
+| Prefix lists | Done | `prefix-list` (Tier 1) | [Route Maps](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html) |
+| Route maps | Done | `route-map` (Tier 1) | [Route Maps](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html) |
+| OSPF | Done | `router-ospf` (Tier 2) | [OSPF](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-ospf.html) |
+| BGP | Done | `router-bgp` (Tier 2) | [BGP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-bgp.html) |
 | Static IPv6 routes | Later | – | [Static and Default Routes](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-static.html) |
 | EIGRP | Later | – | [EIGRP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html) |
 | Policy-based routing | Later | – | [Policy Based Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-policy-based.html) |
@@ -526,25 +526,10 @@ These examples use the real `v1.0.0` syntax. Addresses come from the documentati
           timeout: 10
     ```
 
-### 4.3 YAML Examples: Planned Features
-
-These examples show the **intended** YAML for planned features. Field names may change when the feature is implemented.
-
-??? example "Phase 2: raw CLI block for a section without a spec"
-    ```yaml
-    raw:
-      blocks:
-        - name: arp-tuning
-          lines:
-            - arp timeout 14400
-            - arp rate-limit 16384
-    ```
-
-    CARVE would compare these lines with the matching lines on the device, add missing lines and remove extra lines in the same part of the configuration. Lines owned by a spec or plugin are never touched by a raw block.
-
-??? example "Phase 3: site-to-site VPN (IKEv2)"
+??? example "Site-to-site VPN: IKEv1/IKEv2, IPsec proposals, L2L tunnel-group and crypto maps (Done)"
     ```yaml
     crypto-ikev2:
+      enable_interfaces: [outside]
       policies:
         - priority: 10
           encryption: [aes-256]
@@ -552,13 +537,18 @@ These examples show the **intended** YAML for planned features. Field names may 
           group: [14]
           prf: [sha256]
           lifetime: 86400
-      enable_interfaces: [outside]
 
     crypto-ipsec:
       ikev2_proposals:
         - name: PROP_AES256_SHA256
           protocol_esp_encryption: [aes-256]
           protocol_esp_integrity: [sha-256]
+
+    tunnel-group:
+      - name: 198.51.100.1
+        type: ipsec-l2l
+        ikev2_local_psk: "{{ secret:BRANCH_VPN_PSK }}"
+        ikev2_remote_psk: "{{ secret:BRANCH_VPN_PSK }}"
 
     crypto-map:
       maps:
@@ -567,25 +557,27 @@ These examples show the **intended** YAML for planned features. Field names may 
           match_address: ACL_S2S_BRANCH
           set_peer: [198.51.100.1]
           ikev2_ipsec_proposal: [PROP_AES256_SHA256]
+          pfs: group14
+          lifetime_seconds: 28800
       interfaces:
         - map: S2S_MAP
           interface: outside
     ```
 
-??? example "Phase 3: prefix lists, route maps and OSPF"
+??? example "Prefix lists, route maps, OSPF and BGP (Done)"
     ```yaml
     prefix-list:
       - name: PL_BRANCH
-        entries:
-          - sequence: 10
-            action: permit
-            prefix: 198.51.100.0/24
+        sequence: 10
+        action: permit
+        prefix: 198.51.100.0/24
 
     route-map:
       - name: RM_OSPF_IN
-        sequence: 10
         action: permit
+        sequence: 10
         match_ip_address_prefix_list: [PL_BRANCH]
+        set_metric: 100
 
     router-ospf:
       process_id: 1
@@ -595,6 +587,34 @@ These examples show the **intended** YAML for planned features. Field names may 
           netmask: 255.255.255.0
           area: 0
       passive_interfaces: [outside]
+
+    router-bgp:
+      asn: 65001
+      router_id: 192.0.2.1
+      log_neighbor_changes: true
+      ipv4_unicast:
+        neighbors:
+          - address: 198.51.100.1
+            remote_as: 65002
+            description: Branch-Peer
+            activate: true
+            route_map_in: RM_OSPF_IN
+        networks:
+          - prefix: 192.0.2.0
+            mask: 255.255.255.0
+    ```
+
+??? example "Raw CLI base layer for unmodelled lines and blocks (Done)"
+    ```yaml
+    raw:
+      lines:
+        - arp timeout 14400
+      blocks:
+        - parent: sla monitor 10
+          children:
+            - type echo protocol ipIcmpEcho 198.51.100.1 interface outside
+      absent:
+        - ftp mode passive
     ```
 
 ---
@@ -605,11 +625,11 @@ This is a short, factual comparison of how each tool approaches network configur
 
 | Area | Ansible | Salt | CARVE |
 |---|---|---|---|
-| **Cisco ASA** | The `cisco.asa` collection provides `asa_config` (manages configuration sections given as CLI lines), `asa_acls`, `asa_ogs`, `asa_facts` and `asa_command`. Its documentation says the collection "has been deprecated and will be removed from Ansible 12", and the current collection index says it "has been removed from Ansible 12" (it can still be installed manually from Galaxy). | No ASA-specific module. ASA can be reached through SSH-based proxy minions and configuration templates. | 47 ASA sections (33 Tier-1 specs + 13 Tier-2 plugins with structured YAML, validation and JSON Schema, plus Tier-0 `raw` base layer for any remaining CLI line). |
+| **Cisco ASA** | The `cisco.asa` collection provides `asa_config` (manages configuration sections given as CLI lines), `asa_acls`, `asa_ogs`, `asa_facts` and `asa_command`. Its documentation says the collection "has been deprecated and will be removed from Ansible 12", and the current collection index says it "has been removed from Ansible 12" (it can still be installed manually from Galaxy). | No ASA-specific module. ASA can be reached through SSH-based proxy minions and configuration templates. | 55 ASA sections (35 Tier-1 specs + 19 Tier-2 plugins with structured YAML, validation and JSON Schema, plus Tier-0 `raw` base layer for any remaining CLI line). |
 | **Cisco IOS / IOS-XE** | The `cisco.ios` collection has resource modules for many common features (interfaces, VLANs, ACLs, static routes, OSPF, BGP, NTP, SNMP, logging, users, route maps, prefix lists and more), plus `ios_config` for CLI lines. | Through NAPALM (IOS driver) or Netmiko. | Not implemented yet; placeholder platform (Phase 4). |
 | **Model** | Resource modules support `merged`, `replaced`, `overridden` and other states, and can report or apply the difference. `ios_config` and `asa_config` work with CLI lines. | `netconfig.managed` loads configuration from templates (Jinja) and can merge or replace; `test=True` gives a dry run. | Desired state per section in YAML. `plan` shows the exact CLI diff, `apply` executes a reviewed, hash-locked plan, and `verify` reports drift. |
 | **Safety** | Check mode and diff mode; the resource module documentation warns that `overridden` can remove management access. | Dry run with `test=True`; commit confirmed on platforms that support it. | Pre-deploy snapshot on the device, risk flags (`MGMT_INTERFACE`, `ACL_REORDER`, `NAT_REORDER`, `REQUIRES_RELOAD`, `FAILOVER_CHANGE`, ...), two-phase dependency order, verified `write memory`. |
-| **Brownfield import** | `*_facts` modules can gather structured facts for resources that have resource modules. | Not a built-in onboarding workflow. | `carve import` turns live configuration into schema-valid YAML for all 47 ASA sections (capturing unmodelled lines in `raw`). |
+| **Brownfield import** | `*_facts` modules can gather structured facts for resources that have resource modules. | Not a built-in onboarding workflow. | `carve import` turns live configuration into schema-valid YAML for all 55 ASA sections (capturing unmodelled lines in `raw`). |
 | **Secrets** | Ansible Vault. | Pillar and GPG renderers. | `{{ secret:<KEY> }}` from `env`, `sops`, `vault` or `gpg`, with automatic redaction. |
 | **AI / GitOps** | Through external tooling. | Through external tooling. | Optional MCP server with read-only tools, plan-hash approval for apply, and opt-in GitOps tools for pull requests and deploys. |
 

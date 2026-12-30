@@ -39,7 +39,7 @@ Every Tier-1 and Tier-2 section publishes a strict **Draft 2020-12 JSON Schema**
 # Export a single section schema
 carve schema object-network --json
 
-# Export all 47 section schemas to a file
+# Export all 55 section schemas to a file
 carve schema --out all-schemas.json
 ```
 
@@ -63,6 +63,20 @@ Every entry under `crypto-pki.trustpoints[]` accepts the following fields (all o
 | `cert` | `string` | — | Public X.509 certificate in PEM or raw Base64 (private keys are rejected by `carve validate`); omit to keep installed cert manual/exempt |
 | `nointeractive` | `boolean` | `true` for `ca`, `false` for `identity` | Appends `nointeractive` to `crypto ca authenticate`; interactive `[yes/no]` prompts are answered automatically |
 | `attributes` | `list[string]` | `[]` | Additional raw trustpoint sub-commands |
+
+## Phase 3 Site-to-Site VPN & Dynamic Routing Sections
+
+| Section | Tier | Root Type | Key Fields |
+|---|---|---|---|
+| `crypto-ikev1` | Tier 2 | object | `enable_interfaces[]`, `policies[]` (`priority`, `authentication`, `encryption`, `hash`, `group`, `lifetime`) |
+| `crypto-ikev2` | Tier 2 | object | `enable_interfaces[]`, `policies[]` (`priority`, `encryption[]`, `integrity[]`, `group[]`, `prf[]`, `lifetime`) |
+| `crypto-ipsec` | Tier 2 | object | `ikev1_transform_sets[]` (`name`, `encryption`, `authentication`, `mode`), `ikev2_proposals[]` (`name`, `protocol_esp_encryption[]`, `protocol_esp_integrity[]`) |
+| `crypto-map` | Tier 2 | object | `maps[]` (`name`, `sequence`, `match_address`, `set_peer[]`, `ikev2_ipsec_proposal[]`, `ikev1_transform_set[]`, `pfs`, `lifetime_seconds`, `lifetime_kilobytes`, `reverse_route`), `interfaces[]` (`map`, `interface`) |
+| `tunnel-group` | Tier 2 | array | `name`, `type` (`remote-access` \| `ipsec-l2l`), `ikev1_psk`, `ikev2_local_psk`, `ikev2_remote_psk`, `pre_shared_key`, `ipsec_attributes[]` |
+| `prefix-list` | Tier 1 | array | `name`, `sequence`, `action` (`permit` \| `deny`), `prefix`, optional `ge`, `le` |
+| `route-map` | Tier 1 | array | `name`, `action` (`permit` \| `deny`), `sequence`, `match_ip_address_prefix_list[]`, `match_ip_address[]`, `set_metric`, `set_metric_type`, `set_local_preference`, `set_as_path_prepend`, `set_community`, `set_ip_next_hop` |
+| `router-ospf` | Tier 2 | object \| array | `process_id`, `router_id`, `networks[]` (`prefix`, `netmask`, `area`), `passive_interfaces[]`, `redistribute[]`, `default_information_originate`, `areas[]`, `log_adj_changes` |
+| `router-bgp` | Tier 2 | object | `asn`, `router_id`, `log_neighbor_changes`, `timers`, `ipv4_unicast` (`neighbors[]` with `remote_as`, `activate`, masked `password`, `route_map_in/out`, `prefix_list_in/out`; `networks[]`; `redistribute[]`) |
 
 ## Core Plan, Change & RiskFlag Models
 
