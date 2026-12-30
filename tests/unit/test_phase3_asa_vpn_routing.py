@@ -667,3 +667,46 @@ def test_prefix_list_le_32_omitted_by_asa_is_not_drift():
         }
     ]
     assert not plugin.plan(desired, current, PlanContext()).has_changes
+
+
+def test_crypto_map_fetch_reads_pfs_group_from_running_config_all():
+    plugin = CryptoMapPlugin()
+    seen: list[str] = []
+
+    class _S(MockSession):
+        def send_command(self, command, *a, **kw):
+            seen.append(command)
+            if command == "show running-config all crypto map":
+                return (
+                    "crypto map P3_S2S_MAP 10 match address ACL_P3_S2S\n"
+                    "crypto map P3_S2S_MAP 10 set pfs group14\n"
+                    "crypto map P3_S2S_MAP 10 set connection-type bidirectional\n"
+                    "crypto map P3_S2S_MAP 10 set peer 198.51.100.1\n"
+                    "crypto map P3_S2S_MAP 10 set ikev2 ipsec-proposal PROP_P3_AES256\n"
+                    "crypto map P3_S2S_MAP interface outside\n"
+                )
+            # Plain 'show running-config' hides the PFS group on ASA 9.20.
+            return (
+                "crypto map P3_S2S_MAP 10 match address ACL_P3_S2S\n"
+                "crypto map P3_S2S_MAP 10 set pfs\n"
+                "crypto map P3_S2S_MAP 10 set peer 198.51.100.1\n"
+                "crypto map P3_S2S_MAP 10 set ikev2 ipsec-proposal PROP_P3_AES256\n"
+                "crypto map P3_S2S_MAP interface outside\n"
+            )
+
+    current = plugin.fetch(_S())
+    assert seen == ["show running-config all crypto map"]
+    desired = {
+        "maps": [
+            {
+                "name": "P3_S2S_MAP",
+                "sequence": 10,
+                "match_address": "ACL_P3_S2S",
+                "set_peer": ["198.51.100.1"],
+                "ikev2_ipsec_proposal": ["PROP_P3_AES256"],
+                "pfs": "group14",
+            }
+        ],
+        "interfaces": [{"map": "P3_S2S_MAP", "interface": "outside"}],
+    }
+    assert not plugin.plan(desired, current, PlanContext()).has_changes

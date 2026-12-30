@@ -392,7 +392,7 @@ class CryptoMapPlugin(AsaTier2Plugin):
         return issues
 
     def fetch(self, session: SessionProtocol) -> dict[str, Any]:
-        return parse_crypto_maps(session.send_command("show running-config crypto map"))
+        return parse_crypto_maps(session.send_command("show running-config all crypto map"))
 
     def plan(
         self,
