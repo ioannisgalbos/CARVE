@@ -12,16 +12,16 @@ Some ASA behaviour cannot be derived from CLI syntax alone:
 
 These sections get dedicated Tier-2 plugins that still implement the same `SectionPlugin` interface and export JSON Schemas.
 
-## Built-In Safety Rails (13 Tier-2 Plugins)
+## Built-In Safety Rails (19 Tier-2 Plugins)
 
 | Plugin | Why Tier 2? | Key Safety Rails |
 |---|---|---|
-| `interface` | Physical/sub-interface state, `nameif`, `security-level`, IPv4/IPv6 | Protects `Management0/0` from accidental shutdown or deletion; warns on `security-level` or IP changes |
+| `interface` | Physical/sub-interface state, `nameif`, `security-level`, IPv4/IPv6, interface OSPF tuning | Protects `Management0/0` from accidental shutdown or deletion; warns on `security-level` or IP changes |
 | `access-list` | Ordered rule tables where insertion position changes security semantics | Computes exact line-numbered additions/removals and preserves order |
 | `access-group` | Binds ACLs to interfaces/directions | Enforces DAG dependency on `interface` and `access-list`; unbinds first during Phase 2 removals |
 | `nat` | Manual/twice NAT and auto-NAT precedence rules | Tracks section order (before/after-auto) and references to network/service objects |
 | `group-policy` | AnyConnect/VPN group policies with inherited attributes | Protects built-in `DfltGrpPolicy` from deletion |
-| `tunnel-group` | VPN connection profiles & pre-shared keys | Protects built-in `DefaultWEBVPNGroup` and `DefaultRAGroup`; masks PSKs as `secret_ref` |
+| `tunnel-group` | Remote-access & site-to-site (`ipsec-l2l`) VPN connection profiles & pre-shared keys | Protects built-in `DefaultWEBVPNGroup`, `DefaultRAGroup`, and `DefaultL2LGroup`; masks IKEv1/IKEv2 PSKs and compares against ASA `*****` with zero drift |
 | `dap` | Dynamic Access Policies backed by `dap.xml` on `disk0:` | Manages out-of-band SCP upload and checksum verification |
 | `webvpn` | AnyConnect packages, client profiles, and portal settings | Coordinates SCP file transfers and XML profiles |
 | `crypto-pki` | Trustpoints, public CA & SAML IdP certificates, and SSL bindings | Rejects private keys in YAML; detects X.509 serial drift; unbinds/rebinds active `webvpn` SAML IdP & `ssl trust-point` references |
@@ -29,6 +29,12 @@ These sections get dedicated Tier-2 plugins that still implement the same `Secti
 | `boot-image` | Boot system image selection | Emits `REQUIRES_RELOAD` risk flag and verifies image presence on flash |
 | `username` | Local user accounts and `enable password` with PBKDF2/encrypted hashes | Treats ASA `pbkdf2`/`encrypted`/`*****` hashes as matching to prevent perpetual drift; masks all secrets; raises high-severity `MGMT_ACCESS` risk when removing the last management user, last priv-15 user, or `enable password` |
 | `banner` | Multi-line `login`, `motd`, `exec`, and `asdm` banners | Emits `no banner <type>` before replacing lines because ASA `banner` commands append |
+| `crypto-ikev1` | IKEv1 policies (`crypto ikev1 policy N`) and interface enablement | Flags disabling IKEv1 on an interface as HIGH risk (`VPN_CHANGE`) |
+| `crypto-ikev2` | IKEv2 policies (`crypto ikev2 policy N`) and interface enablement | Negates removed algorithms before adding replacements; handles ASA `no lifetime seconds`; flags disabling IKEv2 on an interface as HIGH risk |
+| `crypto-ipsec` | IKEv1 transform sets and IKEv2 IPsec proposals | Manages both flat transform sets and hierarchical ESP proposals in one section |
+| `crypto-map` | Ordered site-to-site crypto map sequences and interface bindings | Applies map entries in `(name, sequence)` order before interface binding; unbinds before deleting entries; flags interface unbind/rebind or entry deletion as HIGH risk (`VPN_CRYPTO_MAP_UNBIND`, `VPN_CRYPTO_MAP_DELETE`) |
+| `router-ospf` | OSPF routing processes (`router ospf N`) | Supports single-process or multi-process YAML; flags process deletion or network removal as HIGH risk (`ROUTING`) |
+| `router-bgp` | BGP routing process (`router bgp ASN`) with `address-family ipv4 unicast` | Emits `neighbor remote-as` before neighbor attributes; masks BGP MD5 passwords against ASA `*****`; flags process deletion, ASN change, or neighbor removal as HIGH risk (`ROUTING`) |
 
 ## Public CA & SAML IdP Certificate Installation (`crypto-pki`)
 

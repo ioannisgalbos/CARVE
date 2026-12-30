@@ -1,0 +1,168 @@
+spec_version: 1
+section: route-map
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA route maps for dynamic routing policy and redistribution.
+show_command: show running-config route-map
+min_asa_version: "9.16"
+depends_on: [prefix-list, access-list]
+risks:
+  - action: delete
+    code: ROUTING
+    severity: medium
+    message: "Removing route-map '{target}' may alter dynamic routing policy."
+block:
+  parent:
+    id: route_map
+    syntax: "route-map {name} {action} {sequence}"
+    match: '^route-map (?P<name>\S+) (?P<action>permit|deny) (?P<sequence>\d+)$'
+    identity: [name, sequence]
+    negate: "no route-map {name} {action} {sequence}"
+  fields:
+    name:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      required: true
+    action:
+      type: enum
+      values: [permit, deny]
+      required: true
+    sequence:
+      type: integer
+      min: 0
+      max: 65535
+      required: true
+  children:
+    - id: description
+      syntax: "description {text}"
+      match: '^ description (?P<text>.+)$'
+      negate: "no description"
+      fields:
+        text:
+          type: string
+          max_length: 200
+          required: true
+    - id: match_ip_address_prefix_list
+      yaml_key: match_ip_address_prefix_list
+      syntax: "match ip address prefix-list {prefix_list}"
+      match: '^ match ip address prefix-list (?P<prefix_list>.+)$'
+      identity: [prefix_list]
+      repeatable: true
+      negate: "no match ip address prefix-list {prefix_list}"
+      fields:
+        prefix_list:
+          type: string
+          required: true
+    - id: match_ip_address
+      yaml_key: match_ip_address
+      syntax: "match ip address {acl}"
+      match: '^ match ip address (?!prefix-list\b)(?P<acl>.+)$'
+      identity: [acl]
+      repeatable: true
+      negate: "no match ip address {acl}"
+      fields:
+        acl:
+          type: string
+          required: true
+    - id: match_interface
+      yaml_key: match_interfaces
+      syntax: "match interface {interface}"
+      match: '^ match interface (?P<interface>\S+)$'
+      identity: [interface]
+      repeatable: true
+      negate: "no match interface {interface}"
+      fields:
+        interface:
+          type: string
+          required: true
+    - id: match_metric
+      syntax: "match metric {metric}"
+      match: '^ match metric (?P<metric>\d+)$'
+      negate: "no match metric"
+      fields:
+        metric:
+          type: integer
+          min: 0
+          max: 4294967295
+          required: true
+    - id: match_tag
+      syntax: "match tag {tag}"
+      match: '^ match tag (?P<tag>\d+)$'
+      negate: "no match tag"
+      fields:
+        tag:
+          type: integer
+          min: 0
+          max: 4294967295
+          required: true
+    - id: set_metric
+      syntax: "set metric {metric}"
+      match: '^ set metric (?P<metric>\S+)$'
+      negate: "no set metric"
+      fields:
+        metric:
+          type: [integer, string]
+          required: true
+    - id: set_metric_type
+      syntax: "set metric-type {metric_type}"
+      match: '^ set metric-type (?P<metric_type>type-1|type-2|internal|external)$'
+      negate: "no set metric-type"
+      fields:
+        metric_type:
+          type: enum
+          values: [type-1, type-2, internal, external]
+          required: true
+    - id: set_local_preference
+      syntax: "set local-preference {local_preference}"
+      match: '^ set local-preference (?P<local_preference>\d+)$'
+      negate: "no set local-preference"
+      fields:
+        local_preference:
+          type: integer
+          min: 0
+          max: 4294967295
+          required: true
+    - id: set_weight
+      syntax: "set weight {weight}"
+      match: '^ set weight (?P<weight>\d+)$'
+      negate: "no set weight"
+      fields:
+        weight:
+          type: integer
+          min: 0
+          max: 65535
+          required: true
+    - id: set_as_path_prepend
+      syntax: "set as-path prepend {as_path}"
+      match: '^ set as-path prepend (?P<as_path>.+)$'
+      negate: "no set as-path prepend"
+      fields:
+        as_path:
+          type: string
+          required: true
+    - id: set_community
+      syntax: "set community {community}"
+      match: '^ set community (?P<community>.+)$'
+      negate: "no set community"
+      fields:
+        community:
+          type: string
+          required: true
+    - id: set_tag
+      syntax: "set tag {tag}"
+      match: '^ set tag (?P<tag>\d+)$'
+      negate: "no set tag"
+      fields:
+        tag:
+          type: integer
+          min: 0
+          max: 4294967295
+          required: true
+    - id: set_ip_next_hop
+      syntax: "set ip next-hop {next_hop}"
+      match: '^ set ip next-hop (?P<next_hop>.+)$'
+      negate: "no set ip next-hop"
+      fields:
+        next_hop:
+          type: string
+          required: true

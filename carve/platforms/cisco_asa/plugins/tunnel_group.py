@@ -36,7 +36,9 @@ _TG_TYPE_RE = re.compile(r"^tunnel-group\s+(\S+)\s+type\s+(\S+)$")
 _TG_BLOCK_RE = re.compile(
     r"^tunnel-group\s+(\S+)\s+(general-attributes|webvpn-attributes|ipsec-attributes)$"
 )
-_PSK_RE = re.compile(r"^((?:ikev2\s+(?:remote|local)-authentication\s+)?pre-shared-key)\s+(\S+)$")
+_PSK_RE = re.compile(
+    r"^((?:ikev1\s+|ikev2\s+(?:remote|local)-authentication\s+)?pre-shared-key)\s+(\S+)$"
+)
 _BUILTIN_TUNNELS = frozenset({"DefaultWEBVPNGroup", "DefaultRAGroup", "DefaultL2LGroup"})
 
 
@@ -132,8 +134,10 @@ def _build_blocks(item: dict[str, Any]) -> dict[str, list[str]]:
         ipsec.append(f"ikev2 remote-authentication pre-shared-key {item['ikev2_remote_psk']}")
     if item.get("ikev2_local_psk"):
         ipsec.append(f"ikev2 local-authentication pre-shared-key {item['ikev2_local_psk']}")
-    if item.get("pre_shared_key"):
-        ipsec.append(f"pre-shared-key {item['pre_shared_key']}")
+    if item.get("ikev1_psk"):
+        ipsec.append(f"ikev1 pre-shared-key {item['ikev1_psk']}")
+    elif item.get("pre_shared_key"):
+        ipsec.append(f"ikev1 pre-shared-key {item['pre_shared_key']}")
     for extra in item.get("ipsec_attributes") or []:
         ipsec.append(_norm(extra))
 
@@ -203,6 +207,7 @@ class TunnelGroupPlugin(AsaTier2Plugin):
                     "group_urls": {"type": "array", "items": {"type": "string"}},
                     "ikev2_remote_psk": {"type": "string"},
                     "ikev2_local_psk": {"type": "string"},
+                    "ikev1_psk": {"type": "string"},
                     "pre_shared_key": {"type": "string"},
                     "general_attributes": {"type": "array", "items": {"type": "string"}},
                     "webvpn_attributes": {"type": "array", "items": {"type": "string"}},
@@ -447,11 +452,11 @@ class TunnelGroupPlugin(AsaTier2Plugin):
                         field_name = "ikev2_remote_psk"
                     elif "ikev2 local-authentication" in lower:
                         field_name = "ikev2_local_psk"
+                    elif "ikev1" in lower:
+                        field_name = "ikev1_psk"
                     else:
                         field_name = "pre_shared_key"
-                    placeholder = secret_placeholder(
-                        host, self.name, f"{name}_{field_name}", idx
-                    )
+                    placeholder = secret_placeholder(host, self.name, f"{name}_{field_name}", idx)
                     item[field_name] = placeholder
                     secrets.append(
                         ImportedSecret(

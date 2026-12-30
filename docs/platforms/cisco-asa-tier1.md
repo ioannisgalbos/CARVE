@@ -62,6 +62,8 @@ The following 33 sections are implemented as Tier-1 declarative YAML specs in `v
 - `policy-map`
 - `route`
 - `same-security-traffic`
+- `prefix-list`
+- `route-map`
 - `service-policy`
 - `snmp`
 - `ssh`
@@ -96,6 +98,8 @@ Run `carve sections` for the live list with exact DAG dependencies, or `carve sc
 | **Tier 1** | `timeout` | flat_lines | – | Connection and session timeouts |
 | **Tier 1** | `same-security-traffic` | flat_lines | – | Intra/inter-interface permit |
 | **Tier 1** | `route` | flat_lines | interface | Static routes |
+| **Tier 1** | `prefix-list` | flat_lines | – | IPv4 prefix lists with sequence numbers and optional `ge`/`le` bounds |
+| **Tier 1** | `route-map` | hierarchical_block | prefix-list, access-list | Route maps with `match`/`set` clauses for OSPF and BGP policy |
 | **Tier 1** | `object` | hierarchical_block | – | Network and service objects |
 | **Tier 1** | `object-group` | hierarchical_block | object, object-group | Network, service, protocol, ICMP-type groups; nested groups |
 | **Tier 1** | `class-map` | hierarchical_block | access-list | Traffic classification |

@@ -141,17 +141,21 @@ sysopt connection tcpmss 1380
 fragment size 200 outside
 fragment chain 24 outside
 fragment timeout 5 outside
+prefix-list PL_BRANCH seq 10 permit 198.51.100.0/24
+route-map RM_OSPF_IN permit 10
+ match ip address prefix-list PL_BRANCH
+ set metric 100
 !
 """
 
 
-def test_all_33_specs_parse_asa_920_fixture_cleanly():
+def test_all_35_specs_parse_asa_920_fixture_cleanly():
     reg = default_registry()
     session = MockSession(running_config=ASA_920_FIXTURE)
 
     # Every single built-in spec should parse non-empty state from ASA_920_FIXTURE
     tier1 = [p for p in reg.list("cisco_asa") if p.tier == 1]
-    assert len(tier1) == 33
+    assert len(tier1) == 35
     for plugin in tier1:
         state = plugin.fetch(session)
         has_cmds = any(bool(v) for v in state["commands"].values())

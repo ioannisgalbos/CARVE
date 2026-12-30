@@ -81,6 +81,11 @@ def parse_interfaces(output: str) -> dict[str, dict[str, Any]]:
             "management_only": False,
             "shutdown": False,
             "channel_group": None,
+            "ospf_cost": None,
+            "ospf_network": None,
+            "ospf_hello_interval": None,
+            "ospf_dead_interval": None,
+            "ospf_priority": None,
         }
         for line in children:
             if line == "shutdown":
@@ -127,6 +132,24 @@ def parse_interfaces(output: str) -> dict[str, dict[str, Any]]:
                     state["ipv6_addresses"].append(addr)
             elif line.startswith("channel-group "):
                 state["channel_group"] = line[len("channel-group ") :].strip()
+            elif line.startswith("ospf cost "):
+                val = line[len("ospf cost ") :].strip()
+                if val.isdigit():
+                    state["ospf_cost"] = int(val)
+            elif line.startswith("ospf network "):
+                state["ospf_network"] = line[len("ospf network ") :].strip()
+            elif line.startswith("ospf hello-interval "):
+                val = line[len("ospf hello-interval ") :].strip()
+                if val.isdigit():
+                    state["ospf_hello_interval"] = int(val)
+            elif line.startswith("ospf dead-interval "):
+                val = line[len("ospf dead-interval ") :].strip()
+                if val.isdigit():
+                    state["ospf_dead_interval"] = int(val)
+            elif line.startswith("ospf priority "):
+                val = line[len("ospf priority ") :].strip()
+                if val.isdigit():
+                    state["ospf_priority"] = int(val)
         result[name] = state
     return result
 
@@ -155,6 +178,16 @@ def _render_state_lines(cfg: dict[str, Any]) -> list[str]:
         lines.append(f" ipv6 address {v6}")
     if cfg.get("channel_group"):
         lines.append(f" channel-group {cfg['channel_group']}")
+    if cfg.get("ospf_cost") is not None:
+        lines.append(f" ospf cost {cfg['ospf_cost']}")
+    if cfg.get("ospf_network"):
+        lines.append(f" ospf network {cfg['ospf_network']}")
+    if cfg.get("ospf_hello_interval") is not None:
+        lines.append(f" ospf hello-interval {cfg['ospf_hello_interval']}")
+    if cfg.get("ospf_dead_interval") is not None:
+        lines.append(f" ospf dead-interval {cfg['ospf_dead_interval']}")
+    if cfg.get("ospf_priority") is not None:
+        lines.append(f" ospf priority {cfg['ospf_priority']}")
     if cfg.get("shutdown"):
         lines.append(" shutdown")
     else:
@@ -193,6 +226,22 @@ class InterfacePlugin(AsaTier2Plugin):
                     "management_only": {"type": "boolean"},
                     "shutdown": {"type": "boolean"},
                     "channel_group": {"type": ["string", "null"]},
+                    "ospf_cost": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
+                    "ospf_network": {
+                        "type": ["string", "null"],
+                        "enum": ["point-to-point non-broadcast", None],
+                    },
+                    "ospf_hello_interval": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 65535,
+                    },
+                    "ospf_dead_interval": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 65535,
+                    },
+                    "ospf_priority": {"type": ["integer", "null"], "minimum": 0, "maximum": 255},
                 },
             },
         }
@@ -411,6 +460,11 @@ class InterfacePlugin(AsaTier2Plugin):
                 "management_only": bool(raw_item.get("management_only", False)),
                 "shutdown": bool(raw_item.get("shutdown", False)),
                 "channel_group": raw_item.get("channel_group"),
+                "ospf_cost": raw_item.get("ospf_cost"),
+                "ospf_network": raw_item.get("ospf_network"),
+                "ospf_hello_interval": raw_item.get("ospf_hello_interval"),
+                "ospf_dead_interval": raw_item.get("ospf_dead_interval"),
+                "ospf_priority": raw_item.get("ospf_priority"),
             }
             if want["nameif"] and want["security_level"] is None:
                 want["security_level"] = 100 if want["nameif"].lower() == "inside" else 0
@@ -519,6 +573,38 @@ class InterfacePlugin(AsaTier2Plugin):
                 elif live.get("channel_group"):
                     sub_cmds.append(" no channel-group")
 
+            for field, cli_kw in (
+                ("ospf_cost", "ospf cost"),
+                ("ospf_network", "ospf network"),
+                ("ospf_hello_interval", "ospf hello-interval"),
+                ("ospf_dead_interval", "ospf dead-interval"),
+                ("ospf_priority", "ospf priority"),
+            ):
+                if field not in raw_item:
+                    continue
+                live_val = live.get(field)
+                want_val = want[field]
+                # ASA 9.20 omits default OSPF timers: hello 10, dead = 4 x hello.
+                if field == "ospf_hello_interval" and live_val is None:
+                    live_val = 10
+                    if want_val is None:
+                        want_val = 10
+                if field == "ospf_dead_interval" and live_val is None:
+                    live_hello = live.get("ospf_hello_interval")
+                    live_val = 4 * (live_hello if live_hello is not None else 10)
+                    if want_val is None:
+                        want_val = live_val
+                if want_val == live_val:
+                    continue
+                if want_val is not None:
+                    sub_cmds.append(f" {cli_kw} {want_val}")
+                elif live.get(field) is not None:
+                    # ASA 9.20 requires the configured value when negating these.
+                    if field in ("ospf_network", "ospf_dead_interval"):
+                        sub_cmds.append(f" no {cli_kw} {live.get(field)}")
+                    else:
+                        sub_cmds.append(f" no {cli_kw}")
+
             if want["shutdown"] != bool(live.get("shutdown")):
                 if want["shutdown"]:
                     sub_cmds.append(" shutdown")
@@ -535,8 +621,7 @@ class InterfacePlugin(AsaTier2Plugin):
                         code="MGMT_INTERFACE",
                         severity=RiskSeverity.CRITICAL if want["shutdown"] else RiskSeverity.HIGH,
                         message=(
-                            f"Modifying management interface {name} "
-                            "may impact management access"
+                            f"Modifying management interface {name} may impact management access"
                         ),
                         section=self.name,
                         commands=cmds,
@@ -598,6 +683,11 @@ class InterfacePlugin(AsaTier2Plugin):
                 "netmask",
                 "standby_ip",
                 "channel_group",
+                "ospf_cost",
+                "ospf_network",
+                "ospf_hello_interval",
+                "ospf_dead_interval",
+                "ospf_priority",
             ):
                 if raw.get(key) is not None:
                     item[key] = raw[key]

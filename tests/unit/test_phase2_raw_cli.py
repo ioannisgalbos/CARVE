@@ -190,7 +190,10 @@ def test_ownership_rejects_tier1_and_tier2_lines():
             {"parent": "interface GigabitEthernet0/0", "children": ["no shutdown"]},
             {"parent": "object network WEB-01", "children": ["host 192.0.2.10"]},
             {"parent": "crypto ca trustpoint TP-1", "children": ["no validation-usage"]},
-            {"parent": "crypto ikev2 policy 10", "children": ["encryption aes-256"]},  # allowed!
+            {
+                "parent": "sla monitor 10",
+                "children": ["type echo protocol ipIcmpEcho 198.51.100.1 interface outside"],
+            },  # allowed!
         ],
         "absent": [
             "mtu outside 1500",
@@ -214,7 +217,7 @@ def test_ownership_rejects_tier1_and_tier2_lines():
     assert any("both present" in m for m in msgs)
     # Allowed lines did NOT produce ownership errors
     assert not any("ssh stricthostkeycheck" in m for m in msgs)
-    assert not any("crypto ikev2 policy 10" in m for m in msgs)
+    assert not any("sla monitor 10" in m for m in msgs)
     # Secret in validation message is masked
     assert not any("password secret" in m for m in msgs)
     assert any(REDACTED in m for m in msgs)
@@ -427,11 +430,11 @@ def test_secret_ref_resolution_and_masking_end_to_end(tmp_path: Path, monkeypatc
         yaml.safe_dump(
             {
                 "raw": {
-                    "lines": ["crypto ikev1 key {{ secret:CARVE_TEST_PSK }}"],
+                    "lines": ["tacacs-server key {{ secret:CARVE_TEST_PSK }}"],
                     "blocks": [
                         {
-                            "parent": "crypto ikev2 policy 10",
-                            "children": ["pre-shared-key {{ secret:CARVE_TEST_PSK }}"],
+                            "parent": "sla monitor 10",
+                            "children": ["password {{ secret:CARVE_TEST_PSK }}"],
                         }
                     ],
                 }
@@ -451,9 +454,9 @@ def test_secret_ref_resolution_and_masking_end_to_end(tmp_path: Path, monkeypatc
             self.sent.extend(commands)
             out = super().send_config(commands, check=check)
             self.running_config = (
-                "crypto ikev1 key *****\n"
-                "crypto ikev2 policy 10\n"
-                " pre-shared-key *****\n"
+                "tacacs-server key *****\n"
+                "sla monitor 10\n"
+                " password *****\n"
             )
             return out
 
@@ -484,8 +487,8 @@ def test_secret_ref_resolution_and_masking_end_to_end(tmp_path: Path, monkeypatc
     res = results[0]
     assert res.success
     sent_to_device = session.sent
-    assert "crypto ikev1 key SuperSecretPsk99!" in sent_to_device
-    assert " pre-shared-key SuperSecretPsk99!" in sent_to_device
+    assert "tacacs-server key SuperSecretPsk99!" in sent_to_device
+    assert " password SuperSecretPsk99!" in sent_to_device
     assert all("SuperSecretPsk99!" not in c for s in res.sections for c in s.commands_sent)
 
 

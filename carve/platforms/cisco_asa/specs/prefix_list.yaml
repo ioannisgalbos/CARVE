@@ -1,0 +1,48 @@
+spec_version: 1
+section: prefix-list
+platform: cisco_asa
+mode: flat_lines
+root_type: list
+description: Cisco ASA IPv4 prefix lists for route filtering in route-maps, OSPF and BGP.
+show_command: show running-config prefix-list
+min_asa_version: "9.16"
+depends_on: []
+risks:
+  - action: delete
+    code: ROUTING
+    severity: medium
+    message: "Removing prefix-list entry '{target}' may alter dynamic routing filters."
+commands:
+  - id: prefix_list
+    syntax: "prefix-list {name} seq {sequence} {action} {prefix} [ge {ge}] [le {le}]"
+    match: '^prefix-list (?P<name>\S+) seq (?P<sequence>\d+) (?P<action>permit|deny) (?P<prefix>\S+)(?: ge (?P<ge>\d+))?(?: le (?P<le>\d+))?$'
+    identity: [name, sequence]
+    repeatable: true
+    negate: "no prefix-list {name} seq {sequence} {action} {prefix} [ge {ge}]"
+    fields:
+      name:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{1,64}$'
+        required: true
+      sequence:
+        type: integer
+        min: 1
+        max: 4294967294
+        required: true
+      action:
+        type: enum
+        values: [permit, deny]
+        required: true
+      prefix:
+        type: string
+        pattern: '^(?:[0-9]{1,3}\.){3}[0-9]{1,3}/(?:[0-9]|[1-2][0-9]|3[0-2])$'
+        required: true
+      ge:
+        type: integer
+        min: 1
+        max: 32
+      le:
+        type: integer
+        min: 1
+        max: 32
+        default: 32
