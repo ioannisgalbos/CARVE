@@ -270,7 +270,13 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
                         )
                     )
                 elif lts != wts:
-                    cmds = [f"no crypto ipsec ikev1 transform-set {name}", *_render_tset(wts)]
+                    cmds = [
+                        (
+                            f"no crypto ipsec ikev1 transform-set {name} "
+                            f"{lts['encryption']} {lts['authentication']}"
+                        ),
+                        *_render_tset(wts),
+                    ]
                     changes.append(
                         self.make_change(
                             action=ChangeAction.UPDATE,
@@ -285,7 +291,10 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
 
             del_ts = (set(live_ts) - set(want_ts)) | (absent_ts & set(live_ts))
             for name in sorted(del_ts):
-                cmd = f"no crypto ipsec ikev1 transform-set {name}"
+                cmd = (
+                    f"no crypto ipsec ikev1 transform-set {name} "
+                    f"{live_ts[name]['encryption']} {live_ts[name]['authentication']}"
+                )
                 changes.append(
                     self.make_change(
                         action=ChangeAction.DELETE,

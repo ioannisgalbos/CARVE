@@ -710,3 +710,42 @@ def test_crypto_map_fetch_reads_pfs_group_from_running_config_all():
         "interfaces": [{"map": "P3_S2S_MAP", "interface": "outside"}],
     }
     assert not plugin.plan(desired, current, PlanContext()).has_changes
+
+
+def test_prefix_list_negation_omits_default_le_32():
+    from carve.generic.engine import SpecDrivenPlugin
+    from carve.platforms.cisco_asa import load_builtin_specs
+
+    spec = next(s for s in load_builtin_specs() if s.section == "prefix-list")
+    plugin = SpecDrivenPlugin(spec)
+    session = MockSession(
+        responses={
+            "show running-config prefix-list": (
+                "prefix-list PL_P3_BRANCH seq 10 permit 192.0.2.0/24\n"
+                "prefix-list PL_P3_BRANCH seq 20 deny 198.51.100.0/24 ge 25\n"
+            )
+        }
+    )
+    cmds = plugin.plan([], plugin.fetch(session), PlanContext()).commands()
+    assert "no prefix-list PL_P3_BRANCH seq 10 permit 192.0.2.0/24" in cmds
+    assert "no prefix-list PL_P3_BRANCH seq 20 deny 198.51.100.0/24 ge 25" in cmds
+    assert not any("le 32" in c for c in cmds)
+
+
+def test_ikev1_transform_set_negation_includes_algorithms():
+    plugin = CryptoIpsecPlugin()
+    live = parse_crypto_ipsec("crypto ipsec ikev1 transform-set TSET_P3 esp-aes-256 esp-sha-hmac\n")
+    sp = plugin.plan({"ikev1_transform_sets": []}, live, PlanContext())
+    assert sp.commands() == ["no crypto ipsec ikev1 transform-set TSET_P3 esp-aes-256 esp-sha-hmac"]
+    changed = plugin.plan(
+        {
+            "ikev1_transform_sets": [
+                {"name": "TSET_P3", "encryption": "esp-aes", "authentication": "esp-sha-hmac"}
+            ]
+        },
+        live,
+        PlanContext(),
+    )
+    assert changed.commands()[0] == (
+        "no crypto ipsec ikev1 transform-set TSET_P3 esp-aes-256 esp-sha-hmac"
+    )

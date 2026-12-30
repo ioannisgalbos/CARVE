@@ -18,7 +18,7 @@ commands:
     match: '^prefix-list (?P<name>\S+) seq (?P<sequence>\d+) (?P<action>permit|deny) (?P<prefix>\S+)(?: ge (?P<ge>\d+))?(?: le (?P<le>\d+))?$'
     identity: [name, sequence]
     repeatable: true
-    negate: "no prefix-list {name} seq {sequence} {action} {prefix} [ge {ge}] [le {le}]"
+    negate: "no prefix-list {name} seq {sequence} {action} {prefix} [ge {ge}]"
     fields:
       name:
         type: string
