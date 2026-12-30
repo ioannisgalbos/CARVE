@@ -41,7 +41,7 @@ edit YAML  -->  carve validate  -->  carve plan --out plan.json  -->  human appr
 6. **[Lab & Testing](lab/single-asav.md)** — Single ASAv setup on macOS, 5-VM reference lab architecture, numbered multi-platform lab tutorial, and Reproducible Lab Kit status.
 7. **[Reference](reference/cli.md)** — CLI flags, configuration schema, 12 MCP tools, environment variables and server paths, exit codes and error hints, and glossary.
 8. **[Developer](developer/architecture.md)** — Package layout, `SectionPlugin` interface, Two-Phase DAG internals, writing Tier-1 specs and Tier-2 plugins, and contributing.
-9. **[About](about/roadmap.md)** — Build milestones, roadmap beyond `v1.0.0`, changelog, Apache-2.0 license, and Cisco trademark disclaimer.
+9. **[About](about/roadmap.md)** — Build milestones, roadmap beyond `v1.0.0`, [coverage roadmap](about/coverage-roadmap.md) for broader ASA, IOS / IOS-XE and multi-vendor support, changelog, Apache-2.0 license, and Cisco trademark disclaimer.
 
 !!! note "Trademark Disclaimer"
     CARVE is an independent open-source project licensed under the [Apache-2.0 License](about/license.md). It is **not affiliated with, endorsed by, or supported by Cisco Systems, Inc.** Cisco, ASA, ASAv, IOS, IOS-XE, AnyConnect, and CML are trademarks or registered trademarks of Cisco Systems, Inc.

@@ -1,0 +1,684 @@
+# Coverage Roadmap: Common Features First, Then More Platforms
+
+CARVE `v1.0.0` manages **34 Cisco ASA sections**: 23 declarative Tier-1 specs and 11 Tier-2 plugins. That covers most of what a firewall and remote-access VPN need day to day. It does **not** cover the full ASA command syntax. For example, a brand-new ASA still needs its `hostname`, `domain-name` and local users set by hand before CARVE takes over.
+
+This page sets out how CARVE grows from here:
+
+- **Common features first.** Cover the features people actually use on each platform, and leave rarely used or very specific features for later.
+- **Gradually.** Each phase has a clear exit criterion. Phases are ordered by how much they help, not by dates.
+- **Better Cisco support than general-purpose tools.** The aim is deeper, safer declarative coverage for Cisco ASA and IOS/IOS-XE than general automation tools give out of the box.
+- **Then other vendors.** Huawei VRP first, then Juniper Junos, Palo Alto PAN-OS and other platforms reachable over SSH.
+- **Documented examples.** For every feature, this page shows what the CARVE YAML looks like and links to the official vendor documentation for that feature.
+
+See [Roadmap & Milestones](roadmap.md) for the build milestones that led to `v1.0.0`.
+
+!!! info "Status of this roadmap"
+    Everything marked **Done** exists in `v1.0.0`. Everything else is **planned**. YAML examples for planned features show the *intended* shape and may change during implementation. Effort figures are **rough estimates** for one developer who knows the codebase, including tests against a lab device and documentation. They are not commitments.
+
+---
+
+## 1. Guiding Principles
+
+1. **Cover what people commonly use, not every command.** The ASA command reference spans four volumes and thousands of entries, and many of them (`show`, `debug`, `clear`, `copy`, `packet-tracer`) are operational rather than configuration. CARVE aims to manage the configuration features that most deployments use, with validation and safety checks, instead of modelling every keyword.
+2. **Raw CLI as a safety net, not the main interface.** A planned generic base layer will let users manage sections that have no spec yet by writing the exact CLI lines. Structured YAML stays the preferred form because it is validated.
+3. **Specs before plugins.** A regular section (independent lines, or a parent line with indented children) becomes a YAML spec with no Python. A plugin is written only when order, references or state outside `running-config` matter.
+4. **Safe by default.** Changes that could cut management access, reload the device or remove referenced objects are flagged in the plan. Raw blocks get the same guards.
+5. **Platform-neutral core.** The core engine, the spec engine and the planned base layer do not depend on ASA specifics. A new platform brings its own specs, plugins and a small driver.
+6. **Every feature is documented with an example.** Each supported feature gets a YAML example and a link to the official vendor documentation, so users can see where the setting lives on the device.
+
+---
+
+## 2. Layered Architecture
+
+| Layer | What it handles | Status |
+|---|---|---|
+| **Base layer: generic raw CLI** (planned) | Parses `show running-config` into a generic tree of parent lines and indented child lines. Sections without a spec or plugin can be declared as raw CLI blocks in YAML. CARVE diffs the tree and removes lines with their `no` form. Safety guards stop a raw block from silently removing management access (for example `ssh`, `aaa`, management interface or `username` lines), and every removal is shown in the plan with a risk flag. | **Planned (Phase 2)** |
+| **Spec engine** (Tier 1) | Regular sections described by YAML spec files: rendering, validation, JSON Schema, version checks, secret masking, negation rules and reverse import. | **Done** for 23 ASA sections ([Tier-1 specs](../platforms/cisco-asa-tier1.md)) |
+| **Plugins** (Tier 2) | Sections where order matters (ACLs, NAT), references lock deletions, or state lives outside `running-config` (DAP XML, certificates, AnyConnect files). | **Done** for 11 ASA sections ([Tier-2 plugins](../platforms/cisco-asa-tier2.md)) |
+
+The base layer and the spec engine are platform-neutral. That is what makes support for IOS/IOS-XE and other vendors realistic: the raw-CLI layer gives basic coverage of a new CLI-based platform quickly, and specs and plugins are then added for the common features.
+
+---
+
+## 3. Phased Milestones
+
+| Phase | Scope | Exit criteria | Effort (estimate) |
+|---|---|---|---|
+| **Phase 1: ASA day-0 and common gaps** | `hostname`, `domain-name`, local `username` and `enable password`, `banner`, `clock timezone`, `icmp` rules, `mtu`, DHCP server and relay, basic threat detection, management AAA (`aaa authentication`), `sysopt connection permit-vpn`, `fragment`. Mostly new Tier-1 specs. | A new ASA can be brought from its day-0 configuration to a working baseline using only CARVE YAML. Each new section passes `plan`, `apply`, `verify` and `import` round-trip on a lab ASA, and has a docs example. | **3–4 weeks** |
+| **Phase 2: raw-CLI base layer** | Generic running-config tree, raw CLI blocks in YAML, diff and negation, ownership rules so raw blocks never touch lines owned by a spec or plugin, management-access guards, `import` support for unmanaged lines. | Any ASA configuration line can be declared, planned, applied and verified through a raw block. Removing management access through a raw block always raises a high-severity risk flag. Existing sections behave exactly as before. | **2–3 weeks** |
+| **Phase 3: ASA site-to-site VPN and dynamic routing** | IKEv1 and IKEv2 policies, IKEv1 transform sets and IKEv2 IPsec proposals, crypto maps and their interface binding, route maps, prefix lists, OSPF and BGP. Specs where the syntax is regular; plugins where order or neighbour state matters. | A site-to-site IKEv2 tunnel and a basic OSPF or BGP setup can be managed from YAML, with pre-shared keys handled as secrets. | **4–6 weeks** |
+| **Phase 4: IOS / IOS-XE common features** | Platform driver (snapshot on `flash:`/`bootflash:`, verified save), raw-CLI base layer on IOS, and specs for hostname, users, NTP, logging, SNMP, SSH, banners, interfaces, VLANs, static routes, ACLs, prefix lists, route maps, OSPF and BGP basics. | A lab IOS/IOS-XE device can be imported, planned, changed and verified for the listed features, with zero diff after import. | **4–6 weeks** |
+| **Phase 5: multi-vendor over netmiko/SSH** | Huawei VRP first (system basics, interfaces, VLANs, static routes, users, NTP, SNMP, ACLs), then other SSH-based platforms through the base layer plus specs for common features. Junos and PAN-OS are evaluated for their structured APIs (see [section 6](#6-ios-and-planned-vendors)). | Huawei VRP: common features managed from YAML with plan, apply and verify. Other vendors: at least raw-block coverage plus a documented decision on CLI versus API. | **6–8 weeks** for Huawei VRP; **4–6 weeks per additional vendor** |
+| **Later / not planned yet** | Rarely used or specialised areas (see [section 7](#7-later-not-planned-yet)). | Revisited when there is a real use case. Until then, the raw-CLI base layer can carry these lines without validation. | Not estimated |
+
+The phases can overlap. Phase 2 does not depend on Phase 1, and work on Phase 4 can start once the base layer exists.
+
+---
+
+## 4. Cisco ASA Coverage Matrix
+
+**Status values:** **Done** (in `v1.0.0`), **Phase N** (planned in that phase), **Later** (not planned yet).
+
+**Documentation links** point to the chapter of the official *CLI Configuration Guide, 9.20* that covers the feature, which shows where the setting lives. The command syntax itself is in the [ASA Command Reference list](https://www.cisco.com/c/en/us/support/security/adaptive-security-appliance-asa-software/products-command-reference-list.html).
+
+The matrix lists each feature with its status, CARVE section and documentation link. The YAML examples follow in [section 4.2](#42-yaml-examples-features-available-today) (features available today) and [section 4.3](#43-yaml-examples-planned-features) (planned features).
+
+### 4.1 Matrix
+
+| Feature | Status | CARVE section | Official Cisco documentation |
+|---|---|---|---|
+| Network objects | Done | `object-network` (Tier 1) | [Objects for Access Control](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-objects.html) |
+| Service objects | Done | `object-service` (Tier 1) | [Objects for Access Control](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-objects.html) |
+| Network object groups | Done | `object-group-network` (Tier 1) | [Objects for Access Control](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-objects.html) |
+| Service object groups | Done | `object-group-service` (Tier 1) | [Objects for Access Control](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-objects.html) |
+| Protocol object groups | Done | `object-group-protocol` (Tier 1) | [Objects for Access Control](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-objects.html) |
+| ICMP-type object groups | Done | `object-group-icmp-type` (Tier 1) | [Objects for Access Control](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-objects.html) |
+| Static routes | Done | `route` (Tier 1) | [Static and Default Routes](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-static.html) |
+| NTP | Done | `ntp` (Tier 1) | [Basic Settings](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-hostname-pw.html) |
+| DNS | Done | `dns` (Tier 1) | [Basic Settings](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-hostname-pw.html) |
+| SSH management access | Done | `ssh` (Tier 1) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
+| HTTPS / ASDM access | Done | `http` (Tier 1) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
+| SSL/TLS settings | Done | `ssl` (Tier 1) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
+| Syslog logging | Done | `logging` (Tier 1) | [Logging](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/monitor-syslog.html) |
+| SNMP | Done | `snmp` (Tier 1) | [SNMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/monitor-snmp.html) |
+| Connection timeouts | Done | `timeout` (Tier 1) | [Connection Settings](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-connlimits.html) |
+| Same-security traffic | Done | `same-security-traffic` (Tier 1) | [Routed and Transparent Mode Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-routed-tfw.html) |
+| Modular Policy Framework class maps | Done | `class-map` (Tier 1) | [Service Policy](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/inspect-service-policy.html) |
+| Modular Policy Framework policy maps | Done | `policy-map` (Tier 1) | [Service Policy](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/inspect-service-policy.html) |
+| Service policy binding | Done | `service-policy` (Tier 1) | [Service Policy](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/inspect-service-policy.html) |
+| AAA server groups (RADIUS, TACACS+, LDAP) | Done | `aaa-server` (Tier 1) | [RADIUS Servers for AAA](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/aaa-radius.html) |
+| LDAP attribute maps | Done | `ldap` (Tier 1) | [LDAP Servers for AAA](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/aaa-ldap.html) |
+| Certificate maps | Done | `cert-map` (Tier 1) | [Digital Certificates](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-certs.html) |
+| VPN address pools | Done | `ip-local-pool` (Tier 1) | [IP Addresses for VPNs](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-addresses.html) |
+| Interfaces | Done | `interface` (Tier 2) | [Basic Interface Configuration](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-basic.html) |
+| Access lists and access groups | Done | `access-list`, `access-group` (Tier 2) | [Access Rules](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-rules.html) |
+| NAT (object NAT and twice NAT) | Done | `nat` (Tier 2) | [Network Address Translation](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/nat-basics.html) |
+| VPN group policies | Done | `group-policy` (Tier 2) | [Connection Profiles, Group Policies, and Users](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-groups.html) |
+| VPN tunnel groups | Done | `tunnel-group` (Tier 2) | [Connection Profiles, Group Policies, and Users](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-groups.html) |
+| Dynamic Access Policies | Done | `dap` (Tier 2) | [Command reference: dynamic-access-policy-record](https://www.cisco.com/c/en/us/td/docs/security/asa/asa-cli-reference/A-H/asa-command-ref-A-H/m_dn-dz.html#wp2509344029) |
+| WebVPN / AnyConnect | Done | `webvpn` (Tier 2) | [AnyConnect VPN Client Connections](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-anyconnect.html) |
+| PKI trustpoints and public certificates | Done | `crypto-pki` (Tier 2) | [Digital Certificates](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-certs.html) |
+| Failover (active/standby) | Done | `failover` (Tier 2) | [Failover for High Availability](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-failover.html) |
+| Boot image selection | Done | `boot-image` (Tier 2) | [Software and Configurations](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-swconfig.html) |
+| Hostname and domain name | Phase 1 | `hostname` (planned spec) | [Basic Settings](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-hostname-pw.html) |
+| Local users and enable password | Phase 1 | `username` (planned spec) | [AAA and the Local Database](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/aaa-local.html) |
+| Login banners | Phase 1 | `banner` (planned spec) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
+| Time zone and daylight saving | Phase 1 | `clock` (planned spec) | [Basic Settings](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-hostname-pw.html) |
+| ICMP rules to the ASA | Phase 1 | `icmp` (planned spec) | [Access Rules](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-rules.html) (see "Configure ICMP Access Rules") |
+| Interface MTU | Phase 1 | `mtu` (planned spec) | [Advanced Interface Configuration](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-mtu.html) |
+| DHCP server | Phase 1 | `dhcpd` (planned spec) | [DHCP and DDNS Services](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-dhcp-ddns.html) |
+| DHCP relay | Phase 1 | `dhcprelay` (planned spec) | [DHCP and DDNS Services](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-dhcp-ddns.html) |
+| Threat detection (basic) | Phase 1 | `threat-detection` (planned spec) | [Threat Detection](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-threat.html) |
+| Management AAA (SSH/enable authentication) | Phase 1 | `aaa` (planned spec) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
+| VPN traffic bypass of interface ACLs | Phase 1 | `sysopt` (planned spec) | [General VPN Parameters](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-params.html) |
+| Fragment settings | Phase 1 | `fragment` (planned spec) | [Advanced Interface Configuration](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-mtu.html) |
+| Any section without a spec or plugin | Phase 2 | raw CLI block (planned base layer) | [ASA Command Reference list](https://www.cisco.com/c/en/us/support/security/adaptive-security-appliance-asa-software/products-command-reference-list.html) |
+| IKEv1 / IKEv2 policies | Phase 3 | `crypto-ikev1`, `crypto-ikev2` (planned specs) | [IPsec and ISAKMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-ike.html) |
+| IKEv1 transform sets, IKEv2 IPsec proposals | Phase 3 | `crypto-ipsec` (planned spec) | [IPsec and ISAKMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-ike.html) |
+| Site-to-site crypto maps | Phase 3 | `crypto-map` (planned plugin) | [LAN-to-LAN IPsec VPNs](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-site2site.html) |
+| Prefix lists | Phase 3 | `prefix-list` (planned spec) | [Route Maps](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html) |
+| Route maps | Phase 3 | `route-map` (planned spec) | [Route Maps](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html) |
+| OSPF | Phase 3 | `router-ospf` (planned plugin) | [OSPF](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-ospf.html) |
+| BGP | Phase 3 | `router-bgp` (planned plugin) | [BGP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-bgp.html) |
+| Static IPv6 routes | Later | – | [Static and Default Routes](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-static.html) |
+| EIGRP | Later | – | [EIGRP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html) |
+| Policy-based routing | Later | – | [Policy Based Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-policy-based.html) |
+| Virtual tunnel interfaces | Later | – | [Virtual Tunnel Interface](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-vti.html) |
+| Multiple context mode | Later | – | [Multiple Context Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-contexts.html) |
+| Clustering | Later | – | [ASA Cluster for the ASA Virtual](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-cluster-asav.html) |
+| Rare inspection engines (GTP, Diameter, SCTP, M3UA, ...) | Later | – | [Inspection for Mobile Networks](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/inspect-mobile.html) |
+| QoS (priority queue, policing, shaping) | Later | – | [Quality of Service](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-qos.html) |
+| Multicast routing | Later | – | [Multicast Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-multicast.html) |
+| Transparent firewall mode | Later | – | [Transparent or Routed Firewall Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/intro-fw.html) |
+| EtherChannel, VXLAN, BFD | Later | – | [EtherChannel Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-echannel.html) |
+
+### 4.2 YAML Examples: Features Available Today
+
+These examples use the real `v1.0.0` syntax. Addresses come from the documentation ranges in RFC 5737.
+
+??? example "Network objects, service objects and object groups (Done)"
+    ```yaml
+    object-network:
+      - name: obj-web-01
+        description: Web server
+        host:
+          address: 192.0.2.80
+      - name: obj-branch-lan
+        subnet:
+          network: 198.51.100.0
+          netmask: 255.255.255.0
+
+    object-service:
+      - name: obj-svc-https
+        service:
+          protocol: tcp
+          dest_op: eq
+          dest_port: https
+
+    object-group-network:
+      - name: grp-web-servers
+        objects:
+          - name: obj-web-01
+
+    object-group-service:
+      - name: grp-web-ports
+        protocol: tcp
+        port_objects:
+          - operator: eq
+            port: https
+          - operator: eq
+            port: www
+
+    object-group-protocol:
+      - name: grp-ip-protocols
+        protocols: [tcp, udp]
+
+    object-group-icmp-type:
+      - name: grp-icmp-allowed
+        icmp_types: [echo, echo-reply]
+    ```
+
+??? example "Interfaces and static routes (Done)"
+    ```yaml
+    interface:
+      - name: GigabitEthernet0/0
+        nameif: outside
+        security_level: 0
+        ip_address: 203.0.113.2
+        netmask: 255.255.255.0
+        shutdown: false
+      - name: GigabitEthernet0/1
+        nameif: inside
+        security_level: 100
+        ip_address: 192.0.2.1
+        netmask: 255.255.255.0
+        shutdown: false
+
+    route:
+      - interface: outside
+        network: 0.0.0.0
+        netmask: 0.0.0.0
+        gateway: 203.0.113.1
+        metric: 1
+    ```
+
+??? example "Access lists, access groups and NAT (Done)"
+    ```yaml
+    access-list:
+      - name: outside_in
+        mode: ordered
+        entries:
+          - action: permit
+            protocol: tcp
+            source: any
+            destination: object obj-web-01
+            destination_port: eq https
+          - action: deny
+            protocol: ip
+            source: any
+            destination: any
+
+    access-group:
+      - access_list: outside_in
+        direction: in
+        interface: outside
+
+    nat:
+      object_nat:
+        - object: obj-web-01
+          rule: "(inside,outside) static 203.0.113.80"
+    ```
+
+??? example "NTP, DNS, logging and SNMP (Done)"
+    ```yaml
+    ntp:
+      servers:
+        - address: 192.0.2.20
+          source_if: outside
+          prefer: true
+
+    dns:
+      domain_lookup:
+        - interface: outside
+      server_groups:
+        - name: DefaultDNS
+          domain_name:
+            domain: corp.example.com
+          name_servers:
+            - address: 192.0.2.53
+
+    logging:
+      enable: true
+      timestamp: true
+      buffered:
+        level: warnings
+      trap:
+        level: informational
+      hosts:
+        - interface: inside
+          address: 192.0.2.50
+
+    snmp:
+      enable: true
+      location: Stockholm DC1
+      contact: netops@example.com
+      hosts:
+        - interface: inside
+          address: 192.0.2.51
+          community: "{{ secret:SNMP_COMMUNITY }}"
+          trap: true
+    ```
+
+??? example "SSH, HTTPS/ASDM and SSL settings (Done)"
+    ```yaml
+    ssh:
+      timeout:
+        minutes: 10
+      allowed_hosts:
+        - network: 192.0.2.0
+          netmask: 255.255.255.0
+          interface: inside
+
+    http:
+      server_enable:
+        port: 443
+      allowed_hosts:
+        - network: 192.0.2.0
+          netmask: 255.255.255.0
+          interface: inside
+
+    ssl:
+      server_version:
+        version: tlsv1.2
+    ```
+
+??? example "Timeouts and same-security traffic (Done)"
+    ```yaml
+    timeout:
+      entries:
+        - name: conn
+          value: "1:00:00"
+        - name: xlate
+          value: "3:00:00"
+
+    same-security-traffic:
+      permit_inter_interface: true
+      permit_intra_interface: false
+    ```
+
+??? example "Modular Policy Framework: class maps, policy maps, service policy (Done)"
+    ```yaml
+    class-map:
+      - name: inspection_default
+        match_default_inspection_traffic: true
+
+    policy-map:
+      - name: global_policy
+        classes:
+          - name: inspection_default
+        inspects:
+          - protocol: icmp
+
+    service-policy:
+      global_policy:
+        policy_map: global_policy
+    ```
+
+??? example "AAA servers and LDAP attribute maps (Done)"
+    ```yaml
+    ldap:
+      - name: LDAP_MAP
+        map_names:
+          - cisco_attr: IETF-Radius-Class
+            ldap_attr: memberOf
+
+    aaa-server:
+      groups:
+        - tag: LDAP_SERVERS
+          protocol: ldap
+      hosts:
+        - tag: LDAP_SERVERS
+          interface: inside
+          address: 192.0.2.60
+          ldap_base_dn:
+            dn: dc=example,dc=com
+          ldap_attribute_map:
+            map_name: LDAP_MAP
+    ```
+
+??? example "Remote-access VPN: pools, group policies, tunnel groups, certificate maps (Done)"
+    ```yaml
+    ip-local-pool:
+      - name: pool-vpn-users
+        start: 198.51.100.10
+        end: 198.51.100.250
+        netmask: 255.255.255.0
+
+    group-policy:
+      - name: GP-CORP-VPN
+        type: internal
+        dns_servers: [192.0.2.53]
+        default_domain: corp.example.com
+        vpn_tunnel_protocol: [ssl-client]
+        address_pools: [pool-vpn-users]
+
+    tunnel-group:
+      - name: TG-CORP-VPN
+        type: remote-access
+        default_group_policy: GP-CORP-VPN
+        address_pool: pool-vpn-users
+
+    cert-map:
+      - name: CERTMAP_CORP
+        priority: 10
+        rules:
+          - field: subject-name
+            operator: co
+            value: example.com
+    ```
+
+??? example "WebVPN / AnyConnect, DAP and PKI (Done)"
+    ```yaml
+    webvpn:
+      enable_interfaces: [outside]
+      anyconnect_enable: true
+      tunnel_group_list_enable: true
+
+    dap:
+      records:
+        - name: DAP_DEFAULT
+          priority: 10
+          action: continue
+
+    crypto-pki:
+      trustpoints:
+        - name: TP_CORP_ROOT_CA
+          enrollment: terminal
+          revocation_check: none
+          cert_type: ca
+          cert: |
+            -----BEGIN CERTIFICATE-----
+            <BASE64_CERT_BODY>
+            -----END CERTIFICATE-----
+      ssl_trustpoints:
+        - trustpoint: TP_CORP_ROOT_CA
+          interface: outside
+    ```
+
+    See [Cisco ASA Tier-2 Plugins](../platforms/cisco-asa-tier2.md) for the full `crypto-pki` certificate options.
+
+??? example "Failover and boot image (Done)"
+    ```yaml
+    failover:
+      allow_apply: false        # plan-only unless explicitly allowed
+      enabled: true
+      lan_unit: primary
+      lan_interface:
+        logical_name: failover-link
+        interface: GigabitEthernet0/2
+
+    boot-image:
+      boot_system:
+        - disk0:/asa9-20-3-7.bin
+    ```
+
+### 4.3 YAML Examples: Planned Features
+
+These examples show the **intended** YAML for planned features. Field names may change when the feature is implemented.
+
+??? example "Phase 1: hostname, domain name, local users and enable password"
+    ```yaml
+    hostname:
+      name: fw-edge-01
+      domain_name: corp.example.com
+
+    username:
+      enable_password: "{{ secret:FW_ENABLE }}"
+      users:
+        - name: netops
+          password: "{{ secret:FW_NETOPS }}"
+          privilege: 15
+    ```
+
+??? example "Phase 1: banners, time zone, ICMP rules and MTU"
+    ```yaml
+    banner:
+      login: Authorized access only.
+      motd: Managed by CARVE.
+
+    clock:
+      timezone: CET 1 0
+      summer_time: CEST recurring last Sun Mar 2:00 last Sun Oct 3:00
+
+    icmp:
+      rules:
+        - action: permit
+          source: 192.0.2.0
+          netmask: 255.255.255.0
+          icmp_type: echo
+          interface: inside
+        - action: deny
+          source: any
+          interface: outside
+
+    mtu:
+      interfaces:
+        - interface: outside
+          mtu: 1500
+        - interface: inside
+          mtu: 1500
+    ```
+
+??? example "Phase 1: DHCP server, DHCP relay and threat detection"
+    ```yaml
+    dhcpd:
+      interfaces:
+        - interface: inside
+          address_range: 192.0.2.100-192.0.2.200
+          dns: [192.0.2.53]
+          domain: corp.example.com
+          lease: 3600
+          enable: true
+
+    dhcprelay:
+      servers:
+        - address: 198.51.100.53
+          interface: outside
+      enable_interfaces: [inside]
+
+    threat-detection:
+      basic_threat: true
+      statistics: [access-list]
+      scanning_threat: false
+    ```
+
+??? example "Phase 1: management AAA, VPN sysopt and fragments"
+    ```yaml
+    aaa:
+      authentication:
+        - target: ssh
+          console: LOCAL
+        - target: enable
+          console: LOCAL
+
+    sysopt:
+      connection_permit_vpn: true
+
+    fragment:
+      interfaces:
+        - interface: outside
+          size: 200
+          chain: 24
+          timeout: 5
+    ```
+
+??? example "Phase 2: raw CLI block for a section without a spec"
+    ```yaml
+    raw:
+      blocks:
+        - name: arp-tuning
+          lines:
+            - arp timeout 14400
+            - arp rate-limit 16384
+    ```
+
+    CARVE would compare these lines with the matching lines on the device, add missing lines and remove extra lines in the same part of the configuration. Lines owned by a spec or plugin are never touched by a raw block.
+
+??? example "Phase 3: site-to-site VPN (IKEv2)"
+    ```yaml
+    crypto-ikev2:
+      policies:
+        - priority: 10
+          encryption: [aes-256]
+          integrity: [sha256]
+          group: [14]
+          prf: [sha256]
+          lifetime: 86400
+      enable_interfaces: [outside]
+
+    crypto-ipsec:
+      ikev2_proposals:
+        - name: PROP_AES256_SHA256
+          protocol_esp_encryption: [aes-256]
+          protocol_esp_integrity: [sha-256]
+
+    crypto-map:
+      maps:
+        - name: S2S_MAP
+          sequence: 10
+          match_address: ACL_S2S_BRANCH
+          set_peer: [198.51.100.1]
+          ikev2_ipsec_proposal: [PROP_AES256_SHA256]
+      interfaces:
+        - map: S2S_MAP
+          interface: outside
+    ```
+
+??? example "Phase 3: prefix lists, route maps and OSPF"
+    ```yaml
+    prefix-list:
+      - name: PL_BRANCH
+        entries:
+          - sequence: 10
+            action: permit
+            prefix: 198.51.100.0/24
+
+    route-map:
+      - name: RM_OSPF_IN
+        sequence: 10
+        action: permit
+        match_ip_address_prefix_list: [PL_BRANCH]
+
+    router-ospf:
+      process_id: 1
+      router_id: 192.0.2.1
+      networks:
+        - prefix: 192.0.2.0
+          netmask: 255.255.255.0
+          area: 0
+      passive_interfaces: [outside]
+    ```
+
+---
+
+## 5. Comparison with Ansible and Salt
+
+This is a short, factual comparison of how each tool approaches network configuration. All three are capable tools with different goals: Ansible and Salt are general-purpose automation frameworks that cover many operating systems and vendors, while CARVE focuses on declarative reconciliation of network device configuration.
+
+| Area | Ansible | Salt | CARVE |
+|---|---|---|---|
+| **Cisco ASA** | The `cisco.asa` collection provides `asa_config` (manages configuration sections given as CLI lines), `asa_acls`, `asa_ogs`, `asa_facts` and `asa_command`. Its documentation says the collection "has been deprecated and will be removed from Ansible 12", and the current collection index says it "has been removed from Ansible 12" (it can still be installed manually from Galaxy). | No ASA-specific module. ASA can be reached through SSH-based proxy minions and configuration templates. | 34 ASA sections with structured YAML, validation and JSON Schema. |
+| **Cisco IOS / IOS-XE** | The `cisco.ios` collection has resource modules for many common features (interfaces, VLANs, ACLs, static routes, OSPF, BGP, NTP, SNMP, logging, users, route maps, prefix lists and more), plus `ios_config` for CLI lines. | Through NAPALM (IOS driver) or Netmiko. | Not implemented yet; placeholder platform (Phase 4). |
+| **Model** | Resource modules support `merged`, `replaced`, `overridden` and other states, and can report or apply the difference. `ios_config` and `asa_config` work with CLI lines. | `netconfig.managed` loads configuration from templates (Jinja) and can merge or replace; `test=True` gives a dry run. | Desired state per section in YAML. `plan` shows the exact CLI diff, `apply` executes a reviewed, hash-locked plan, and `verify` reports drift. |
+| **Safety** | Check mode and diff mode; the resource module documentation warns that `overridden` can remove management access. | Dry run with `test=True`; commit confirmed on platforms that support it. | Pre-deploy snapshot on the device, risk flags (`MGMT_INTERFACE`, `ACL_REORDER`, `NAT_REORDER`, `REQUIRES_RELOAD`, `FAILOVER_CHANGE`, ...), two-phase dependency order, verified `write memory`. |
+| **Brownfield import** | `*_facts` modules can gather structured facts for resources that have resource modules. | Not a built-in onboarding workflow. | `carve import` turns live configuration into schema-valid YAML for all 34 ASA sections. |
+| **Secrets** | Ansible Vault. | Pillar and GPG renderers. | `{{ secret:<KEY> }}` from `env`, `sops`, `vault` or `gpg`, with automatic redaction. |
+| **AI / GitOps** | Through external tooling. | Through external tooling. | Optional MCP server with read-only tools, plan-hash approval for apply, and opt-in GitOps tools for pull requests and deploys. |
+
+What CARVE adds for Cisco ASA today is **full-section declarative reconciliation**: every managed section is compared as a whole, drift is reported even when nothing is changed, and removals are computed automatically. It also adds a reviewed plan/apply cycle, device snapshots, risk flags, reverse import, generated JSON Schema and an MCP interface with approval guardrails.
+
+Where Ansible is ahead today: `cisco.ios` already covers many IOS/IOS-XE features that CARVE has not implemented yet. Closing that gap is the goal of Phase 4.
+
+Sources: [cisco.asa collection (Ansible 11 docs)](https://docs.ansible.com/projects/ansible/11/collections/cisco/asa/index.html), [cisco.asa collection (current docs)](https://docs.ansible.com/projects/ansible/latest/collections/cisco/asa/index.html), [cisco.ios collection](https://docs.ansible.com/projects/ansible/latest/collections/cisco/ios/index.html), [Ansible network resource modules](https://docs.ansible.com/projects/ansible/latest/network/user_guide/network_resource_modules.html), [Salt network automation](https://docs.saltproject.io/en/latest/topics/network_automation/index.html), [salt.states.netconfig](https://docs.saltproject.io/en/latest/ref/states/all/salt.states.netconfig.html), [NAPALM support matrix](https://napalm.readthedocs.io/en/latest/support/index.html).
+
+!!! note "Salt proxy modules"
+    Salt's network automation is built on proxy minions. The NAPALM and Netmiko proxy modules are documented for Salt 3006 ([napalm](https://docs.saltproject.io/en/3006/ref/proxy/all/salt.proxy.napalm.html), [netmiko](https://docs.saltproject.io/en/3006/ref/proxy/all/salt.proxy.netmiko_px.html)). They were removed from the Salt core source tree in 2024 as part of moving community extensions out of core, and the current proxy module index no longer lists them. The NAPALM-based execution and state modules, including `netconfig`, are still part of Salt.
+
+---
+
+## 6. IOS and Planned Vendors
+
+**Cisco IOS / IOS-XE today:** `carve/platforms/cisco_ios/` is a placeholder. It declares the platform name, the Netmiko device type and the `flash:` file system, but registers no specs or plugins. No IOS feature is supported yet.
+
+| Platform | Status | Planned common features | Official documentation |
+|---|---|---|---|
+| **Cisco IOS / IOS-XE** | Placeholder, Phase 4 | Hostname, users, NTP, logging, SNMP, SSH, banners, interfaces, VLANs, static routes, ACLs, prefix lists, route maps, OSPF, BGP | [Command Reference Guides for Access and Edge Routers](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/17_xe/command/command-references.html), [Configuration Fundamentals Command Reference](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/fundamentals/command/Cisco_IOS_Configuration_Fundamentals_Command_Reference.html) |
+| **Huawei VRP** (CloudEngine switches, AR routers) | Planned, Phase 5 (first new vendor) | System basics, users, interfaces, VLANs, static routes, NTP, SNMP, ACLs | [CloudEngine 9800/8800/6800/5800 Command Reference](https://support.huawei.com/enterprise/en/doc/EDOC1100352705), [NetEngine AR command reference](https://support.huawei.com/enterprise/en/doc/EDOC1100336617/33212786/commands-on-ar-routers) |
+| **Juniper Junos** | Planned, Phase 5 or later | To be decided after evaluating NETCONF | [CLI User Guide for Junos OS](https://www.juniper.net/documentation/us/en/software/junos/cli/index.html), [Junos OS CLI Reference](https://www.juniper.net/documentation/us/en/software/junos/cli-reference/index.html) |
+| **Palo Alto PAN-OS** | Planned, Phase 5 or later | To be decided after evaluating the XML API | [PAN-OS CLI Quick Start](https://docs.paloaltonetworks.com/ngfw/pan-os-cli-quick-start), [Getting Started with the PAN-OS XML API](https://docs.paloaltonetworks.com/ngfw/api/getting-started) |
+| **Other SSH platforms supported by Netmiko** | Later | Raw-CLI base layer first, then specs for common features | Vendor documentation, linked when work starts |
+
+Intended IOS YAML (illustrative, Phase 4):
+
+```yaml
+device:
+  platform: cisco_ios
+  connection:
+    host: 192.0.2.30
+
+hostname:
+  name: sw-access-01
+
+ntp:
+  servers:
+    - address: 192.0.2.20
+
+vlan:
+  - id: 10
+    name: USERS
+```
+
+Intended Huawei VRP YAML (illustrative, Phase 5):
+
+```yaml
+device:
+  platform: huawei_vrp
+  connection:
+    host: 192.0.2.40
+
+sysname:
+  name: ce-leaf-01
+
+vlan:
+  - id: 10
+    description: USERS
+```
+
+!!! note "Structured APIs on Junos and PAN-OS"
+    Junos offers NETCONF, and PAN-OS offers an XML API. Both return structured configuration, which avoids parsing CLI text and its formatting differences. For these platforms CARVE may use the API instead of, or in addition to, screen-scraping over SSH. The decision will be made and documented when that work starts. Huawei VRP also supports NETCONF on many platforms, but SSH/CLI is the planned starting point because it reuses the existing transport.
+
+---
+
+## 7. Later / Not Planned Yet
+
+These areas are uncommon or specialised, or hard to test in the current lab. They are deliberately left for later. Once the raw-CLI base layer (Phase 2) exists, their configuration lines can still be managed as raw blocks, without validation.
+
+- **Multiple context mode** and **clustering**.
+- **Rare inspection engines** such as GTP, Diameter, SCTP, M3UA and MGCP, and custom inspection policy maps.
+- **EIGRP**, **IS-IS**, **RIP**, **multicast routing**, **BFD** and **policy-based routing**.
+- **Virtual tunnel interfaces**, **L2TP over IPsec**, **VPN load balancing** and **IKEv2 remote-access**.
+- **QoS** (priority queue, policing, shaping).
+- **Transparent firewall mode**, **EtherChannel**, **VXLAN**, **traffic zones**.
+- **Static IPv6 routes** and IPv6 routing protocols.
+- **Platform-specific hardware features** (switch ports on Firepower 1010, alarms on ISA 3000, and similar).
+- **Other vendors** beyond Huawei, Juniper and Palo Alto, except through raw-CLI coverage.
+
+If a feature in this list becomes important for a real deployment, it can move into a numbered phase.
+
+---
+
+## 8. How Progress Will Be Tracked
+
+- Each completed feature is added to the matrix in [section 4](#4-cisco-asa-coverage-matrix) with status **Done**, a YAML example and a documentation link.
+- Each phase is complete only when its exit criteria are met on a lab device.
+- Changes are recorded in the [Changelog](changelog.md).

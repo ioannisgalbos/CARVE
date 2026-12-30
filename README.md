@@ -54,7 +54,7 @@ Browse the full documentation locally in `docs/` or on the published GitHub Page
 | **[6. Lab & Testing](docs/lab/single-asav.md)** | [Single ASAv](docs/lab/single-asav.md) · [5-VM Architecture](docs/lab/five-vm-overview.md) · [Lab Tutorial](docs/lab/tutorial.md) · [Lab Kit Status](docs/lab/lab-kit.md) |
 | **[7. Reference](docs/reference/cli.md)** | [CLI](docs/reference/cli.md) · [Config Schema](docs/reference/config-schema.md) · [MCP Tools](docs/reference/mcp-tools.md) · [Env Vars & Paths](docs/reference/env-vars.md) · [Exit Codes](docs/reference/exit-codes.md) · [Glossary](docs/reference/glossary.md) |
 | **[8. Developer](docs/developer/architecture.md)** | [Architecture & DAG](docs/developer/architecture.md) · [Writing Specs](docs/developer/writing-specs.md) · [Writing Plugins](docs/developer/writing-plugins.md) · [Contributing](docs/developer/contributing.md) |
-| **[9. About](docs/about/roadmap.md)** | [Roadmap](docs/about/roadmap.md) · [Changelog](docs/about/changelog.md) · [License & Disclaimer](docs/about/license.md) |
+| **[9. About](docs/about/roadmap.md)** | [Roadmap](docs/about/roadmap.md) · [Coverage Roadmap](docs/about/coverage-roadmap.md) · [Changelog](docs/about/changelog.md) · [License & Disclaimer](docs/about/license.md) |
 
 ---
 
