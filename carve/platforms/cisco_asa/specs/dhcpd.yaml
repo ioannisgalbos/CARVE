@@ -1,0 +1,106 @@
+spec_version: 1
+section: dhcpd
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA built-in DHCP server pools, options, and interface bindings.
+show_command: show running-config dhcpd
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: dhcpd_address
+    yaml_key: addresses
+    syntax: "dhcpd address {range} {interface}"
+    match: '^dhcpd address (?P<range>(?:\d+\.){3}\d+-(?:\d+\.){3}\d+) (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcpd address {range} {interface}"
+    fields:
+      range:
+        type: string
+        pattern: '^(?:\d+\.){3}\d+-(?:\d+\.){3}\d+$'
+        required: true
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+  - id: dhcpd_dns
+    yaml_key: dns
+    syntax: "dhcpd dns {primary} [{secondary}] [interface {interface}]"
+    match: '^dhcpd dns (?P<primary>(?:\d+\.){3}\d+)(?: (?P<secondary>(?:\d+\.){3}\d+))?(?: interface (?P<interface>\S+))?$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcpd dns {primary} [{secondary}] [interface {interface}]"
+    fields:
+      primary:
+        type: ipv4
+        required: true
+      secondary:
+        type: ipv4
+      interface:
+        type: string
+        references: interface.nameif
+  - id: dhcpd_domain
+    yaml_key: domains
+    syntax: "dhcpd domain {domain} [interface {interface}]"
+    match: '^dhcpd domain (?P<domain>\S+)(?: interface (?P<interface>\S+))?$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcpd domain {domain} [interface {interface}]"
+    fields:
+      domain:
+        type: hostname
+        required: true
+      interface:
+        type: string
+        references: interface.nameif
+  - id: dhcpd_lease
+    yaml_key: leases
+    syntax: "dhcpd lease {seconds} [interface {interface}]"
+    match: '^dhcpd lease (?P<seconds>\d+)(?: interface (?P<interface>\S+))?$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcpd lease {seconds} [interface {interface}]"
+    fields:
+      seconds:
+        type: integer
+        min: 300
+        max: 1048575
+        required: true
+      interface:
+        type: string
+        references: interface.nameif
+  - id: dhcpd_ping_timeout
+    yaml_key: ping_timeout
+    syntax: "dhcpd ping_timeout {milliseconds}"
+    match: '^dhcpd ping_timeout (?P<milliseconds>\d+)$'
+    negate: "no dhcpd ping_timeout"
+    fields:
+      milliseconds:
+        type: integer
+        min: 10
+        max: 10000
+        required: true
+  - id: dhcpd_auto_config
+    yaml_key: auto_config
+    syntax: "dhcpd auto_config {interface}"
+    match: '^dhcpd auto_config (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcpd auto_config {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+  - id: dhcpd_enable
+    yaml_key: enable_interfaces
+    syntax: "dhcpd enable {interface}"
+    match: '^dhcpd enable (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcpd enable {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif

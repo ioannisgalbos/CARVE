@@ -1,0 +1,28 @@
+spec_version: 1
+section: hostname
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA device hostname and DNS domain name.
+show_command: show running-config
+min_asa_version: "9.16"
+commands:
+  - id: hostname_name
+    yaml_key: name
+    syntax: "hostname {name}"
+    match: '^hostname (?P<name>\S+)$'
+    negate: "no hostname"
+    fields:
+      name:
+        type: hostname
+        max_length: 63
+        required: true
+  - id: domain_name
+    yaml_key: domain_name
+    syntax: "domain-name {domain}"
+    match: '^domain-name (?P<domain>\S+)$'
+    negate: "no domain-name"
+    fields:
+      domain:
+        type: hostname
+        max_length: 253
+        required: true

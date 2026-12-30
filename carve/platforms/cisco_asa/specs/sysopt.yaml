@@ -1,0 +1,61 @@
+spec_version: 1
+section: sysopt
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA system options (VPN bypass, TCP MSS clamping, and proxy ARP).
+show_command: show running-config sysopt
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: sysopt_connection_permit_vpn
+    yaml_key: connection_permit_vpn
+    syntax: "sysopt connection permit-vpn"
+    match: '^sysopt connection permit-vpn$'
+    negate: "no sysopt connection permit-vpn"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: sysopt_connection_preserve_vpn_flows
+    yaml_key: connection_preserve_vpn_flows
+    syntax: "sysopt connection preserve-vpn-flows"
+    match: '^sysopt connection preserve-vpn-flows$'
+    negate: "no sysopt connection preserve-vpn-flows"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: sysopt_connection_tcpmss
+    yaml_key: connection_tcpmss
+    syntax: "sysopt connection tcpmss {bytes}"
+    match: '^sysopt connection tcpmss (?P<bytes>\d+)$'
+    negate: "no sysopt connection tcpmss"
+    fields:
+      bytes:
+        type: integer
+        min: 0
+        max: 65535
+        required: true
+  - id: sysopt_connection_tcpmss_minimum
+    yaml_key: connection_tcpmss_minimum
+    syntax: "sysopt connection tcpmss minimum {bytes}"
+    match: '^sysopt connection tcpmss minimum (?P<bytes>\d+)$'
+    negate: "no sysopt connection tcpmss minimum"
+    fields:
+      bytes:
+        type: integer
+        min: 0
+        max: 65535
+        required: true
+  - id: sysopt_noproxyarp
+    yaml_key: noproxyarp_interfaces
+    syntax: "sysopt noproxyarp {interface}"
+    match: '^sysopt noproxyarp (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no sysopt noproxyarp {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif

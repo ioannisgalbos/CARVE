@@ -113,17 +113,45 @@ aaa-server CORP-LDAP (inside) host 10.10.1.10
 crypto ca certificate map VPN-CERT-MAP 10
  issuer-name co Example-CA
  subject-name attr cn eq vpn-client
+hostname fw-edge-01
+domain-name corp.example.com
+clock timezone CET 1
+clock summer-time CEST recurring last Sun Mar 2:00 last Sun Oct 3:00
+icmp unreachable rate-limit 1 burst-size 1
+icmp permit 192.0.2.0 255.255.255.0 echo inside
+icmp deny any outside
+mtu outside 1500
+mtu inside 1500
+dhcpd address 192.0.2.100-192.0.2.200 inside
+dhcpd dns 192.0.2.53
+dhcpd domain corp.example.com
+dhcpd lease 3600
+dhcpd ping_timeout 50
+dhcpd enable inside
+dhcprelay server 198.51.100.53 outside
+dhcprelay enable inside
+dhcprelay timeout 60
+threat-detection basic-threat
+threat-detection statistics access-list
+threat-detection statistics tcp-intercept rate-interval 30 burst-rate 400 average-rate 200
+aaa authentication ssh console LOCAL
+aaa authentication enable console LOCAL
+sysopt connection permit-vpn
+sysopt connection tcpmss 1380
+fragment size 200 outside
+fragment chain 24 outside
+fragment timeout 5 outside
 !
 """
 
 
-def test_all_23_specs_parse_asa_920_fixture_cleanly():
+def test_all_33_specs_parse_asa_920_fixture_cleanly():
     reg = default_registry()
     session = MockSession(running_config=ASA_920_FIXTURE)
 
     # Every single built-in spec should parse non-empty state from ASA_920_FIXTURE
     tier1 = [p for p in reg.list("cisco_asa") if p.tier == 1]
-    assert len(tier1) == 23
+    assert len(tier1) == 33
     for plugin in tier1:
         state = plugin.fetch(session)
         has_cmds = any(bool(v) for v in state["commands"].values())

@@ -1,0 +1,26 @@
+spec_version: 1
+section: mtu
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA per-interface Maximum Transmission Unit (MTU) settings.
+show_command: show running-config mtu
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: mtu_interface
+    yaml_key: interfaces
+    syntax: "mtu {interface} {mtu}"
+    match: '^mtu (?P<interface>\S+) (?P<mtu>\d+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no mtu {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+      mtu:
+        type: integer
+        min: 64
+        max: 9216
+        required: true

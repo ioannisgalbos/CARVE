@@ -21,11 +21,17 @@ SPECS_DIR = Path(__file__).parent / "specs"
 
 # Declared ASA dependency chains (README section 3.4).
 SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
+    "hostname": (),
+    "username": (),
+    "banner": (),
+    "clock": (),
+    "threat-detection": (),
     "interface": (),
     "object": (),
     "object-group": ("object",),
     "ldap": (),
     "aaa-server": ("ldap", "interface"),
+    "aaa": ("aaa-server",),
     "access-list": ("object", "object-group"),
     "nat": ("object", "object-group", "interface"),
     "access-group": ("access-list", "interface"),
@@ -42,6 +48,12 @@ SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "snmp": ("interface",),
     "dns": ("interface",),
     "route": ("interface",),
+    "icmp": ("interface",),
+    "mtu": ("interface",),
+    "dhcpd": ("interface",),
+    "dhcprelay": ("interface",),
+    "sysopt": ("interface",),
+    "fragment": ("interface",),
 }
 
 

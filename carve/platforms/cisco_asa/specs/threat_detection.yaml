@@ -1,0 +1,68 @@
+spec_version: 1
+section: threat-detection
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA basic threat detection, statistics, and scanning-threat settings.
+show_command: show running-config threat-detection
+min_asa_version: "9.16"
+commands:
+  - id: td_basic_threat
+    yaml_key: basic_threat
+    syntax: "threat-detection basic-threat"
+    match: '^threat-detection basic-threat$'
+    negate: "no threat-detection basic-threat"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: td_scanning_threat
+    yaml_key: scanning_threat
+    syntax: "threat-detection scanning-threat"
+    match: '^threat-detection scanning-threat$'
+    negate: "no threat-detection scanning-threat"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: td_scanning_threat_shun
+    yaml_key: scanning_threat_shun
+    syntax: "threat-detection scanning-threat shun"
+    match: '^threat-detection scanning-threat shun$'
+    negate: "no threat-detection scanning-threat shun"
+    fields:
+      enabled:
+        type: boolean
+        default: false
+  - id: td_statistics
+    yaml_key: statistics
+    syntax: "threat-detection statistics {category}"
+    match: '^threat-detection statistics (?P<category>access-list|host|port|protocol|top)$'
+    identity: [category]
+    repeatable: true
+    negate: "no threat-detection statistics {category}"
+    fields:
+      category:
+        type: enum
+        values: [access-list, host, port, protocol, top]
+        required: true
+  - id: td_tcp_intercept
+    yaml_key: tcp_intercept
+    syntax: "threat-detection statistics tcp-intercept rate-interval {rate_interval} burst-rate {burst_rate} average-rate {average_rate}"
+    match: '^threat-detection statistics tcp-intercept rate-interval (?P<rate_interval>\d+) burst-rate (?P<burst_rate>\d+) average-rate (?P<average_rate>\d+)$'
+    negate: "no threat-detection statistics tcp-intercept"
+    fields:
+      rate_interval:
+        type: integer
+        min: 1
+        max: 3600
+        required: true
+      burst_rate:
+        type: integer
+        min: 1
+        max: 100000
+        required: true
+      average_rate:
+        type: integer
+        min: 1
+        max: 100000
+        required: true

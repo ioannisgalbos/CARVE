@@ -203,7 +203,7 @@ def test_import_full_asa_zero_diff_roundtrip(tmp_path: Path, monkeypatch):
 
     assert res.host == "asav-lab"
     assert res.platform == "cisco_asa"
-    assert res.summary.sections_scanned == 34
+    assert res.summary.sections_scanned == 46
     assert res.summary.sections_imported >= 17
     assert res.summary.secrets_detected >= 2  # tunnel-group PSK + failover key (and snmp)
     assert res.device_file is not None

@@ -1,0 +1,59 @@
+spec_version: 1
+section: aaa
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA management-plane AAA authentication, authorization, and accounting.
+show_command: show running-config aaa
+min_asa_version: "9.16"
+depends_on: [aaa-server]
+risks:
+  - action: any
+    code: MGMT_ACCESS
+    severity: high
+    message: "Modifying management AAA rule '{target}' may lock out administrative access."
+commands:
+  - id: aaa_authentication
+    yaml_key: authentication
+    syntax: "aaa authentication {target} console {console}"
+    match: '^aaa authentication (?P<target>ssh|http|enable|serial|telnet) console (?P<console>.+)$'
+    identity: [target]
+    repeatable: true
+    negate: "no aaa authentication {target} console {console}"
+    fields:
+      target:
+        type: enum
+        values: [ssh, http, enable, serial, telnet]
+        required: true
+      console:
+        type: string
+        required: true
+  - id: aaa_authorization
+    yaml_key: authorization
+    syntax: "aaa authorization {target} {method}"
+    match: '^aaa authorization (?P<target>command|exec) (?P<method>.+)$'
+    identity: [target]
+    repeatable: true
+    negate: "no aaa authorization {target} {method}"
+    fields:
+      target:
+        type: enum
+        values: [command, exec]
+        required: true
+      method:
+        type: string
+        required: true
+  - id: aaa_accounting
+    yaml_key: accounting
+    syntax: "aaa accounting {target} console {server_group}"
+    match: '^aaa accounting (?P<target>ssh|http|enable|serial|telnet) console (?P<server_group>\S+)$'
+    identity: [target]
+    repeatable: true
+    negate: "no aaa accounting {target} console {server_group}"
+    fields:
+      target:
+        type: enum
+        values: [ssh, http, enable, serial, telnet]
+        required: true
+      server_group:
+        type: string
+        required: true
