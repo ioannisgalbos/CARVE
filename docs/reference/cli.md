@@ -95,10 +95,10 @@ carve snapshot [-c PATH] [-e ENV] [-H HOST]... [--prune] [--keep INT] [--json]
 
 ## `carve sections`
 
-Lists all registered configuration sections, tiers (1 or 2), and DAG dependencies.
+Lists all registered configuration sections, tiers (0, 1, or 2), and DAG dependencies.
 
 ```bash
-carve sections [-c PATH] [--platform cisco_asa] [--tier 1|2] [--json]
+carve sections [-c PATH] [--platform cisco_asa] [--tier 0|1|2] [--json]
 ```
 
 ## `carve schema`

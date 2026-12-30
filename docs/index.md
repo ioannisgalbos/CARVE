@@ -26,7 +26,7 @@ edit YAML  -->  carve validate  -->  carve plan --out plan.json  -->  human appr
 
 - **Read-only by default:** `validate`, `plan`, `verify`, `import`, `schema`, and `sections` never mutate a device.
 - **Two-phase Dependency DAG:** Additions run dependencies-first; removals run dependants-first so ASA reference locks unwind cleanly.
-- **46 Cisco ASA sections in `v1.0.0`:** 33 declarative Tier-1 YAML specs + 13 specialized Tier-2 Python plugins.
+- **47 Cisco ASA sections in `v1.0.0`:** Tier-0 raw-CLI base layer (`raw`) + 33 declarative Tier-1 YAML specs + 13 specialized Tier-2 Python plugins.
 - **AI-Native guardrails:** Deterministic `--json` contracts, `plan_hash` locking, automatic `<REDACTED>` secret scrubbing, and 12 MCP tools (7 core + 5 opt-in GitOps).
 
 ---
@@ -35,7 +35,7 @@ edit YAML  -->  carve validate  -->  carve plan --out plan.json  -->  human appr
 
 1. **[Get Started](get-started/overview.md)** — Core philosophy, Dependency DAG overview, installation, and your first `validate -> plan -> apply -> verify` loop.
 2. **[User Guide](user-guide/repo-layout.md)** — Config repo structure, 4-layer YAML merging, pluggable secret backends, daily reconciliation workflow, brownfield `carve import`, and operator reporting.
-3. **[Platforms & Sections](platforms/cisco-asa-tier1.md)** — Cisco ASA Tier-1 declarative specs (33 sections), Tier-2 specialized plugins (13 sections), and Cisco IOS / IOS-XE roadmap.
+3. **[Platforms & Sections](platforms/raw-cli.md)** — Tier-0 raw-CLI base layer (`raw`), Cisco ASA Tier-1 declarative specs (33 sections), Tier-2 specialized plugins (13 sections), and Cisco IOS / IOS-XE roadmap.
 4. **[GitOps & MCP](gitops-mcp/deployment-models.md)** — Deployment models, GitHub Actions / GitLab / Jenkins PR gates, MCP server (`stdio` & HTTP/SSE), 12 MCP tools, forced-command deploy RPC, and JSON contracts.
 5. **[Integrations & Extras](extras/index.md)** — GPG, SOPS, and HashiCorp Vault KV v2 secret workflows, VS Code JSON Schema validation, companion autodocumentation & network-map recipes, and full GitHub Actions / GitLab CI / Jenkins helpers.
 6. **[Lab & Testing](lab/single-asav.md)** — Single ASAv setup on macOS, 5-VM reference lab architecture, numbered multi-platform lab tutorial, and Reproducible Lab Kit status.
