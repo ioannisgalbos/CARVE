@@ -1,0 +1,47 @@
+spec_version: 1
+section: icmp
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA management-plane ICMP permit/deny rules and unreachable rate-limit.
+show_command: show running-config icmp
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: icmp_rule
+    yaml_key: rules
+    syntax: "icmp {action} {source} [{netmask}] [{icmp_type}] {interface}"
+    match: '^icmp (?P<action>permit|deny) (?P<source>any|(?:\d+\.){3}\d+)(?: (?P<netmask>(?:\d+\.){3}\d+))?(?: (?P<icmp_type>\S+))? (?P<interface>\S+)$'
+    repeatable: true
+    negate: "no icmp {action} {source} [{netmask}] [{icmp_type}] {interface}"
+    fields:
+      action:
+        type: enum
+        values: [permit, deny]
+        required: true
+      source:
+        type: [ipv4, enum]
+        values: [any]
+        required: true
+      netmask:
+        type: netmask
+      icmp_type:
+        type: string
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+  - id: icmp_unreachable_rate_limit
+    yaml_key: unreachable_rate_limit
+    syntax: "icmp unreachable rate-limit {rate_limit} [burst-size {burst_size}]"
+    match: '^icmp unreachable rate-limit (?P<rate_limit>\d+)(?: burst-size (?P<burst_size>\d+))?$'
+    negate: "no icmp unreachable rate-limit"
+    fields:
+      rate_limit:
+        type: integer
+        min: 1
+        max: 100
+        required: true
+      burst_size:
+        type: integer
+        min: 1
+        max: 10

@@ -1,0 +1,59 @@
+spec_version: 1
+section: dhcprelay
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA DHCP relay servers, enabled interfaces, and timeout.
+show_command: show running-config dhcprelay
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: dhcprelay_server
+    yaml_key: servers
+    syntax: "dhcprelay server {address} {interface}"
+    match: '^dhcprelay server (?P<address>(?:\d+\.){3}\d+) (?P<interface>\S+)$'
+    identity: [address, interface]
+    repeatable: true
+    negate: "no dhcprelay server {address} {interface}"
+    fields:
+      address:
+        type: ipv4
+        required: true
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+  - id: dhcprelay_enable
+    yaml_key: enable_interfaces
+    syntax: "dhcprelay enable {interface}"
+    match: '^dhcprelay enable (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcprelay enable {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+  - id: dhcprelay_setroute
+    yaml_key: setroute_interfaces
+    syntax: "dhcprelay setroute {interface}"
+    match: '^dhcprelay setroute (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no dhcprelay setroute {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+  - id: dhcprelay_timeout
+    yaml_key: timeout
+    syntax: "dhcprelay timeout {seconds}"
+    match: '^dhcprelay timeout (?P<seconds>\d+)$'
+    negate: "no dhcprelay timeout"
+    fields:
+      seconds:
+        type: integer
+        min: 1
+        max: 3600
+        required: true

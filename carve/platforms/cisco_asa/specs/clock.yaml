@@ -1,0 +1,27 @@
+spec_version: 1
+section: clock
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA clock timezone and daylight saving (summer-time) rules.
+show_command: show running-config clock
+min_asa_version: "9.16"
+commands:
+  - id: clock_timezone
+    yaml_key: timezone
+    syntax: "clock timezone {spec}"
+    match: '^clock timezone (?P<spec>.+)$'
+    negate: "no clock timezone"
+    fields:
+      spec:
+        type: string
+        pattern: '^\S+\s+-?\d+(?:\s+\d+)?$'
+        required: true
+  - id: clock_summer_time
+    yaml_key: summer_time
+    syntax: "clock summer-time {spec}"
+    match: '^clock summer-time (?P<spec>.+)$'
+    negate: "no clock summer-time"
+    fields:
+      spec:
+        type: string
+        required: true

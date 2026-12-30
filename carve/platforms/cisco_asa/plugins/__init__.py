@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from carve.platforms.cisco_asa.plugins.access_list import AccessGroupPlugin, AccessListPlugin
+from carve.platforms.cisco_asa.plugins.banner import BannerPlugin
 from carve.platforms.cisco_asa.plugins.boot_image import BootImagePlugin
 from carve.platforms.cisco_asa.plugins.crypto_pki import CryptoPkiPlugin
 from carve.platforms.cisco_asa.plugins.dap import DapPlugin
@@ -13,6 +14,7 @@ from carve.platforms.cisco_asa.plugins.group_policy import GroupPolicyPlugin
 from carve.platforms.cisco_asa.plugins.interface import InterfacePlugin
 from carve.platforms.cisco_asa.plugins.nat import NatPlugin
 from carve.platforms.cisco_asa.plugins.tunnel_group import TunnelGroupPlugin
+from carve.platforms.cisco_asa.plugins.username import UsernamePlugin
 from carve.platforms.cisco_asa.plugins.webvpn import WebvpnPlugin
 
 TIER2_PLUGIN_CLASSES = (
@@ -27,6 +29,8 @@ TIER2_PLUGIN_CLASSES = (
     CryptoPkiPlugin,
     FailoverPlugin,
     BootImagePlugin,
+    UsernamePlugin,
+    BannerPlugin,
 )
 
 
@@ -39,6 +43,7 @@ def register_tier2_plugins(registry: Any) -> None:
 __all__ = [
     "AccessGroupPlugin",
     "AccessListPlugin",
+    "BannerPlugin",
     "BootImagePlugin",
     "CryptoPkiPlugin",
     "DapPlugin",
@@ -48,6 +53,7 @@ __all__ = [
     "NatPlugin",
     "TIER2_PLUGIN_CLASSES",
     "TunnelGroupPlugin",
+    "UsernamePlugin",
     "WebvpnPlugin",
     "register_tier2_plugins",
 ]

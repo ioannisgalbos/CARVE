@@ -1,0 +1,60 @@
+spec_version: 1
+section: fragment
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA per-interface IP fragment reassembly size, chain, and timeout limits.
+show_command: show running-config fragment
+min_asa_version: "9.16"
+depends_on: [interface]
+commands:
+  - id: fragment_size
+    yaml_key: size
+    syntax: "fragment size {size} {interface}"
+    match: '^fragment size (?P<size>\d+) (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no fragment size {size} {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+      size:
+        type: integer
+        min: 1
+        max: 100000
+        required: true
+  - id: fragment_chain
+    yaml_key: chain
+    syntax: "fragment chain {chain} {interface}"
+    match: '^fragment chain (?P<chain>\d+) (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no fragment chain {chain} {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+      chain:
+        type: integer
+        min: 1
+        max: 8200
+        required: true
+  - id: fragment_timeout
+    yaml_key: timeout
+    syntax: "fragment timeout {timeout} {interface}"
+    match: '^fragment timeout (?P<timeout>\d+) (?P<interface>\S+)$'
+    identity: [interface]
+    repeatable: true
+    negate: "no fragment timeout {timeout} {interface}"
+    fields:
+      interface:
+        type: string
+        required: true
+        references: interface.nameif
+      timeout:
+        type: integer
+        min: 1
+        max: 30
+        required: true

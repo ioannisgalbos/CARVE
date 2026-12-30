@@ -39,7 +39,7 @@ Every Tier-1 and Tier-2 section publishes a strict **Draft 2020-12 JSON Schema**
 # Export a single section schema
 carve schema object-network --json
 
-# Export all 34 section schemas to a file
+# Export all 46 section schemas to a file
 carve schema --out all-schemas.json
 ```
 
