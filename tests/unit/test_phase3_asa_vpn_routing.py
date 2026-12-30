@@ -273,7 +273,6 @@ def test_router_ospf_single_and_risk_flags():
         "process_id": 1,
         "router_id": "192.0.2.1",
         "networks": [{"prefix": "192.0.2.0", "netmask": "255.255.255.0", "area": 0}],
-        "passive_interfaces": ["outside"],
         "redistribute": [{"protocol": "static", "subnets": True, "route_map": "RM_OSPF_OUT"}],
         "default_information_originate": True,
         "log_adj_changes": True,
@@ -286,7 +285,6 @@ def test_router_ospf_single_and_risk_flags():
         "router ospf 1\n"
         " router-id 192.0.2.1\n"
         " network 192.0.2.0 255.255.255.0 area 0\n"
-        " passive-interface outside\n"
         " redistribute static subnets route-map RM_OSPF_OUT\n"
         " default-information originate\n"
         " log-adj-changes\n"
@@ -529,7 +527,6 @@ def test_engine_e2e_phase3_s2s_vpn_and_routing(tmp_path: Path, monkeypatch):
                     "process_id": 1,
                     "router_id": "192.0.2.1",
                     "networks": [{"prefix": "192.0.2.0", "netmask": "255.255.255.0", "area": 0}],
-                    "passive_interfaces": ["outside"],
                 },
             }
         ),
@@ -608,3 +605,65 @@ def test_interface_ospf_network_schema_requires_full_asa_keyword():
     enum = schema["items"]["properties"]["ospf_network"]["enum"]
     assert "point-to-point non-broadcast" in enum
     assert "point-to-point" not in enum
+
+
+def test_router_ospf_rejects_passive_interface_unsupported_on_asa():
+    plugin = RouterOspfPlugin()
+    issues = plugin.validate(
+        {"process_id": 1, "passive_interfaces": ["outside"]}, ValidationContext()
+    )
+    assert any("passive-interface" in i.message for i in issues)
+    issues2 = plugin.validate(
+        {"process_id": 1, "passive_interface_default": True}, ValidationContext()
+    )
+    assert any("passive-interface" in i.message for i in issues2)
+
+
+def test_router_bgp_password_with_encryption_type_prefix_is_not_drift():
+    plugin = RouterBgpPlugin()
+    live = parse_router_bgp(
+        "router bgp 65001\n"
+        " address-family ipv4 unicast\n"
+        "  neighbor 198.51.100.9 remote-as 65002\n"
+        "  neighbor 198.51.100.9 password 0 *****\n"
+        "  neighbor 198.51.100.9 activate\n"
+        " exit-address-family\n"
+    )
+    nbr = live["ipv4_unicast"]["neighbors"]["198.51.100.9"]
+    assert nbr["password"] == "*****"
+    desired = {
+        "asn": 65001,
+        "ipv4_unicast": {
+            "neighbors": [
+                {"address": "198.51.100.9", "remote_as": 65002, "password": "SomeBgpSecret"}
+            ]
+        },
+    }
+    assert not plugin.plan(desired, live, PlanContext()).has_changes
+
+
+def test_prefix_list_le_32_omitted_by_asa_is_not_drift():
+    from carve.generic.engine import SpecDrivenPlugin
+    from carve.platforms.cisco_asa import load_builtin_specs
+
+    spec = next(s for s in load_builtin_specs() if s.section == "prefix-list")
+    plugin = SpecDrivenPlugin(spec)
+    session = MockSession(
+        responses={
+            "show running-config prefix-list": (
+                "prefix-list PL_P3_BRANCH seq 20 deny 198.51.100.0/24 ge 25\n"
+            )
+        }
+    )
+    current = plugin.fetch(session)
+    desired = [
+        {
+            "name": "PL_P3_BRANCH",
+            "sequence": 20,
+            "action": "deny",
+            "prefix": "198.51.100.0/24",
+            "ge": 25,
+            "le": 32,
+        }
+    ]
+    assert not plugin.plan(desired, current, PlanContext()).has_changes

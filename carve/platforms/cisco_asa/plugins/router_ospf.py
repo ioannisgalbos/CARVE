@@ -397,6 +397,17 @@ class RouterOspfPlugin(AsaTier2Plugin):
                     ValidationIssue(section=self.name, path=f"[{idx}]", message="must be a mapping")
                 )
                 continue
+            if item.get("passive_interfaces") or item.get("passive_interface_default"):
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}]",
+                        message=(
+                            "Cisco ASA does not support 'passive-interface' under 'router ospf'; "
+                            "remove passive_interfaces / passive_interface_default"
+                        ),
+                    )
+                )
             pid = item.get("process_id")
             if not isinstance(pid, int) or isinstance(pid, bool) or not (1 <= pid <= 65535):
                 issues.append(
