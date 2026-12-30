@@ -10,7 +10,7 @@ Export either a single section or the complete platform map:
 # Export one section schema (valid Draft 2020-12 JSON Schema object)
 carve schema ntp --json --out .schemas/ntp.schema.json
 
-# Export all 34 Cisco ASA section schemas as a keyed JSON map
+# Export all 46 Cisco ASA section schemas as a keyed JSON map
 carve schema --platform cisco_asa --json --out .schemas/all-sections.json
 ```
 

@@ -4,6 +4,7 @@ All notable changes to CARVE are summarized below.
 
 ## Unreleased (Post-`v1.0.0` Docs & GitOps Enhancements)
 
+- **Phase 1 ASA day-0 and common-gap coverage (12 new sections, 34 → 46 total):** Added 10 Tier-1 declarative specs (`hostname`, `clock`, `icmp`, `mtu`, `dhcpd`, `dhcprelay`, `threat-detection`, `aaa`, `sysopt`, `fragment`) and 2 Tier-2 plugins (`username`, `banner`). Includes ASA 9.20 `pbkdf2`/`encrypted` hashed-password drift prevention, full secret masking, negate-then-replace multi-line banner handling, high-severity `MGMT_ACCESS` risk rails on removing the last management user or changing management AAA (`aaa authentication ssh console`), Draft 2020-12 JSON Schemas, and `carve import` round-trip support.
 - **Coverage roadmap:** Added a [Coverage Roadmap](coverage-roadmap.md) page describing the phased plan for broader Cisco ASA coverage, Cisco IOS / IOS-XE and other vendors, with an ASA coverage matrix, YAML examples and links to official vendor documentation.
 - **Public CA & SAML IdP certificate installation (`crypto-pki`):** Added zero-dependency ASN.1 DER X.509 serial-number drift detection, interactive prompt handling (`crypto ca authenticate` / `crypto ca import`), automatic unbind/rebind of `webvpn` SAML IdP and `ssl trust-point` references, and strict private-key rejection in `carve validate`.
 - **Documentation site:** Split the single `README.md` into a structured 8-section [Zensical](https://zensical.org/) documentation site under `docs/` with automated GitHub Pages deployment (`.github/workflows/docs.yml`).

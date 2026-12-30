@@ -1,6 +1,6 @@
 # Cisco ASA Tier-1 Declarative Specs
 
-CARVE's **Tier-1 generic engine** (`carve/generic/`) drives **23 Cisco ASA configuration sections** purely from declarative YAML spec files under `carve/platforms/cisco_asa/specs/`.
+CARVE's **Tier-1 generic engine** (`carve/generic/`) drives **33 Cisco ASA configuration sections** purely from declarative YAML spec files under `carve/platforms/cisco_asa/specs/`.
 
 ## 4.1 One engine, many specs
 
@@ -32,9 +32,19 @@ A typo in a command keyword is dangerous: the engine would see the correct line 
 
 ## Cisco ASA Tier-1 Sections (`v1.0.0`)
 
-The following 23 sections are implemented as Tier-1 declarative YAML specs in `v1.0.0`:
+The following 33 sections are implemented as Tier-1 declarative YAML specs in `v1.0.0`:
 
+- `aaa`
 - `aaa-server`
+- `clock`
+- `dhcpd`
+- `dhcprelay`
+- `fragment`
+- `hostname`
+- `icmp`
+- `mtu`
+- `sysopt`
+- `threat-detection`
 - `cert-map`
 - `class-map`
 - `dns`
@@ -66,6 +76,16 @@ Run `carve sections` for the live list with exact DAG dependencies, or `carve sc
 
 | Tier | Section | Mode / handling | Key dependencies | Notes |
 |---|---|---|---|---|
+| **Tier 1** | `hostname` | flat_lines | – | Device `hostname` and `domain-name` |
+| **Tier 1** | `clock` | flat_lines | – | `clock timezone` and `clock summer-time` |
+| **Tier 1** | `icmp` | flat_lines | interface | Management-plane ICMP permit/deny rules and unreachable rate-limit |
+| **Tier 1** | `mtu` | flat_lines | interface | Per-interface MTU settings |
+| **Tier 1** | `dhcpd` | flat_lines | interface | Built-in DHCP server pools, DNS/domain/lease options and interface enable |
+| **Tier 1** | `dhcprelay` | flat_lines | interface | DHCP relay servers, enabled interfaces, setroute and timeout |
+| **Tier 1** | `threat-detection` | flat_lines | – | Basic threat detection, statistics, scanning-threat and TCP intercept |
+| **Tier 1** | `aaa` | flat_lines | aaa-server | Management AAA authentication/authorization/accounting; raises `MGMT_ACCESS` risk |
+| **Tier 1** | `sysopt` | flat_lines | interface | VPN ACL bypass (`permit-vpn`), TCP MSS clamping and `noproxyarp` |
+| **Tier 1** | `fragment` | flat_lines | interface | Per-interface IP fragment size, chain and timeout limits |
 | **Tier 1** | `ntp` | flat_lines | interface | Servers, authentication keys (secret) |
 | **Tier 1** | `ssh` | flat_lines | interface | Management access; removals raise `MGMT_ACCESS` risk |
 | **Tier 1** | `http` | flat_lines | interface | ASDM/HTTPS management access |
@@ -94,8 +114,10 @@ Run `carve sections` for the live list with exact DAG dependencies, or `carve sc
 | **Tier 2** | `crypto-pki` | Specialized | interface | Trustpoints and certificate presence; private keys never exported |
 | **Tier 2** | `failover` | Specialized | interface | HA settings; high-risk, plan-only by default |
 | **Tier 2** | `boot-image` | Specialized | – | `boot system` selection; `REQUIRES_RELOAD` risk |
+| **Tier 2** | `username` | Specialized | – | Local users and `enable password` (PBKDF2/encrypted hash drift prevention, secret masking, `MGMT_ACCESS` risk) |
+| **Tier 2** | `banner` | Specialized | – | Multi-line `login`, `motd`, `exec`, and `asdm` banners (negate-then-replace updates) |
 
 ## Next Steps
 
 - Learn how to author your own Tier-1 specs in [Writing Tier-1 Specs](../developer/writing-specs.md).
-- See the 11 stateful/ordered sections in [Cisco ASA Tier-2 Plugins](cisco-asa-tier2.md).
+- See the 13 stateful/ordered sections in [Cisco ASA Tier-2 Plugins](cisco-asa-tier2.md).

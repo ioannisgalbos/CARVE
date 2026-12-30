@@ -12,7 +12,7 @@ Some ASA behaviour cannot be derived from CLI syntax alone:
 
 These sections get dedicated Tier-2 plugins that still implement the same `SectionPlugin` interface and export JSON Schemas.
 
-## Built-In Safety Rails (11 Tier-2 Plugins)
+## Built-In Safety Rails (13 Tier-2 Plugins)
 
 | Plugin | Why Tier 2? | Key Safety Rails |
 |---|---|---|
@@ -27,6 +27,8 @@ These sections get dedicated Tier-2 plugins that still implement the same `Secti
 | `crypto-pki` | Trustpoints, public CA & SAML IdP certificates, and SSL bindings | Rejects private keys in YAML; detects X.509 serial drift; unbinds/rebinds active `webvpn` SAML IdP & `ssl trust-point` references |
 | `failover` | Active/Standby HA configuration | Defaults to **plan-only** guard so HA changes require explicit confirmation |
 | `boot-image` | Boot system image selection | Emits `REQUIRES_RELOAD` risk flag and verifies image presence on flash |
+| `username` | Local user accounts and `enable password` with PBKDF2/encrypted hashes | Treats ASA `pbkdf2`/`encrypted`/`*****` hashes as matching to prevent perpetual drift; masks all secrets; raises high-severity `MGMT_ACCESS` risk when removing the last management user, last priv-15 user, or `enable password` |
+| `banner` | Multi-line `login`, `motd`, `exec`, and `asdm` banners | Emits `no banner <type>` before replacing lines because ASA `banner` commands append |
 
 ## Public CA & SAML IdP Certificate Installation (`crypto-pki`)
 
