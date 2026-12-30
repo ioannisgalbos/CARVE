@@ -229,7 +229,7 @@ class InterfacePlugin(AsaTier2Plugin):
                     "ospf_cost": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
                     "ospf_network": {
                         "type": ["string", "null"],
-                        "enum": ["point-to-point", "non-broadcast", None],
+                        "enum": ["point-to-point non-broadcast", None],
                     },
                     "ospf_hello_interval": {
                         "type": ["integer", "null"],
@@ -580,10 +580,29 @@ class InterfacePlugin(AsaTier2Plugin):
                 ("ospf_dead_interval", "ospf dead-interval"),
                 ("ospf_priority", "ospf priority"),
             ):
-                if field in raw_item and want[field] != live.get(field):
-                    if want[field] is not None:
-                        sub_cmds.append(f" {cli_kw} {want[field]}")
-                    elif live.get(field) is not None:
+                if field not in raw_item:
+                    continue
+                live_val = live.get(field)
+                want_val = want[field]
+                # ASA 9.20 omits default OSPF timers: hello 10, dead = 4 x hello.
+                if field == "ospf_hello_interval" and live_val is None:
+                    live_val = 10
+                    if want_val is None:
+                        want_val = 10
+                if field == "ospf_dead_interval" and live_val is None:
+                    live_hello = live.get("ospf_hello_interval")
+                    live_val = 4 * (live_hello if live_hello is not None else 10)
+                    if want_val is None:
+                        want_val = live_val
+                if want_val == live_val:
+                    continue
+                if want_val is not None:
+                    sub_cmds.append(f" {cli_kw} {want_val}")
+                elif live.get(field) is not None:
+                    # ASA 9.20 requires the configured value when negating these.
+                    if field in ("ospf_network", "ospf_dead_interval"):
+                        sub_cmds.append(f" no {cli_kw} {live.get(field)}")
+                    else:
                         sub_cmds.append(f" no {cli_kw}")
 
             if want["shutdown"] != bool(live.get("shutdown")):

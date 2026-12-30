@@ -307,7 +307,7 @@ def test_interface_ospf_attributes_roundtrip():
         " security-level 100\n"
         " ip address 192.0.2.1 255.255.255.0\n"
         " ospf cost 10\n"
-        " ospf network point-to-point\n"
+        " ospf network point-to-point non-broadcast\n"
         " ospf hello-interval 5\n"
         " ospf dead-interval 20\n"
     )
@@ -319,7 +319,7 @@ def test_interface_ospf_attributes_roundtrip():
             "ip_address": "192.0.2.1",
             "netmask": "255.255.255.0",
             "ospf_cost": 10,
-            "ospf_network": "point-to-point",
+            "ospf_network": "point-to-point non-broadcast",
             "ospf_hello_interval": 5,
             "ospf_dead_interval": 20,
         }
@@ -328,7 +328,7 @@ def test_interface_ospf_attributes_roundtrip():
     exported, _, _ = plugin.export_state(live)
     assert exported is not None
     assert exported[0]["ospf_cost"] == 10
-    assert exported[0]["ospf_network"] == "point-to-point"
+    assert exported[0]["ospf_network"] == "point-to-point non-broadcast"
 
 
 # ---------------------------------------------------------------------------
@@ -528,9 +528,7 @@ def test_engine_e2e_phase3_s2s_vpn_and_routing(tmp_path: Path, monkeypatch):
                 "router-ospf": {
                     "process_id": 1,
                     "router_id": "192.0.2.1",
-                    "networks": [
-                        {"prefix": "192.0.2.0", "netmask": "255.255.255.0", "area": 0}
-                    ],
+                    "networks": [{"prefix": "192.0.2.0", "netmask": "255.255.255.0", "area": 0}],
                     "passive_interfaces": ["outside"],
                 },
             }
@@ -557,3 +555,56 @@ def test_engine_e2e_phase3_s2s_vpn_and_routing(tmp_path: Path, monkeypatch):
     assert order.index("route-map") < order.index("router-ospf")
     # Secret redacted everywhere in plan
     assert "SiteToSiteSecret99!" not in json.dumps(plan.model_dump(mode="json"))
+
+
+# ---------------------------------------------------------------------------
+# ASA 9.20 interface OSPF quirks found during live testing
+# ---------------------------------------------------------------------------
+def _iface_live(extra: str) -> dict:
+    return parse_interfaces(
+        "interface GigabitEthernet0/1\n"
+        " nameif inside\n"
+        " security-level 100\n"
+        " ip address 192.0.2.1 255.255.255.0\n" + extra
+    )
+
+
+_IFACE_BASE = {
+    "name": "GigabitEthernet0/1",
+    "nameif": "inside",
+    "security_level": 100,
+    "ip_address": "192.0.2.1",
+    "netmask": "255.255.255.0",
+}
+
+
+def test_interface_ospf_default_timers_hidden_by_asa_do_not_drift():
+    plugin = InterfacePlugin()
+    # ASA omits 'ospf hello-interval 10' (default) and 'ospf dead-interval' == 4 x hello.
+    live = _iface_live(" ospf hello-interval 5\n")
+    desired = [{**_IFACE_BASE, "ospf_hello_interval": 5, "ospf_dead_interval": 20}]
+    assert not plugin.plan(desired, live, PlanContext()).has_changes
+
+    live2 = _iface_live("")
+    desired2 = [{**_IFACE_BASE, "ospf_hello_interval": 10, "ospf_dead_interval": 40}]
+    assert not plugin.plan(desired2, live2, PlanContext()).has_changes
+
+    # A non-default dead interval is still detected as drift.
+    drift = plugin.plan([{**_IFACE_BASE, "ospf_dead_interval": 30}], live, PlanContext())
+    assert " ospf dead-interval 30" in drift.commands()
+
+
+def test_interface_ospf_negation_includes_required_values():
+    plugin = InterfacePlugin()
+    live = _iface_live(" ospf dead-interval 45\n ospf network point-to-point non-broadcast\n")
+    desired = [{**_IFACE_BASE, "ospf_dead_interval": None, "ospf_network": None}]
+    cmds = plugin.plan(desired, live, PlanContext()).commands()
+    assert " no ospf dead-interval 45" in cmds
+    assert " no ospf network point-to-point non-broadcast" in cmds
+
+
+def test_interface_ospf_network_schema_requires_full_asa_keyword():
+    schema = InterfacePlugin().schema()
+    enum = schema["items"]["properties"]["ospf_network"]["enum"]
+    assert "point-to-point non-broadcast" in enum
+    assert "point-to-point" not in enum
