@@ -73,6 +73,7 @@ nav = [
   ] },
   { "9. About" = [
     { "Roadmap & Milestones" = "about/roadmap.md" },
+    { "Coverage Roadmap (Multi-Vendor)" = "about/coverage-roadmap.md" },
     { "Changelog" = "about/changelog.md" },
     { "License & Trademark Disclaimer" = "about/license.md" },
   ] },

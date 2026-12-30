@@ -25,3 +25,5 @@ The version stays at **`v1.0.0`** through all milestones; milestones are interna
 - **Additional ASA sections** beyond the MVP list (for example VPN load balancing, threat detection, dynamic routing).
 
 ---
+
+For the planned expansion of feature and platform coverage, including the ASA coverage matrix with YAML examples and links to official Cisco documentation, see the [Coverage Roadmap](coverage-roadmap.md).
