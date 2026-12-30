@@ -75,7 +75,7 @@ Every entry under `crypto-pki.trustpoints[]` accepts the following fields (all o
 | `tunnel-group` | Tier 2 | array | `name`, `type` (`remote-access` \| `ipsec-l2l`), `ikev1_psk`, `ikev2_local_psk`, `ikev2_remote_psk`, `pre_shared_key`, `ipsec_attributes[]` |
 | `prefix-list` | Tier 1 | array | `name`, `sequence`, `action` (`permit` \| `deny`), `prefix`, optional `ge`, `le` |
 | `route-map` | Tier 1 | array | `name`, `action` (`permit` \| `deny`), `sequence`, `match_ip_address_prefix_list[]`, `match_ip_address[]`, `set_metric`, `set_metric_type`, `set_local_preference`, `set_as_path_prepend`, `set_community`, `set_ip_next_hop` |
-| `router-ospf` | Tier 2 | object \| array | `process_id`, `router_id`, `networks[]` (`prefix`, `netmask`, `area`), `passive_interfaces[]`, `redistribute[]`, `default_information_originate`, `areas[]`, `log_adj_changes` |
+| `router-ospf` | Tier 2 | object \| array | `process_id`, `router_id`, `networks[]` (`prefix`, `netmask`, `area`), `redistribute[]`, `default_information_originate`, `areas[]`, `log_adj_changes` |
 | `router-bgp` | Tier 2 | object | `asn`, `router_id`, `log_neighbor_changes`, `timers`, `ipv4_unicast` (`neighbors[]` with `remote_as`, `activate`, masked `password`, `route_map_in/out`, `prefix_list_in/out`; `networks[]`; `redistribute[]`) |
 
 ## Core Plan, Change & RiskFlag Models

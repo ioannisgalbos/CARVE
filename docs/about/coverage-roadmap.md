@@ -586,7 +586,7 @@ These examples use the real `v1.0.0` syntax. Addresses come from the documentati
         - prefix: 192.0.2.0
           netmask: 255.255.255.0
           area: 0
-      passive_interfaces: [outside]
+      log_adj_changes: true
 
     router-bgp:
       asn: 65001
