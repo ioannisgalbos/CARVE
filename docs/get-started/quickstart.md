@@ -1,5 +1,8 @@
 # Quickstart
 
+!!! tip "Start here for ASA YAML syntax"
+    Need to see how a specific ASA feature (interfaces, OSPF, NAT, ACLs, site-to-site or remote-access VPN) is written in YAML and where to place it? Open the **[Cisco ASA Configuration Reference](../asa-reference/index.md)** or jump straight to **[Task Recipes](../asa-reference/recipes.md)**.
+
 This quickstart walks through the core CARVE loop on a single Cisco ASA firewall: **validate &rarr; plan &rarr; apply &rarr; verify &rarr; re-plan (idempotency)**.
 
 ## 1. Create a Minimal Config Repository

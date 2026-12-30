@@ -4,7 +4,7 @@
 
 CARVE manages **Cisco ASA 9.16+ / 9.20** firewalls (with multi-platform architecture ready for **Cisco IOS / IOS-XE**) from layered YAML configuration files in Git. It computes deterministic CLI diffs against live running-config, applies changes in Two-Phase Dependency DAG order with automatic ASA snapshots and verified `write memory`, and exposes the exact same guardrails to humans, CI pipelines, and AI assistants over MCP.
 
-> **Documentation Site:** Live at **[https://ioannisgalbos.se/CARVE/](https://ioannisgalbos.se/CARVE/)** (built with [Zensical](https://zensical.org/) from [`docs/`](docs/index.md) via GitHub Pages).
+> **Documentation Site:** Live at **[https://ioannisgalbos.se/CARVE/](https://ioannisgalbos.se/CARVE/)** (built with [Zensical](https://zensical.org/) from [`docs/`](docs/index.md) via GitHub Pages). Start with the **[Cisco ASA Configuration Reference](docs/asa-reference/index.md)** and **[Task Recipes](docs/asa-reference/recipes.md)** for all 55 ASA sections.
 
 ---
 

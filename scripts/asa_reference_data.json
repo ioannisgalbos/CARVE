@@ -1,0 +1,3910 @@
+{
+  "cisco_docs": {
+    "cmd_ref": [
+      "Cisco ASA Command Reference",
+      "https://www.cisco.com/c/en/us/support/security/adaptive-security-appliance-asa-software/products-command-reference-list.html"
+    ],
+    "basic_settings": [
+      "ASA 9.20 General Config: Basic Settings",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-hostname-pw.html"
+    ],
+    "aaa_local": [
+      "ASA 9.20 General Config: AAA and the Local Database",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/aaa-local.html"
+    ],
+    "aaa_radius": [
+      "ASA 9.20 General Config: RADIUS Servers for AAA",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/aaa-radius.html"
+    ],
+    "aaa_ldap": [
+      "ASA 9.20 General Config: LDAP Servers for AAA",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/aaa-ldap.html"
+    ],
+    "admin_mgmt": [
+      "ASA 9.20 General Config: Management Access",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html"
+    ],
+    "logging": [
+      "ASA 9.20 General Config: Logging",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/monitor-syslog.html"
+    ],
+    "snmp": [
+      "ASA 9.20 General Config: SNMP",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/monitor-snmp.html"
+    ],
+    "conn_limits": [
+      "ASA 9.20 Firewall Config: Connection Settings",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-connlimits.html"
+    ],
+    "threat_detection": [
+      "ASA 9.20 Firewall Config: Threat Detection",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-threat.html"
+    ],
+    "interface_basic": [
+      "ASA 9.20 General Config: Basic Interface Configuration",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-basic.html"
+    ],
+    "interface_mtu": [
+      "ASA 9.20 General Config: Advanced Interface Configuration",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-mtu.html"
+    ],
+    "interface_routed": [
+      "ASA 9.20 General Config: Routed and Transparent Mode Interfaces",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-routed-tfw.html"
+    ],
+    "objects": [
+      "ASA 9.20 Firewall Config: Objects for Access Control",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-objects.html"
+    ],
+    "access_rules": [
+      "ASA 9.20 Firewall Config: Access Rules",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/access-rules.html"
+    ],
+    "service_policy": [
+      "ASA 9.20 Firewall Config: Service Policy",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/inspect-service-policy.html"
+    ],
+    "nat": [
+      "ASA 9.20 Firewall Config: Network Address Translation",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/nat-basics.html"
+    ],
+    "route_static": [
+      "ASA 9.20 General Config: Static and Default Routes",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-static.html"
+    ],
+    "route_maps": [
+      "ASA 9.20 General Config: Route Maps",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html"
+    ],
+    "route_ospf": [
+      "ASA 9.20 General Config: OSPF",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-ospf.html"
+    ],
+    "route_bgp": [
+      "ASA 9.20 General Config: BGP",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-bgp.html"
+    ],
+    "dhcp": [
+      "ASA 9.20 General Config: DHCP and DDNS Services",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-dhcp-ddns.html"
+    ],
+    "vpn_addresses": [
+      "ASA 9.20 VPN Config: IP Addresses for VPNs",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-addresses.html"
+    ],
+    "vpn_groups": [
+      "ASA 9.20 VPN Config: Connection Profiles, Group Policies, and Users",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-groups.html"
+    ],
+    "vpn_anyconnect": [
+      "ASA 9.20 VPN Config: AnyConnect VPN Client Connections",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-anyconnect.html"
+    ],
+    "dap_cmd": [
+      "ASA CLI Command Reference: dynamic-access-policy-record",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa-cli-reference/A-H/asa-command-ref-A-H/m_dn-dz.html#wp2509344029"
+    ],
+    "vpn_params": [
+      "ASA 9.20 VPN Config: General VPN Parameters",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-params.html"
+    ],
+    "vpn_ike": [
+      "ASA 9.20 VPN Config: IPsec and ISAKMP",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-ike.html"
+    ],
+    "vpn_s2s": [
+      "ASA 9.20 VPN Config: LAN-to-LAN IPsec VPNs",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-site2site.html"
+    ],
+    "certs": [
+      "ASA 9.20 General Config: Digital Certificates",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/basic-certs.html"
+    ],
+    "failover": [
+      "ASA 9.20 General Config: Failover for High Availability",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-failover.html"
+    ],
+    "swconfig": [
+      "ASA 9.20 General Config: Software and Configurations",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-swconfig.html"
+    ]
+  },
+  "pages": [
+    {
+      "slug": "system-day0",
+      "title": "System & Day-0 Settings",
+      "intro": "Core system identity, time, banners, local users, management AAA, global TCP/VPN/fragmentation tuning, threat detection, timeouts, DNS, and NTP. These sections take a fresh ASA from initial bootstrap to a hardened baseline.",
+      "recipe_links": [
+        [
+          "Bring a new ASA from day-0 to baseline",
+          "recipes.md#recipe-1-bring-a-new-asa-from-day-0-to-baseline"
+        ]
+      ],
+      "sections": [
+        "hostname",
+        "clock",
+        "banner",
+        "username",
+        "aaa",
+        "sysopt",
+        "fragment",
+        "threat-detection",
+        "timeout",
+        "dns",
+        "ntp"
+      ]
+    },
+    {
+      "slug": "management-access",
+      "title": "Management Access & Monitoring",
+      "intro": "Control how administrators and monitoring systems reach the ASA: SSH, HTTPS/ASDM, TLS/SSL cipher policy, ICMP rules to the firewall itself, SNMP, and syslog.",
+      "recipe_links": [
+        [
+          "Bring a new ASA from day-0 to baseline",
+          "recipes.md#recipe-1-bring-a-new-asa-from-day-0-to-baseline"
+        ]
+      ],
+      "sections": [
+        "ssh",
+        "http",
+        "ssl",
+        "icmp",
+        "snmp",
+        "logging"
+      ]
+    },
+    {
+      "slug": "interfaces",
+      "title": "Interfaces",
+      "intro": "Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-interface OSPF tuning, interface MTU, and same-security-traffic rules.",
+      "recipe_links": [
+        [
+          "Add an interface and run OSPF on it",
+          "recipes.md#recipe-2-add-an-interface-and-run-ospf-on-it"
+        ]
+      ],
+      "sections": [
+        "interface",
+        "mtu",
+        "same-security-traffic"
+      ]
+    },
+    {
+      "slug": "objects",
+      "title": "Objects & Object Groups",
+      "intro": "Reusable network, service, protocol, and ICMP-type objects and object groups referenced by ACLs, NAT rules, and VPN filters.",
+      "recipe_links": [
+        [
+          "Publish a server with NAT and an ACL",
+          "recipes.md#recipe-5-publish-a-server-with-nat-and-an-acl"
+        ]
+      ],
+      "sections": [
+        "object-network",
+        "object-service",
+        "object-group-network",
+        "object-group-service",
+        "object-group-protocol",
+        "object-group-icmp-type"
+      ]
+    },
+    {
+      "slug": "access-control",
+      "title": "Access Control & MPF",
+      "intro": "Extended and standard access lists, interface/global access-group bindings, and Modular Policy Framework (class-map, policy-map, service-policy) inspection rules.",
+      "recipe_links": [
+        [
+          "Publish a server with NAT and an ACL",
+          "recipes.md#recipe-5-publish-a-server-with-nat-and-an-acl"
+        ]
+      ],
+      "sections": [
+        "access-list",
+        "access-group",
+        "class-map",
+        "policy-map",
+        "service-policy"
+      ]
+    },
+    {
+      "slug": "nat",
+      "title": "Network Address Translation (NAT)",
+      "intro": "Twice NAT (manual before-auto and after-auto) and object auto-NAT rules.",
+      "recipe_links": [
+        [
+          "Publish a server with NAT and an ACL",
+          "recipes.md#recipe-5-publish-a-server-with-nat-and-an-acl"
+        ]
+      ],
+      "sections": [
+        "nat"
+      ]
+    },
+    {
+      "slug": "routing",
+      "title": "Routing (Static, OSPF & BGP)",
+      "intro": "Static routes, prefix lists, route maps, OSPF routing processes, and BGP. Remember that per-interface OSPF tuning (`ospf_cost`, `ospf_network`, hello/dead timers, priority) lives on the `interface` section, not inside `router-ospf`.",
+      "recipe_links": [
+        [
+          "Add an interface and run OSPF on it",
+          "recipes.md#recipe-2-add-an-interface-and-run-ospf-on-it"
+        ]
+      ],
+      "sections": [
+        "route",
+        "prefix-list",
+        "route-map",
+        "router-ospf",
+        "router-bgp"
+      ]
+    },
+    {
+      "slug": "dhcp",
+      "title": "DHCP Server & Relay",
+      "intro": "Built-in ASA DHCP server pools and DHCP relay forwarding.",
+      "recipe_links": [],
+      "sections": [
+        "dhcpd",
+        "dhcprelay"
+      ]
+    },
+    {
+      "slug": "remote-access-vpn",
+      "title": "Remote-Access VPN",
+      "intro": "Client VPN building blocks: local IP pools, AAA servers and LDAP attribute maps, group policies, tunnel groups (connection profiles), WebVPN/AnyConnect, Dynamic Access Policies (DAP), and certificate maps.",
+      "recipe_links": [
+        [
+          "Add a remote-access VPN profile",
+          "recipes.md#recipe-4-add-a-remote-access-vpn-profile"
+        ]
+      ],
+      "sections": [
+        "ip-local-pool",
+        "aaa-server",
+        "ldap",
+        "group-policy",
+        "tunnel-group",
+        "webvpn",
+        "dap",
+        "cert-map"
+      ]
+    },
+    {
+      "slug": "site-to-site-vpn",
+      "title": "Site-to-Site VPN",
+      "intro": "LAN-to-LAN IPsec VPNs: IKEv1 and IKEv2 policies and interface activation, IPsec transform sets and proposals, and crypto maps. Peer pre-shared keys for site-to-site tunnels are declared in [`tunnel-group`](remote-access-vpn.md#tunnel-group) with `type: ipsec-l2l`.",
+      "recipe_links": [
+        [
+          "Build an IKEv2 site-to-site VPN tunnel",
+          "recipes.md#recipe-3-build-an-ikev2-site-to-site-vpn-tunnel"
+        ]
+      ],
+      "sections": [
+        "crypto-ikev1",
+        "crypto-ikev2",
+        "crypto-ipsec",
+        "crypto-map"
+      ]
+    },
+    {
+      "slug": "pki",
+      "title": "PKI & Certificates",
+      "intro": "PKI trustpoints, public CA/identity certificate installation, and interface SSL trustpoint bindings.",
+      "recipe_links": [],
+      "sections": [
+        "crypto-pki"
+      ]
+    },
+    {
+      "slug": "high-availability",
+      "title": "High Availability (Failover)",
+      "intro": "Active/Standby LAN failover configuration. Protected by plan-only mode by default so failover changes require an explicit opt-in.",
+      "recipe_links": [],
+      "sections": [
+        "failover"
+      ]
+    },
+    {
+      "slug": "system-image",
+      "title": "System Image (Boot & ASDM)",
+      "intro": "ASA system boot image order and ASDM management image path.",
+      "recipe_links": [],
+      "sections": [
+        "boot-image"
+      ]
+    },
+    {
+      "slug": "raw-cli",
+      "title": "Raw CLI Base Layer",
+      "intro": "The Tier-0 `raw` section lets you declaratively manage any ASA configuration line or parent/child block that does not yet have a dedicated Tier-1 spec or Tier-2 plugin.",
+      "recipe_links": [
+        [
+          "Use raw blocks for unmodelled CLI lines",
+          "recipes.md#recipe-6-use-raw-blocks-for-unmodelled-cli-lines"
+        ]
+      ],
+      "sections": [
+        "raw"
+      ]
+    }
+  ],
+  "sections": {
+    "hostname": {
+      "purpose": "Sets the firewall's system hostname and DNS domain name.",
+      "layer": "`config/devices/<hostname>.yaml` for `name` (unique per firewall); `config/defaults/system.yaml` or `config/groups/<site>/` for `domain_name`.",
+      "placement_note": "Top-level `hostname:` mapping. This configures the ASA CLI `hostname` command, which is separate from `metadata.hostname` (CARVE's inventory name).",
+      "minimal": {
+        "name": "fw-edge-01"
+      },
+      "typical": {
+        "name": "fw-edge-01",
+        "domain_name": "example.net"
+      },
+      "removal": "Omitting a key leaves the existing ASA value untouched. Removing `domain_name` emits `no domain-name` when previously managed; `hostname` is updated in place.",
+      "risks": "No special risk flags. Changing `hostname` updates the ASA CLI prompt immediately.",
+      "quirks": [
+        "The ASA prompt changes on the next line after `hostname <name>` is applied; CARVE's transport re-synchronises prompt detection automatically."
+      ],
+      "cisco_docs": [
+        "basic_settings"
+      ]
+    },
+    "clock": {
+      "purpose": "Configures the ASA system time zone and optional daylight saving (`summer-time`) rule.",
+      "layer": "`config/defaults/system.yaml` (if all firewalls share one time zone) or `config/groups/<site>/` (for regional sites).",
+      "placement_note": "Top-level `clock:` mapping.",
+      "minimal": {
+        "timezone": "UTC 0"
+      },
+      "typical": {
+        "timezone": "CET 1",
+        "summer_time": "CEST recurring last Sun Mar 2:00 last Sun Oct 3:00"
+      },
+      "removal": "Omitting `summer_time` when previously configured removes daylight saving (`no clock summer-time`).",
+      "risks": "No special risk flags. Changing the clock offset affects syslog timestamps.",
+      "quirks": [
+        "Pass the exact ASA `clock timezone` string (for example `UTC 0` or `CET 1`) and `clock summer-time` recurring/date string."
+      ],
+      "cisco_docs": [
+        "basic_settings"
+      ]
+    },
+    "banner": {
+      "purpose": "Manages multi-line ASA banners shown at login, MOTD, EXEC prompt, and ASDM login.",
+      "layer": "`config/defaults/system.yaml` so every firewall displays the same legal notice.",
+      "placement_note": "Top-level `banner:` mapping with keys `login`, `motd`, `exec`, and `asdm`. Use YAML block scalars (`|`) for multi-line banners.",
+      "minimal": {
+        "motd": "Authorized access only."
+      },
+      "typical": {
+        "login": "Authorized personnel only.\nAll activity is logged.",
+        "motd": "Managed by CARVE. Do not edit manually.",
+        "asdm": "Authorized ASDM administrators only."
+      },
+      "removal": "Setting a banner key to `null` removes that banner type (`no banner <type>`). Omitting a banner key leaves it unmanaged.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "The ASA emits one `banner <type> <line>` command per line of text. CARVE splits multi-line strings automatically and compares them line by line.",
+        "Avoid trailing spaces on banner lines because the ASA strips trailing whitespace when storing running-config."
+      ],
+      "cisco_docs": [
+        "basic_settings"
+      ]
+    },
+    "username": {
+      "purpose": "Manages local ASA user accounts (`username ...`) and the privileged EXEC `enable password`.",
+      "layer": "`config/defaults/system.yaml` for break-glass admin accounts, or `config/devices/<hostname>.yaml` for device-specific accounts. Always store passwords via `{{ secret:<KEY> }}`.",
+      "placement_note": "Top-level `username:` mapping containing optional `enable_password` and a `users` list.",
+      "minimal": {
+        "users": [
+          {
+            "name": "netadmin",
+            "password": "{{ secret:ASA_ADMIN_PASS }}",
+            "privilege": 15
+          }
+        ]
+      },
+      "typical": {
+        "enable_password": "{{ secret:ASA_ENABLE_SECRET }}",
+        "users": [
+          {
+            "name": "netadmin",
+            "password": "{{ secret:ASA_ADMIN_PASS }}",
+            "privilege": 15
+          },
+          {
+            "name": "readonly",
+            "password": "{{ secret:ASA_RO_PASS }}",
+            "privilege": 5
+          }
+        ]
+      },
+      "removal": "Removing a user from `users` emits `no username <name>`. Setting `enable_password: null` emits `no enable password`.",
+      "risks": "Raises **`MGMT_ACCESS` (high)** when removing the last privilege-15 user or removing `enable_password`, because doing so can lock out administrative access.",
+      "quirks": [
+        "**ASA 9.20 PBKDF2 quirk:** When setting a plaintext password on ASA 9.20, CARVE omits the `pbkdf2` keyword because ASA 9.20 hashes plaintext passwords with PBKDF2 automatically and rejects `username ... password <plain> pbkdf2`.",
+        "**Zero-drift hashes:** The ASA shows passwords as encrypted hashes in `show running-config`. CARVE treats an existing hash as matching the configured secret so re-planning produces zero drift."
+      ],
+      "cisco_docs": [
+        "aaa_local",
+        "basic_settings"
+      ]
+    },
+    "aaa": {
+      "purpose": "Configures management-plane AAA authentication, command/EXEC authorization, and accounting for SSH, HTTP/ASDM, console, and enable.",
+      "layer": "`config/defaults/aaa.yaml` or `config/envs/<env>/` (so lab devices can use `LOCAL` while production uses TACACS+/RADIUS).",
+      "placement_note": "Top-level `aaa:` mapping. Reference AAA server group tags declared in [`aaa-server`](remote-access-vpn.md#aaa-server) (or `LOCAL`).",
+      "minimal": {
+        "authentication": [
+          {
+            "target": "ssh",
+            "console": "LOCAL"
+          }
+        ]
+      },
+      "typical": {
+        "authentication": [
+          {
+            "target": "ssh",
+            "console": "TACACS_GRP LOCAL"
+          },
+          {
+            "target": "http",
+            "console": "TACACS_GRP LOCAL"
+          },
+          {
+            "target": "enable",
+            "console": "TACACS_GRP LOCAL"
+          }
+        ],
+        "authorization": [
+          {
+            "target": "exec",
+            "method": "authentication-server auto-enable"
+          }
+        ],
+        "accounting": [
+          {
+            "target": "ssh",
+            "server_group": "TACACS_GRP"
+          }
+        ]
+      },
+      "removal": "Removing an entry emits `no aaa authentication|authorization|accounting ...`.",
+      "risks": "Every change raises **`MGMT_ACCESS` (high)** because a broken AAA rule can lock out SSH and ASDM administration.",
+      "quirks": [
+        "Always keep `LOCAL` as a fallback method (for example `TACACS_GRP LOCAL`) so break-glass access still works if the AAA server is unreachable."
+      ],
+      "cisco_docs": [
+        "aaa_local"
+      ]
+    },
+    "sysopt": {
+      "purpose": "Configures global ASA system options such as permitting VPN traffic past interface ACLs, TCP MSS clamping, and disabling proxy ARP on interfaces.",
+      "layer": "`config/defaults/system.yaml` or `config/groups/vpn-edge/`.",
+      "placement_note": "Top-level `sysopt:` mapping. Interfaces listed in `noproxyarp_interfaces` must match `interface.nameif` values.",
+      "minimal": {
+        "connection_permit_vpn": true
+      },
+      "typical": {
+        "connection_permit_vpn": true,
+        "connection_tcpmss": 1380,
+        "connection_tcpmss_minimum": 536,
+        "noproxyarp_interfaces": [
+          "outside"
+        ]
+      },
+      "removal": "Setting boolean flags to `false` or removing items from `noproxyarp_interfaces` emits the corresponding `no sysopt ...` command.",
+      "risks": "No special risk flags, though disabling `connection_permit_vpn` immediately drops VPN traffic unless explicit interface ACLs allow it.",
+      "quirks": [
+        "**ASA 9.20 negation quirk:** `no sysopt connection tcpmss <bytes>` requires repeating the configured byte value; CARVE emits the full negation automatically."
+      ],
+      "cisco_docs": [
+        "conn_limits"
+      ]
+    },
+    "fragment": {
+      "purpose": "Tunes IP packet reassembly limits (fragment block size, chain length, and timeout) per interface.",
+      "layer": "`config/groups/<role>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `fragment:` mapping. Each entry references an interface `nameif`.",
+      "minimal": {
+        "size": [
+          {
+            "interface": "outside",
+            "size": 200
+          }
+        ]
+      },
+      "typical": {
+        "size": [
+          {
+            "interface": "outside",
+            "size": 400
+          }
+        ],
+        "chain": [
+          {
+            "interface": "outside",
+            "chain": 24
+          }
+        ],
+        "timeout": [
+          {
+            "interface": "outside",
+            "timeout": 5
+          }
+        ]
+      },
+      "removal": "Removing an entry emits `no fragment size|chain|timeout <value> <interface>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "**ASA 9.20 negation quirk:** The ASA requires repeating the configured numeric value when negating `fragment size`, `fragment chain`, and `fragment timeout`. CARVE includes the value automatically."
+      ],
+      "cisco_docs": [
+        "conn_limits"
+      ]
+    },
+    "threat-detection": {
+      "purpose": "Enables ASA basic threat detection, scanning threat detection/shunning, statistics collection, and TCP intercept rate limits.",
+      "layer": "`config/defaults/system.yaml`.",
+      "placement_note": "Top-level `threat-detection:` mapping.",
+      "minimal": {
+        "basic_threat": true
+      },
+      "typical": {
+        "basic_threat": true,
+        "scanning_threat": true,
+        "statistics": [
+          "access-list",
+          "host",
+          "port"
+        ],
+        "tcp_intercept": {
+          "rate_interval": 30,
+          "burst_rate": 400,
+          "average_rate": 200
+        }
+      },
+      "removal": "Setting boolean flags to `false` or removing items from `statistics` emits the corresponding `no threat-detection ...` lines.",
+      "risks": "No special risk flags. Enabling `scanning_threat_shun` can automatically shun hosts that scan the firewall.",
+      "quirks": [
+        "On ASA 9.20, `threat-detection basic-threat` and `threat-detection statistics` are enabled by default on fresh boxes."
+      ],
+      "cisco_docs": [
+        "threat_detection"
+      ]
+    },
+    "timeout": {
+      "purpose": "Sets idle and half-closed session timeouts for connections, translations (`xlate`), ICMP, UDP, and SSH/console sessions.",
+      "layer": "`config/defaults/system.yaml`.",
+      "placement_note": "Top-level `timeout:` mapping with an `entries` list of `{name, value}` pairs.",
+      "minimal": {
+        "entries": [
+          {
+            "name": "conn",
+            "value": "1:00:00"
+          }
+        ]
+      },
+      "typical": {
+        "entries": [
+          {
+            "name": "xlate",
+            "value": "3:00:00"
+          },
+          {
+            "name": "conn",
+            "value": "1:00:00"
+          },
+          {
+            "name": "udp",
+            "value": "0:02:00"
+          },
+          {
+            "name": "icmp",
+            "value": "0:00:02"
+          },
+          {
+            "name": "uauth",
+            "value": "0:05:00"
+          }
+        ]
+      },
+      "removal": "Removing an entry emits `no timeout <name>` (restoring the ASA default).",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "Use ASA `hh:mm:ss` duration format (for example `1:00:00` for one hour)."
+      ],
+      "cisco_docs": [
+        "conn_limits"
+      ]
+    },
+    "dns": {
+      "purpose": "Enables DNS lookups on interfaces and configures DNS server groups for FQDN objects and ASA-originated queries.",
+      "layer": "`config/defaults/system.yaml` or `config/envs/<env>/`.",
+      "placement_note": "Top-level `dns:` mapping. Interfaces listed in `domain_lookup` must match `interface.nameif` values.",
+      "minimal": {
+        "domain_lookup": [
+          "outside"
+        ]
+      },
+      "typical": {
+        "domain_lookup": [
+          "outside"
+        ],
+        "server_groups": [
+          {
+            "name": "DefaultDNS",
+            "name_servers": [
+              {
+                "address": "192.0.2.53"
+              },
+              {
+                "address": "198.51.100.53"
+              }
+            ],
+            "domain_name": "example.net",
+            "retries": 2,
+            "timeout": 2
+          }
+        ]
+      },
+      "removal": "Removing interfaces from `domain_lookup` or entries from `server_groups` emits `no dns ...`.",
+      "risks": "No special risk flags. Removing DNS breaks resolution for FQDN network objects.",
+      "quirks": [
+        "`DefaultDNS` is the built-in ASA server group used when no custom group is referenced."
+      ],
+      "cisco_docs": [
+        "basic_settings"
+      ]
+    },
+    "ntp": {
+      "purpose": "Configures NTP time servers and optional symmetric-key NTP authentication.",
+      "layer": "`config/envs/<env>/` (lab vs production NTP servers) or `config/defaults/system.yaml`.",
+      "placement_note": "Top-level `ntp:` mapping. Note the field names on `servers`: use `address` and `source_if` (not `host` or `interface`).",
+      "minimal": {
+        "servers": [
+          {
+            "address": "192.0.2.20"
+          }
+        ]
+      },
+      "typical": {
+        "authenticate": true,
+        "trusted_keys": [
+          1
+        ],
+        "authentication_keys": [
+          {
+            "key_id": 1,
+            "algorithm": "sha256",
+            "key_value": "{{ secret:NTP_KEY_1 }}"
+          }
+        ],
+        "servers": [
+          {
+            "address": "192.0.2.20",
+            "key_id": 1,
+            "source_if": "management",
+            "prefer": true
+          },
+          {
+            "address": "192.0.2.21",
+            "key_id": 1,
+            "source_if": "management"
+          }
+        ]
+      },
+      "removal": "Removing a server or key emits `no ntp server <address>` / `no ntp authentication-key <key_id>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "NTP authentication keys are shown masked (`*`) in `show running-config`; CARVE handles secret refs safely to avoid spurious drift."
+      ],
+      "cisco_docs": [
+        "basic_settings"
+      ]
+    },
+    "ssh": {
+      "purpose": "Configures SSH management access: allowed source networks per interface, SSH version, idle timeout, SCP copy, and key exchange group.",
+      "layer": "`config/defaults/management.yaml` for `version`/`timeout`/`scopy_enable`, and `config/envs/<env>/` or `config/devices/<hostname>.yaml` for `allowed_hosts`.",
+      "placement_note": "Top-level `ssh:` mapping. `allowed_hosts[].interface` must match an `interface.nameif`.",
+      "minimal": {
+        "version": 2,
+        "allowed_hosts": [
+          {
+            "network": "192.0.2.0",
+            "netmask": "255.255.255.0",
+            "interface": "management"
+          }
+        ]
+      },
+      "typical": {
+        "version": 2,
+        "timeout": 15,
+        "scopy_enable": true,
+        "key_exchange_group": "dh-group14-sha256",
+        "allowed_hosts": [
+          {
+            "network": "192.0.2.0",
+            "netmask": "255.255.255.0",
+            "interface": "management"
+          },
+          {
+            "network": "10.10.0.0",
+            "netmask": "255.255.255.0",
+            "interface": "inside"
+          }
+        ]
+      },
+      "removal": "Removing an entry from `allowed_hosts` emits `no ssh <network> <netmask> <interface>`.",
+      "risks": "Raises **`MGMT_ACCESS` (high)** when modifying or removing `allowed_hosts`, since removing your own subnet locks out SSH.",
+      "quirks": [
+        "Enable `scopy_enable: true` if you use CARVE plugins that transfer files over SCP (such as `webvpn` or `dap`)."
+      ],
+      "cisco_docs": [
+        "admin_mgmt"
+      ]
+    },
+    "http": {
+      "purpose": "Enables the ASA HTTPS/ASDM management server and restricts which source networks can connect.",
+      "layer": "`config/envs/<env>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `http:` mapping. `allowed_hosts[].interface` must match an `interface.nameif`.",
+      "minimal": {
+        "server_enable": 443,
+        "allowed_hosts": [
+          {
+            "network": "192.0.2.0",
+            "netmask": "255.255.255.0",
+            "interface": "management"
+          }
+        ]
+      },
+      "typical": {
+        "server_enable": 443,
+        "allowed_hosts": [
+          {
+            "network": "192.0.2.0",
+            "netmask": "255.255.255.0",
+            "interface": "management"
+          }
+        ]
+      },
+      "removal": "Omitting `server_enable` or removing an allowed host emits `no http server enable` / `no http <network> <netmask> <interface>`.",
+      "risks": "Raises **`MGMT_ACCESS` (high)** when modifying HTTP/ASDM management access.",
+      "quirks": [
+        "The ASA listens on HTTPS (TCP/443) for ASDM even though the CLI keyword is `http`.",
+        "Set `server_enable` to the TCP port number (for example `443`) rather than a boolean."
+      ],
+      "cisco_docs": [
+        "admin_mgmt"
+      ]
+    },
+    "ssl": {
+      "purpose": "Hardens TLS/SSL protocol versions, Diffie-Hellman / ECDH groups, and cipher suites for ASDM and WebVPN.",
+      "layer": "`config/defaults/security.yaml` so every firewall shares the same TLS baseline.",
+      "placement_note": "Top-level `ssl:` mapping. Interface certificate bindings live separately in [`crypto-pki`](pki.md#crypto-pki).",
+      "minimal": {
+        "server_version": "tlsv1.2"
+      },
+      "typical": {
+        "server_version": "tlsv1.2",
+        "client_version": "tlsv1.2",
+        "dh_group": "group14",
+        "ecdh_group": "group19",
+        "ciphers": [
+          {
+            "protocol": "tlsv1.2",
+            "level": "high",
+            "ciphers": "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"
+          }
+        ]
+      },
+      "removal": "Removing keys emits `no ssl ...` (reverting to ASA defaults).",
+      "risks": "Raises **`CRYPTO_CHANGE` (medium/high)** when changing TLS versions or ciphers, which can disconnect older ASDM or AnyConnect clients.",
+      "quirks": [
+        "Verify your AnyConnect/ASDM client version supports TLS 1.2+ before raising `server_version`."
+      ],
+      "cisco_docs": [
+        "admin_mgmt"
+      ]
+    },
+    "icmp": {
+      "purpose": "Controls ICMP traffic destined to the ASA's own interfaces (ping/traceroute) and sets ICMP unreachable rate limits.",
+      "layer": "`config/defaults/management.yaml` or `config/groups/<role>/`.",
+      "placement_note": "Top-level `icmp:` mapping. This controls ICMP **to the firewall itself**; transit ICMP through the firewall is controlled by `access-list`.",
+      "minimal": {
+        "rules": [
+          {
+            "action": "permit",
+            "source": "any",
+            "interface": "inside"
+          }
+        ]
+      },
+      "typical": {
+        "rules": [
+          {
+            "action": "permit",
+            "source": "any",
+            "icmp_type": "echo",
+            "interface": "inside"
+          },
+          {
+            "action": "deny",
+            "source": "any",
+            "icmp_type": "echo",
+            "interface": "outside"
+          }
+        ],
+        "unreachable_rate_limit": {
+          "rate_limit": 10,
+          "burst_size": 1
+        }
+      },
+      "removal": "Removing a rule emits `no icmp <action> ... <interface>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "When `source` is a subnet (not `any`), also specify `netmask`. When `source` is `any`, omit `netmask`."
+      ],
+      "cisco_docs": [
+        "admin_mgmt"
+      ]
+    },
+    "snmp": {
+      "purpose": "Configures SNMP monitoring: enabling the server, contact/location metadata, SNMPv3 groups, and SNMPv1/v2c polling/trap hosts.",
+      "layer": "`config/defaults/monitoring.yaml` for `location`/`contact`/`groups`, and `config/envs/<env>/` for `hosts`.",
+      "placement_note": "Top-level `snmp:` mapping. Store SNMP community strings via `{{ secret:<KEY> }}`.",
+      "minimal": {
+        "enable": true,
+        "location": "DC1-Rack4",
+        "contact": "noc@example.net"
+      },
+      "typical": {
+        "enable": true,
+        "location": "DC1-Rack4",
+        "contact": "noc@example.net",
+        "groups": [
+          {
+            "name": "NOC_V3",
+            "version": "v3",
+            "security_level": "priv"
+          }
+        ],
+        "hosts": [
+          {
+            "interface": "management",
+            "address": "192.0.2.30",
+            "poll": true,
+            "trap": true,
+            "community": "{{ secret:SNMP_COMM }}",
+            "version": "2c"
+          }
+        ]
+      },
+      "removal": "Removing a host or group emits `no snmp-server host ...` / `no snmp-server group ...`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "SNMP community strings are displayed masked as `*****` on the ASA; CARVE avoids spurious drift when using secret refs."
+      ],
+      "cisco_docs": [
+        "snmp"
+      ]
+    },
+    "logging": {
+      "purpose": "Configures ASA syslog: enabling logging, timestamps, local buffer level/size, trap level, facility, and remote syslog hosts.",
+      "layer": "`config/defaults/monitoring.yaml` for severity/timestamps, and `config/envs/<env>/` for `hosts`.",
+      "placement_note": "Top-level `logging:` mapping. `hosts[].interface` must match an `interface.nameif`.",
+      "minimal": {
+        "enable": true,
+        "timestamp": true,
+        "buffered": "informational"
+      },
+      "typical": {
+        "enable": true,
+        "timestamp": true,
+        "buffer_size": 65536,
+        "buffered": "informational",
+        "trap": "warnings",
+        "facility": 20,
+        "hosts": [
+          {
+            "interface": "management",
+            "address": "192.0.2.40",
+            "transport": "udp/514"
+          }
+        ]
+      },
+      "removal": "Removing a syslog host emits `no logging host <interface> <address>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "`transport` uses `udp/<port>` or `tcp/<port>` format (for example `udp/514` or `tcp/6514`)."
+      ],
+      "cisco_docs": [
+        "logging"
+      ]
+    },
+    "interface": {
+      "purpose": "Configures physical and VLAN subinterfaces, `nameif`, security levels, IPv4/IPv6 addressing, admin state, and **per-interface OSPF settings**.",
+      "layer": "`config/devices/<hostname>.yaml` (IP addresses and physical ports are unique per firewall).",
+      "placement_note": "Top-level `interface:` list. **Important:** per-interface OSPF settings (`ospf_cost`, `ospf_network`, `ospf_hello_interval`, `ospf_dead_interval`, `ospf_priority`) go directly on each `interface` entry here — **not** under [`router-ospf`](routing.md#router-ospf).",
+      "minimal": [
+        {
+          "name": "GigabitEthernet0/1",
+          "nameif": "inside",
+          "security_level": 100,
+          "ip_address": "10.10.0.1",
+          "netmask": "255.255.255.0",
+          "shutdown": false
+        }
+      ],
+      "typical": [
+        {
+          "name": "GigabitEthernet0/0",
+          "description": "ISP Uplink",
+          "nameif": "outside",
+          "security_level": 0,
+          "ip_address": "198.51.100.2",
+          "netmask": "255.255.255.252",
+          "shutdown": false
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "description": "Internal LAN with OSPF",
+          "nameif": "inside",
+          "security_level": 100,
+          "ip_address": "10.10.0.1",
+          "netmask": "255.255.255.0",
+          "shutdown": false,
+          "ospf_cost": 10,
+          "ospf_network": "point-to-point non-broadcast",
+          "ospf_hello_interval": 10,
+          "ospf_dead_interval": 40,
+          "ospf_priority": 1
+        }
+      ],
+      "removal": "Setting `state: absent` on a subinterface removes it (`no interface <name>`). Physical interfaces cannot be deleted on an ASA; set `shutdown: true` instead.",
+      "risks": "Raises **`MGMT_INTERFACE` (high)** on management-only interface changes, **`INTERFACE_SHUTDOWN` (high)** when shutting down an interface, and **`INTERFACE_CHANGE` (medium)** when changing IP or `nameif`.",
+      "quirks": [
+        "**ASA 9.20 OSPF network type:** The only `ospf_network` value the ASA accepts on an interface is `point-to-point non-broadcast`.",
+        "**ASA 9.20 OSPF default timers:** The ASA hides default OSPF hello (10 s) and dead (4 x hello) timers in `show running-config`. CARVE accounts for these defaults so declaring them does not cause drift.",
+        "**ASA 9.20 OSPF negation:** `no ospf network` and `no ospf dead-interval` must repeat the configured value; CARVE emits the full negation automatically."
+      ],
+      "cisco_docs": [
+        "interface_basic",
+        "route_ospf"
+      ]
+    },
+    "mtu": {
+      "purpose": "Sets the Layer-3 Maximum Transmission Unit (MTU) on each named ASA interface.",
+      "layer": "`config/groups/<role>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `mtu:` mapping with an `interfaces` list referencing `interface.nameif` values.",
+      "minimal": {
+        "interfaces": [
+          {
+            "interface": "outside",
+            "mtu": 1500
+          }
+        ]
+      },
+      "typical": {
+        "interfaces": [
+          {
+            "interface": "outside",
+            "mtu": 1500
+          },
+          {
+            "interface": "inside",
+            "mtu": 1500
+          }
+        ]
+      },
+      "removal": "Removing an entry emits `no mtu <interface>` (restoring the 1500-byte default).",
+      "risks": "No special risk flags, though mismatched MTU values across a link can cause silent packet drops.",
+      "quirks": [
+        "On ASA, `mtu` is configured globally by `nameif` (`mtu outside 1500`), not inside `interface GigabitEthernet0/0`."
+      ],
+      "cisco_docs": [
+        "interface_mtu"
+      ]
+    },
+    "same-security-traffic": {
+      "purpose": "Permits traffic between two interfaces with the same security level (`inter-interface`) or hairpinned in and out of the same interface (`intra-interface`).",
+      "layer": "`config/defaults/system.yaml` or `config/groups/vpn-edge/`.",
+      "placement_note": "Top-level `same-security-traffic:` mapping.",
+      "minimal": {
+        "permit_intra_interface": true
+      },
+      "typical": {
+        "permit_inter_interface": true,
+        "permit_intra_interface": true
+      },
+      "removal": "Setting either flag to `false` emits `no same-security-traffic permit ...`.",
+      "risks": "No special risk flags. Required for hub-and-spoke VPN hairpinning on the `outside` interface.",
+      "quirks": [
+        "Enabling `permit_intra_interface: true` is commonly needed when remote-access VPN clients hairpin out the same `outside` interface to reach the internet or a site-to-site peer."
+      ],
+      "cisco_docs": [
+        "interface_routed"
+      ]
+    },
+    "object-network": {
+      "purpose": "Defines named network objects representing a single host, subnet, IP range, or FQDN.",
+      "layer": "`config/defaults/objects.yaml` for shared infrastructure objects, or `config/groups/<site>/` for site-specific networks.",
+      "placement_note": "Top-level `object-network:` **list** (not a dict with `objects:`). Each entry must declare `name` and exactly one of `host`, `subnet`, `range`, or `fqdn`.",
+      "minimal": [
+        {
+          "name": "WEB_SRV_01",
+          "host": "10.10.10.20"
+        }
+      ],
+      "typical": [
+        {
+          "name": "WEB_SRV_01",
+          "description": "Internal web server",
+          "host": "10.10.10.20"
+        },
+        {
+          "name": "LAN_CORP",
+          "description": "Corporate LAN",
+          "subnet": {
+            "network": "10.10.0.0",
+            "netmask": "255.255.0.0"
+          }
+        },
+        {
+          "name": "DHCP_POOL_RANGE",
+          "range": {
+            "start": "10.10.20.100",
+            "end": "10.10.20.200"
+          }
+        },
+        {
+          "name": "PARTNER_API",
+          "fqdn": {
+            "fqdn": "api.example.org",
+            "family": "v4"
+          }
+        }
+      ],
+      "removal": "Removing an object emits `no object network <name>`. The ASA refuses deletion if the object is still referenced by an ACL, NAT rule, or object group.",
+      "risks": "Raises **`REMOVAL` (medium)** when deleting an object.",
+      "quirks": [
+        "Object auto-NAT rules live in the [`nat`](nat.md#nat) section (`nat.object_nat`), not inside `object-network`, so object definitions stay cleanly separated from NAT policy."
+      ],
+      "cisco_docs": [
+        "objects"
+      ]
+    },
+    "object-service": {
+      "purpose": "Defines named Layer-4 service objects (TCP/UDP/ICMP protocol and optional source/destination ports).",
+      "layer": "`config/defaults/objects.yaml`.",
+      "placement_note": "Top-level `object-service:` list. Each entry declares `name` and a `service` mapping.",
+      "minimal": [
+        {
+          "name": "SVC_HTTPS",
+          "service": {
+            "protocol": "tcp",
+            "dest_op": "eq",
+            "dest_port": "443"
+          }
+        }
+      ],
+      "typical": [
+        {
+          "name": "SVC_HTTPS",
+          "description": "HTTPS traffic",
+          "service": {
+            "protocol": "tcp",
+            "dest_op": "eq",
+            "dest_port": "443"
+          }
+        },
+        {
+          "name": "SVC_CUSTOM_APP",
+          "service": {
+            "protocol": "tcp",
+            "dest_op": "range",
+            "dest_port": "8443 8450"
+          }
+        }
+      ],
+      "removal": "Removing an object emits `no object service <name>`.",
+      "risks": "Raises **`REMOVAL` (medium)** when deleting a service object.",
+      "quirks": [
+        "For `range`, pass both ports separated by a space (for example `\"8443 8450\"`)."
+      ],
+      "cisco_docs": [
+        "objects"
+      ]
+    },
+    "object-group-network": {
+      "purpose": "Groups hosts, subnets, named network objects, and nested network object-groups into a single reusable ACL/NAT target.",
+      "layer": "`config/defaults/objects.yaml` or `config/groups/<site>/`.",
+      "placement_note": "Top-level `object-group-network:` list. Applied after `object-network` in the DAG.",
+      "minimal": [
+        {
+          "name": "GRP_WEB_SERVERS",
+          "hosts": [
+            "10.10.10.20"
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "GRP_WEB_SERVERS",
+          "description": "Production web tier",
+          "hosts": [
+            "10.10.10.20",
+            "10.10.10.21"
+          ],
+          "objects": [
+            "WEB_SRV_01"
+          ],
+          "subnets": [
+            {
+              "network": "10.10.10.0",
+              "netmask": "255.255.255.0"
+            }
+          ]
+        }
+      ],
+      "removal": "Removing a group emits `no object-group network <name>`.",
+      "risks": "Raises **`REMOVAL` (medium)** when deleting a group.",
+      "quirks": [
+        "The ASA does not allow deleting an object-group that is still referenced by an ACL or another group."
+      ],
+      "cisco_docs": [
+        "objects"
+      ]
+    },
+    "object-group-service": {
+      "purpose": "Groups TCP/UDP ports, named service objects, or mixed protocol/port rules into one reusable service group.",
+      "layer": "`config/defaults/objects.yaml`.",
+      "placement_note": "Top-level `object-group-service:` list. Use `protocol: tcp|udp|tcp-udp` with `port_objects`, or omit `protocol` and use `service_objects` for mixed protocols.",
+      "minimal": [
+        {
+          "name": "GRP_WEB_PORTS",
+          "protocol": "tcp",
+          "port_objects": [
+            {
+              "operator": "eq",
+              "port": "https"
+            }
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "GRP_WEB_PORTS",
+          "protocol": "tcp",
+          "description": "Standard web ports",
+          "port_objects": [
+            {
+              "operator": "eq",
+              "port": "http"
+            },
+            {
+              "operator": "eq",
+              "port": "https"
+            }
+          ]
+        },
+        {
+          "name": "GRP_MIXED_APP",
+          "description": "Mixed TCP and UDP ports",
+          "service_objects": [
+            {
+              "protocol": "tcp",
+              "dest_op": "eq",
+              "dest_port": "443"
+            },
+            {
+              "protocol": "udp",
+              "dest_op": "eq",
+              "dest_port": "53"
+            }
+          ]
+        }
+      ],
+      "removal": "Removing a group emits `no object-group service <name>`.",
+      "risks": "Raises **`REMOVAL` (medium)** when deleting a group.",
+      "quirks": [
+        "A protocol-bound service group (`object-group service NAME tcp`) cannot contain `service-object` lines, and an unbound service group cannot contain `port-object` lines."
+      ],
+      "cisco_docs": [
+        "objects"
+      ]
+    },
+    "object-group-protocol": {
+      "purpose": "Groups IP protocol names (such as `tcp`, `udp`, `icmp`, `esp`) for reuse in ACLs.",
+      "layer": "`config/defaults/objects.yaml`.",
+      "placement_note": "Top-level `object-group-protocol:` list.",
+      "minimal": [
+        {
+          "name": "GRP_IPSEC_PROTOS",
+          "protocols": [
+            "esp",
+            "ah"
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "GRP_IPSEC_PROTOS",
+          "description": "IPsec transport protocols",
+          "protocols": [
+            "esp",
+            "ah",
+            "icmp"
+          ]
+        }
+      ],
+      "removal": "Removing a group emits `no object-group protocol <name>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "Protocol names follow standard ASA keywords (`tcp`, `udp`, `icmp`, `esp`, `ah`, `gre`, `ip`)."
+      ],
+      "cisco_docs": [
+        "objects"
+      ]
+    },
+    "object-group-icmp-type": {
+      "purpose": "Groups ICMP message types (such as `echo`, `echo-reply`, `time-exceeded`, `unreachable`) for reuse in ACLs.",
+      "layer": "`config/defaults/objects.yaml`.",
+      "placement_note": "Top-level `object-group-icmp-type:` list.",
+      "minimal": [
+        {
+          "name": "GRP_ICMP_DIAG",
+          "icmp_types": [
+            "echo",
+            "echo-reply"
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "GRP_ICMP_DIAG",
+          "description": "Diagnostic ICMP types",
+          "icmp_types": [
+            "echo",
+            "echo-reply",
+            "time-exceeded",
+            "unreachable"
+          ]
+        }
+      ],
+      "removal": "Removing a group emits `no object-group icmp-type <name>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "Use ASA ICMP type names (`echo`, `echo-reply`, `unreachable`, `time-exceeded`)."
+      ],
+      "cisco_docs": [
+        "objects"
+      ]
+    },
+    "access-list": {
+      "purpose": "Manages extended, standard, and remark access-list entries in either strict top-down `ordered` mode or set-based `unordered` mode.",
+      "layer": "`config/groups/<role>/` for role-wide firewall policies, or `config/devices/<hostname>.yaml` for device-specific ACLs.",
+      "placement_note": "Top-level `access-list:` list. Defining an ACL here does **not** bind it to an interface — bind it in [`access-group`](#access-group). Under layering, ACL `entries` are an ordered list and are replaced as a whole if overridden.",
+      "minimal": [
+        {
+          "name": "OUTSIDE_IN",
+          "mode": "ordered",
+          "entries": [
+            "extended permit tcp any object WEB_SRV_01 eq https"
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "OUTSIDE_IN",
+          "mode": "ordered",
+          "entries": [
+            "remark Allow HTTPS to public web server",
+            "extended permit tcp any object WEB_SRV_01 eq https",
+            "extended deny ip any any log"
+          ]
+        }
+      ],
+      "removal": "Set `state: absent` on an ACL entry to emit `clear configure access-list <name>`. **Important:** Simply deleting an ACL from YAML does **not** delete it on the ASA — CARVE only removes ACLs explicitly marked `state: absent`.",
+      "risks": "Raises **`ACL_REMOVAL` (high)** on `state: absent`, **`ACL_REORDER` (medium/high)** when reordering entries in `ordered` mode, and **`ACL_REPLACEMENT` (high)** on full rebuilds.",
+      "quirks": [
+        "**Omitted ACLs are not deleted:** Removing an ACL block from YAML leaves the existing ACL on the firewall. Use `state: absent` explicitly when you want CARVE to remove an ACL.",
+        "In `ordered` mode (the default), CARVE preserves exact line order using ASA `line <n>` insertions and removals so hit counts and rule precedence stay accurate."
+      ],
+      "cisco_docs": [
+        "access_rules"
+      ]
+    },
+    "access-group": {
+      "purpose": "Binds an access list to an ASA interface (`in` or `out`) or to the `global` traffic plane.",
+      "layer": "`config/groups/<role>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `access-group:` list. Applied after both `access-list` and `interface`.",
+      "minimal": [
+        {
+          "access_list": "OUTSIDE_IN",
+          "direction": "in",
+          "interface": "outside"
+        }
+      ],
+      "typical": [
+        {
+          "access_list": "OUTSIDE_IN",
+          "direction": "in",
+          "interface": "outside"
+        },
+        {
+          "access_list": "GLOBAL_POLICY_ACL",
+          "global": true
+        }
+      ],
+      "removal": "Set `state: absent` on a binding to emit `no access-group <acl> ...`.",
+      "risks": "Raises **`ACL_UNBIND` (high)** when unbinding an ACL from an interface or global scope.",
+      "quirks": [
+        "Either set `global: true` (without `direction`/`interface`), or set both `direction` (`in`/`out`) and `interface` (`nameif`)."
+      ],
+      "cisco_docs": [
+        "access_rules"
+      ]
+    },
+    "class-map": {
+      "purpose": "Classifies traffic for the ASA Modular Policy Framework (MPF) by matching default inspection traffic, an ACL, ports, or `match any`.",
+      "layer": "`config/defaults/mpf.yaml`.",
+      "placement_note": "Top-level `class-map:` list. Referenced by [`policy-map`](#policy-map).",
+      "minimal": [
+        {
+          "name": "inspection_default",
+          "match_default_inspection_traffic": true
+        }
+      ],
+      "typical": [
+        {
+          "name": "inspection_default",
+          "match_default_inspection_traffic": true
+        },
+        {
+          "name": "CM_WEB_TRAFFIC",
+          "description": "Match HTTP and HTTPS",
+          "match_ports": [
+            {
+              "protocol": "tcp",
+              "operator": "eq",
+              "port": "www"
+            },
+            {
+              "protocol": "tcp",
+              "operator": "eq",
+              "port": "https"
+            }
+          ]
+        }
+      ],
+      "removal": "Removing a class-map emits `no class-map <name>` (must not be referenced by a `policy-map`).",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "`inspection_default` is the standard ASA class-map paired with `global_policy`."
+      ],
+      "cisco_docs": [
+        "service_policy"
+      ]
+    },
+    "policy-map": {
+      "purpose": "Defines MPF actions (such as protocol inspections) applied to traffic classes matched by `class-map`.",
+      "layer": "`config/defaults/mpf.yaml`.",
+      "placement_note": "Top-level `policy-map:` list. Applied after `class-map` and bound via [`service-policy`](#service-policy).",
+      "minimal": [
+        {
+          "name": "global_policy",
+          "classes": [
+            "inspection_default"
+          ],
+          "inspects": [
+            {
+              "protocol": "dns"
+            }
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "global_policy",
+          "description": "Standard global inspection policy",
+          "classes": [
+            "inspection_default"
+          ],
+          "inspects": [
+            {
+              "protocol": "dns"
+            },
+            {
+              "protocol": "icmp"
+            },
+            {
+              "protocol": "ftp"
+            }
+          ]
+        }
+      ],
+      "removal": "Removing a policy-map emits `no policy-map <name>`.",
+      "risks": "No special risk flags, though removing `inspect icmp` stops stateful return-ping replies.",
+      "quirks": [
+        "Adding `inspect icmp` to `global_policy` is the standard way to allow outbound pings to receive replies without an explicit inbound ICMP ACL."
+      ],
+      "cisco_docs": [
+        "service_policy"
+      ]
+    },
+    "service-policy": {
+      "purpose": "Activates a `policy-map` globally (`global`) or on a specific interface.",
+      "layer": "`config/defaults/mpf.yaml` for `global_policy`, or `config/devices/<hostname>.yaml` for interface policies.",
+      "placement_note": "Top-level `service-policy:` mapping. Applied after `policy-map` and `interface`.",
+      "minimal": {
+        "global_policy": "global_policy"
+      },
+      "typical": {
+        "global_policy": "global_policy",
+        "interface_policies": [
+          {
+            "policy_map": "OUTSIDE_PM",
+            "interface": "outside"
+          }
+        ]
+      },
+      "removal": "Removing `global_policy` or an entry in `interface_policies` emits `no service-policy ...`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "An ASA supports one global service-policy plus up to one service-policy per interface."
+      ],
+      "cisco_docs": [
+        "service_policy"
+      ]
+    },
+    "nat": {
+      "purpose": "Configures Cisco ASA Twice NAT (`before_auto` and `after_auto` manual rules) and Object Auto-NAT (`object_nat`) translations.",
+      "layer": "`config/groups/<role>/` for shared site NAT policies, or `config/devices/<hostname>.yaml` for device-specific public IPs.",
+      "placement_note": "Top-level `nat:` mapping. Object auto-NAT rules live under `nat.object_nat` (referencing objects defined in [`object-network`](objects.md#object-network)). Manual rules in `before_auto` and `after_auto` are ordered lists.",
+      "minimal": {
+        "object_nat": [
+          {
+            "object": "WEB_SRV_01",
+            "rule": "nat (inside,outside) static 198.51.100.10"
+          }
+        ]
+      },
+      "typical": {
+        "before_auto": [
+          {
+            "source_interface": "inside",
+            "destination_interface": "outside",
+            "rule": "source static LAN_CORP LAN_CORP destination static REMOTE_BRANCH REMOTE_BRANCH no-proxy-arp route-lookup"
+          }
+        ],
+        "object_nat": [
+          {
+            "object": "WEB_SRV_01",
+            "rule": "nat (inside,outside) static 198.51.100.10"
+          },
+          {
+            "object": "LAN_CORP",
+            "rule": "nat (inside,outside) dynamic interface"
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on an `object_nat` entry to remove its `nat (...)` line. Removing a manual rule from `before_auto`/`after_auto` removes that line.",
+      "risks": "Raises **`NAT_CHANGE` (high)** on NAT modifications, **`NAT_REORDER` (high)** when manual NAT order changes, and **`REMOVAL` (medium)** when deleting rules.",
+      "quirks": [
+        "ASA evaluates NAT in three sections: `before_auto` (Section 1, top-down), `object_nat` (Section 2, auto-sorted by prefix length), and `after_auto` (Section 3, top-down). Place VPN NAT-exemption rules in `before_auto`."
+      ],
+      "cisco_docs": [
+        "nat"
+      ]
+    },
+    "route": {
+      "purpose": "Configures IPv4 static and default routes pointing out a named ASA interface.",
+      "layer": "`config/devices/<hostname>.yaml` (default gateway and local next-hops) or `config/groups/<site>/`.",
+      "placement_note": "Top-level `route:` list. Each entry's `interface` must match an `interface.nameif`.",
+      "minimal": [
+        {
+          "interface": "outside",
+          "network": "0.0.0.0",
+          "netmask": "0.0.0.0",
+          "gateway": "198.51.100.1"
+        }
+      ],
+      "typical": [
+        {
+          "interface": "outside",
+          "network": "0.0.0.0",
+          "netmask": "0.0.0.0",
+          "gateway": "198.51.100.1",
+          "metric": 1
+        },
+        {
+          "interface": "inside",
+          "network": "10.20.0.0",
+          "netmask": "255.255.0.0",
+          "gateway": "10.10.0.254",
+          "metric": 1
+        }
+      ],
+      "removal": "Removing a route emits `no route <interface> <network> <netmask> <gateway> <metric>`.",
+      "risks": "Raises **`ROUTING` (high)** when removing a static route, since deleting a default or management route can isolate the firewall.",
+      "quirks": [
+        "`metric` defaults to `1` (ASA administrative distance for static routes)."
+      ],
+      "cisco_docs": [
+        "route_static"
+      ]
+    },
+    "prefix-list": {
+      "purpose": "Defines ordered IPv4 prefix lists used by `route-map`, OSPF, and BGP to filter advertised or learned routes.",
+      "layer": "`config/groups/<role>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `prefix-list:` list. Applied before `route-map`, `router-ospf`, and `router-bgp`.",
+      "minimal": [
+        {
+          "name": "PL_INTERNAL",
+          "sequence": 10,
+          "action": "permit",
+          "prefix": "10.10.0.0/16"
+        }
+      ],
+      "typical": [
+        {
+          "name": "PL_INTERNAL",
+          "sequence": 10,
+          "action": "permit",
+          "prefix": "10.10.0.0/16",
+          "ge": 24,
+          "le": 24
+        },
+        {
+          "name": "PL_INTERNAL",
+          "sequence": 20,
+          "action": "deny",
+          "prefix": "0.0.0.0/0",
+          "le": 32
+        }
+      ],
+      "removal": "Removing an entry emits `no prefix-list <name> seq <seq> ...`.",
+      "risks": "Raises **`ROUTING` (medium)** when removing prefix-list entries.",
+      "quirks": [
+        "**ASA 9.20 `le 32` quirk:** The ASA omits `le 32` from `show running-config` and rejects `le 32` in `no prefix-list` commands. CARVE defaults `le` to `32` and automatically omits `le 32` when negating."
+      ],
+      "cisco_docs": [
+        "route_maps"
+      ]
+    },
+    "route-map": {
+      "purpose": "Defines ordered route-map clauses (`match` and `set` statements) used for route redistribution and BGP/OSPF policy filtering.",
+      "layer": "`config/groups/<role>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `route-map:` list. Applied after `prefix-list` and `access-list`, and before `router-ospf` and `router-bgp`.",
+      "minimal": [
+        {
+          "name": "RM_STATIC_TO_OSPF",
+          "action": "permit",
+          "sequence": 10,
+          "match_ip_address_prefix_list": [
+            "PL_INTERNAL"
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "RM_STATIC_TO_OSPF",
+          "action": "permit",
+          "sequence": 10,
+          "description": "Redistribute internal subnets as E2",
+          "match_ip_address_prefix_list": [
+            "PL_INTERNAL"
+          ],
+          "set_metric": 20,
+          "set_metric_type": "type-2"
+        }
+      ],
+      "removal": "Removing a clause emits `no route-map <name> <action> <sequence>`.",
+      "risks": "Raises **`ROUTING` (medium)** when removing route-map clauses.",
+      "quirks": [
+        "Remember that every route-map has an implicit `deny` at the end if no clause matches."
+      ],
+      "cisco_docs": [
+        "route_maps"
+      ]
+    },
+    "router-ospf": {
+      "purpose": "Configures one or more ASA OSPF routing processes: router ID, area networks, area authentication, default route origination, and route redistribution.",
+      "layer": "`config/devices/<hostname>.yaml` (each firewall has its own `router_id` and directly connected networks).",
+      "placement_note": "Top-level `router-ospf:` mapping (single process) or list of mappings (multiple processes). **Where per-interface OSPF settings go:** `ospf_cost`, `ospf_network`, `ospf_hello_interval`, `ospf_dead_interval`, and `ospf_priority` belong on the [`interface`](interfaces.md#interface) entry, **not** inside `router-ospf`.",
+      "minimal": {
+        "process_id": 1,
+        "router_id": "192.0.2.1",
+        "networks": [
+          {
+            "prefix": "10.10.0.0",
+            "netmask": "255.255.255.0",
+            "area": 0
+          }
+        ]
+      },
+      "typical": {
+        "process_id": 1,
+        "router_id": "192.0.2.1",
+        "log_adj_changes": true,
+        "networks": [
+          {
+            "prefix": "10.10.0.0",
+            "netmask": "255.255.255.0",
+            "area": 0
+          },
+          {
+            "prefix": "10.10.1.0",
+            "netmask": "255.255.255.0",
+            "area": 10
+          }
+        ],
+        "default_information_originate": true,
+        "redistribute": [
+          {
+            "protocol": "static",
+            "subnets": true,
+            "metric_type": 2,
+            "route_map": "RM_STATIC_TO_OSPF"
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a process to emit `no router ospf <process_id>`. Removing individual `networks` or `redistribute` entries negates those lines inside the process.",
+      "risks": "Raises **`ROUTING` (high)** when removing an OSPF process or network statement.",
+      "quirks": [
+        "**ASA 9.20 has no `passive-interface` under `router ospf`:** Unlike Cisco IOS, the ASA rejects `passive-interface` inside `router ospf`. `carve validate` rejects `passive_interfaces` and `passive_interface_default` — simply omit an interface's subnet from `networks` to keep it out of OSPF.",
+        "Per-interface OSPF tuning (`ospf_cost`, `ospf_network`, hello/dead timers, priority) is configured on the [`interface`](interfaces.md#interface) section. See [Recipe 2](recipes.md#recipe-2-add-an-interface-and-run-ospf-on-it)."
+      ],
+      "cisco_docs": [
+        "route_ospf"
+      ]
+    },
+    "router-bgp": {
+      "purpose": "Configures the ASA BGP routing process: local ASN, router ID, timers, IPv4 unicast neighbors (with optional MD5 passwords), advertised networks, and redistribution.",
+      "layer": "`config/devices/<hostname>.yaml` (ASN, router ID, and peer IPs are device-specific).",
+      "placement_note": "Top-level `router-bgp:` mapping. Neighbor sessions, networks, and redistribution live under `ipv4_unicast:`.",
+      "minimal": {
+        "asn": 65001,
+        "router_id": "192.0.2.1",
+        "ipv4_unicast": {
+          "neighbors": [
+            {
+              "address": "198.51.100.1",
+              "remote_as": 65002,
+              "activate": true
+            }
+          ]
+        }
+      },
+      "typical": {
+        "asn": 65001,
+        "router_id": "192.0.2.1",
+        "log_neighbor_changes": true,
+        "ipv4_unicast": {
+          "neighbors": [
+            {
+              "address": "198.51.100.1",
+              "remote_as": 65002,
+              "description": "Upstream eBGP Peer",
+              "activate": true,
+              "password": "{{ secret:BGP_PEER_MD5 }}",
+              "prefix_list_in": "PL_INTERNAL",
+              "soft_reconfiguration_inbound": true
+            }
+          ],
+          "networks": [
+            {
+              "prefix": "10.10.0.0",
+              "mask": "255.255.255.0"
+            }
+          ]
+        }
+      },
+      "removal": "Set `state: absent` to emit `no router bgp <asn>`. Removing a neighbor or network emits `no neighbor ...` / `no network ...`.",
+      "risks": "Raises **`ROUTING` (high)** when deleting the BGP process or removing neighbors/networks.",
+      "quirks": [
+        "**ASA 9.20 BGP password masking:** The ASA displays BGP neighbor MD5 passwords as `neighbor <ip> password 0 *****`. CARVE recognizes this masked form so secret refs produce zero drift.",
+        "An ASA supports only one BGP autonomous system (`router bgp <asn>`) per context."
+      ],
+      "cisco_docs": [
+        "route_bgp"
+      ]
+    },
+    "dhcpd": {
+      "purpose": "Configures the ASA's built-in DHCP server: address pools, DNS servers, domain name, lease duration, and enabled interfaces.",
+      "layer": "`config/devices/<hostname>.yaml` (branch firewalls serving local LAN clients).",
+      "placement_note": "Top-level `dhcpd:` mapping. Interfaces referenced must match `interface.nameif` values.",
+      "minimal": {
+        "addresses": [
+          {
+            "range": "10.10.0.100-10.10.0.200",
+            "interface": "inside"
+          }
+        ],
+        "enable_interfaces": [
+          "inside"
+        ]
+      },
+      "typical": {
+        "addresses": [
+          {
+            "range": "10.10.0.100-10.10.0.200",
+            "interface": "inside"
+          }
+        ],
+        "dns": [
+          {
+            "primary": "192.0.2.53",
+            "secondary": "198.51.100.53",
+            "interface": "inside"
+          }
+        ],
+        "domains": [
+          {
+            "domain": "branch.example.net",
+            "interface": "inside"
+          }
+        ],
+        "leases": [
+          {
+            "seconds": 3600,
+            "interface": "inside"
+          }
+        ],
+        "enable_interfaces": [
+          "inside"
+        ]
+      },
+      "removal": "Removing entries emits `no dhcpd ...`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "You cannot enable both `dhcpd` and `dhcprelay` on the same interface."
+      ],
+      "cisco_docs": [
+        "dhcp"
+      ]
+    },
+    "dhcprelay": {
+      "purpose": "Forwards DHCP client requests from local ASA interfaces to centralized DHCP servers.",
+      "layer": "`config/groups/<site>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `dhcprelay:` mapping. `servers[].interface` is the interface where the DHCP server is reachable; `enable_interfaces` are the client-facing interfaces.",
+      "minimal": {
+        "servers": [
+          {
+            "address": "10.10.0.50",
+            "interface": "inside"
+          }
+        ],
+        "enable_interfaces": [
+          "dmz"
+        ]
+      },
+      "typical": {
+        "servers": [
+          {
+            "address": "10.10.0.50",
+            "interface": "inside"
+          }
+        ],
+        "enable_interfaces": [
+          "dmz"
+        ],
+        "setroute_interfaces": [
+          "dmz"
+        ],
+        "timeout": 60
+      },
+      "removal": "Removing entries emits `no dhcprelay ...`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "You cannot enable both `dhcprelay` and `dhcpd` on the same interface."
+      ],
+      "cisco_docs": [
+        "dhcp"
+      ]
+    },
+    "ip-local-pool": {
+      "purpose": "Defines local IPv4 address pools assigned to remote-access VPN clients.",
+      "layer": "`config/devices/<hostname>.yaml` (each VPN gateway normally has a unique pool subnet).",
+      "placement_note": "Top-level `ip-local-pool:` list. Referenced by [`group-policy`](#group-policy) (`address_pools`) and [`tunnel-group`](#tunnel-group) (`address_pool`).",
+      "minimal": [
+        {
+          "name": "VPN_POOL_CORP",
+          "start": "10.200.0.10",
+          "end": "10.200.0.250",
+          "netmask": "255.255.255.0"
+        }
+      ],
+      "typical": [
+        {
+          "name": "VPN_POOL_CORP",
+          "start": "10.200.0.10",
+          "end": "10.200.0.250",
+          "netmask": "255.255.255.0"
+        },
+        {
+          "name": "VPN_POOL_CONTRACTORS",
+          "start": "10.200.1.10",
+          "end": "10.200.1.100",
+          "netmask": "255.255.255.0"
+        }
+      ],
+      "removal": "Removing a pool emits `no ip local pool <name>`.",
+      "risks": "Raises **`REMOVAL` (medium)** when deleting an active VPN address pool.",
+      "quirks": [
+        "Include `netmask` so the ASA assigns the exact subnet mask to AnyConnect/IKEv2 clients."
+      ],
+      "cisco_docs": [
+        "vpn_addresses"
+      ]
+    },
+    "aaa-server": {
+      "purpose": "Defines AAA server groups (`radius`, `tacacs+`, `ldap`, `kerberos`) and individual server hosts with keys and LDAP bind settings.",
+      "layer": "`config/envs/<env>/` or `config/groups/vpn-edge/`.",
+      "placement_note": "Top-level `aaa-server:` mapping with `groups` and `hosts`. Applied after `ldap` and `interface`, and before `aaa` and `tunnel-group`.",
+      "minimal": {
+        "groups": [
+          {
+            "tag": "RADIUS_VPN",
+            "protocol": "radius"
+          }
+        ],
+        "hosts": [
+          {
+            "tag": "RADIUS_VPN",
+            "interface": "inside",
+            "address": "10.10.0.60",
+            "key": "{{ secret:RADIUS_KEY }}"
+          }
+        ]
+      },
+      "typical": {
+        "groups": [
+          {
+            "tag": "TACACS_GRP",
+            "protocol": "tacacs+"
+          },
+          {
+            "tag": "RADIUS_VPN",
+            "protocol": "radius"
+          }
+        ],
+        "hosts": [
+          {
+            "tag": "TACACS_GRP",
+            "interface": "inside",
+            "address": "10.10.0.55",
+            "key": "{{ secret:TACACS_KEY }}",
+            "timeout": 5
+          },
+          {
+            "tag": "RADIUS_VPN",
+            "interface": "inside",
+            "address": "10.10.0.60",
+            "key": "{{ secret:RADIUS_KEY }}",
+            "timeout": 5
+          }
+        ]
+      },
+      "removal": "Removing a host or group emits `no aaa-server <tag> ...`.",
+      "risks": "Raises **`AAA_REMOVAL` (high)** when removing AAA server groups or hosts.",
+      "quirks": [
+        "Shared secrets (`key`, `ldap_login_password`) are displayed masked as `*****` on the ASA; always use `{{ secret:<KEY> }}`."
+      ],
+      "cisco_docs": [
+        "aaa_radius",
+        "aaa_ldap"
+      ]
+    },
+    "ldap": {
+      "purpose": "Maps Active Directory / LDAP attributes (such as `memberOf`) to Cisco ASA VPN attributes (such as `IETF-Radius-Class`) for group-policy assignment.",
+      "layer": "`config/groups/vpn-edge/` or `config/defaults/vpn.yaml`.",
+      "placement_note": "Top-level `ldap:` list. Referenced by `aaa-server.hosts[].ldap_attribute_map`.",
+      "minimal": [
+        {
+          "name": "AD_ATTR_MAP",
+          "map_names": [
+            {
+              "ldap_attr": "memberOf",
+              "cisco_attr": "IETF-Radius-Class"
+            }
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "AD_ATTR_MAP",
+          "map_names": [
+            {
+              "ldap_attr": "memberOf",
+              "cisco_attr": "IETF-Radius-Class"
+            }
+          ],
+          "map_values": [
+            {
+              "ldap_attr": "memberOf",
+              "ldap_value": "CN=VPN-Users,DC=example,DC=net",
+              "cisco_value": "GP_CORP_VPN"
+            }
+          ]
+        }
+      ],
+      "removal": "Removing a map emits `no ldap attribute-map <name>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "Declare the `ldap` map before referencing it from `aaa-server`; CARVE's DAG handles this order automatically."
+      ],
+      "cisco_docs": [
+        "aaa_ldap"
+      ]
+    },
+    "group-policy": {
+      "purpose": "Defines VPN session attributes: DNS servers, split-tunneling policy and ACL, tunnel protocols, address pools, VPN filters, idle/session timeouts, and AnyConnect WebVPN settings.",
+      "layer": "`config/groups/vpn-edge/`.",
+      "placement_note": "Top-level `group-policy:` list. Referenced by [`tunnel-group`](#tunnel-group) (`default_group_policy`).",
+      "minimal": [
+        {
+          "name": "GP_CORP_VPN",
+          "type": "internal",
+          "dns_servers": [
+            "10.10.0.53"
+          ],
+          "default_domain": "example.net"
+        }
+      ],
+      "typical": [
+        {
+          "name": "GP_CORP_VPN",
+          "type": "internal",
+          "dns_servers": [
+            "10.10.0.53",
+            "10.10.0.54"
+          ],
+          "default_domain": "example.net",
+          "vpn_tunnel_protocol": [
+            "ssl-client",
+            "ikev2"
+          ],
+          "split_tunnel_policy": "tunnelspecified",
+          "split_tunnel_network_list": "ACL_VPN_SPLIT",
+          "address_pools": [
+            "VPN_POOL_CORP"
+          ],
+          "vpn_idle_timeout": 30,
+          "vpn_session_timeout": 480
+        }
+      ],
+      "removal": "Set `state: absent` to emit `no group-policy <name>`.",
+      "risks": "Raises **`REMOVAL` (medium)** when deleting a group policy.",
+      "quirks": [
+        "Always pair `split_tunnel_policy: tunnelspecified` with a standard ACL declared in [`access-list`](access-control.md#access-list) and referenced in `split_tunnel_network_list`."
+      ],
+      "cisco_docs": [
+        "vpn_groups"
+      ]
+    },
+    "tunnel-group": {
+      "purpose": "Defines both **remote-access VPN** connection profiles (`type: remote-access`) and **site-to-site VPN** peer profiles (`type: ipsec-l2l`, including IKEv1/IKEv2 pre-shared keys).",
+      "layer": "`config/groups/vpn-edge/` for shared remote-access profiles; `config/devices/<hostname>.yaml` for site-to-site peer IPs.",
+      "placement_note": "Top-level `tunnel-group:` list. Set `type: remote-access` for AnyConnect/client VPN, or `type: ipsec-l2l` (with `name` set to the peer IP address) for site-to-site tunnels paired with [`crypto-map`](site-to-site-vpn.md#crypto-map).",
+      "minimal": [
+        {
+          "name": "TG_CORP_VPN",
+          "type": "remote-access",
+          "default_group_policy": "GP_CORP_VPN",
+          "address_pool": "VPN_POOL_CORP"
+        }
+      ],
+      "typical": [
+        {
+          "name": "TG_CORP_VPN",
+          "type": "remote-access",
+          "authentication_server_group": "RADIUS_VPN",
+          "default_group_policy": "GP_CORP_VPN",
+          "address_pool": "VPN_POOL_CORP",
+          "group_aliases": [
+            "Corp-VPN enable"
+          ]
+        },
+        {
+          "name": "203.0.113.2",
+          "type": "ipsec-l2l",
+          "ikev2_remote_psk": "{{ secret:S2S_BRANCH_PSK }}",
+          "ikev2_local_psk": "{{ secret:S2S_BRANCH_PSK }}"
+        }
+      ],
+      "removal": "Set `state: absent` to emit `clear configure tunnel-group <name>`.",
+      "risks": "Raises **`REMOVAL` (high)** when deleting a tunnel group, as it drops active VPN profiles or site-to-site peers.",
+      "quirks": [
+        "**Masked PSKs:** On ASA 9.20, IKEv1/IKEv2 pre-shared keys appear as `*****` in `show running-config`. CARVE treats `*****` as matching your `{{ secret:... }}` ref for zero-drift re-plans.",
+        "For site-to-site tunnels, `name` must match the peer IP in [`crypto-map`](site-to-site-vpn.md#crypto-map) (`set_peer`)."
+      ],
+      "cisco_docs": [
+        "vpn_groups",
+        "vpn_s2s"
+      ]
+    },
+    "webvpn": {
+      "purpose": "Enables Cisco AnyConnect / Secure Client WebVPN on interfaces, registers client images and XML profiles, and maps certificate maps to tunnel groups.",
+      "layer": "`config/groups/vpn-edge/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `webvpn:` mapping. Applied after `interface`, `tunnel-group`, `cert-map`, and `group-policy`.",
+      "minimal": {
+        "enable_interfaces": [
+          "outside"
+        ],
+        "anyconnect_enable": true
+      },
+      "typical": {
+        "enable_interfaces": [
+          "outside"
+        ],
+        "anyconnect_enable": true,
+        "tunnel_group_list_enable": true,
+        "anyconnect_images": [
+          {
+            "path": "disk0:/anyconnect-win-4.10.pkg",
+            "order": 1
+          }
+        ],
+        "anyconnect_profiles": [
+          {
+            "name": "CORP_PROFILE",
+            "path": "disk0:/corp_profile.xml"
+          }
+        ],
+        "certificate_group_maps": [
+          {
+            "cert_map": "CM_CORP_CA",
+            "priority": 10,
+            "tunnel_group": "TG_CORP_VPN"
+          }
+        ]
+      },
+      "removal": "Removing interfaces or entries emits the corresponding `no enable <if>` / `no anyconnect ...` commands inside `webvpn`.",
+      "risks": "Raises **`VPN_ACCESS` (high)** when modifying WebVPN enablement and **`SCP_TRANSFER` (medium)** when uploading local image/profile files via `local_path`.",
+      "quirks": [
+        "If you specify `local_path` on an image or profile, CARVE transfers the file to `disk0:` over SCP before referencing it in `webvpn` (ensure `ssh.scopy_enable: true`)."
+      ],
+      "cisco_docs": [
+        "vpn_anyconnect"
+      ]
+    },
+    "dap": {
+      "purpose": "Manages Dynamic Access Policy (DAP) records and optional `disk0:/dap.xml` deployment for posture- and attribute-based VPN authorization.",
+      "layer": "`config/groups/vpn-edge/`.",
+      "placement_note": "Top-level `dap:` mapping. Applied after `access-list`, `group-policy`, and `tunnel-group`.",
+      "minimal": {
+        "records": [
+          {
+            "name": "DAP_CORP_STANDARD",
+            "action": "continue",
+            "priority": 10
+          }
+        ]
+      },
+      "typical": {
+        "records": [
+          {
+            "name": "DAP_CORP_STANDARD",
+            "description": "Standard corporate access",
+            "priority": 10,
+            "action": "continue",
+            "user_message": "Welcome to Corporate VPN.",
+            "network_acls": [
+              "ACL_VPN_CORP"
+            ]
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a record to emit `no dynamic-access-policy-record <name>`.",
+      "risks": "Raises **`REMOVAL` (medium)** when deleting records and **`SCP_TRANSFER` (medium)** when uploading `dap_xml_file`.",
+      "quirks": [
+        "DAP matching criteria are stored by the ASA in `disk0:/dap.xml`; use `dap_xml_file` or `dap_xml_content` when managing selection rules alongside CLI records."
+      ],
+      "cisco_docs": [
+        "dap_cmd"
+      ]
+    },
+    "cert-map": {
+      "purpose": "Defines X.509 certificate matching rules (`crypto ca certificate map`) used to route certificate-authenticated VPN users to the right `tunnel-group`.",
+      "layer": "`config/groups/vpn-edge/`.",
+      "placement_note": "Top-level `cert-map:` list. Bound to tunnel groups in [`webvpn`](#webvpn) (`certificate_group_maps`).",
+      "minimal": [
+        {
+          "name": "CM_CORP_CA",
+          "priority": 10,
+          "rules": [
+            {
+              "field": "issuer-name",
+              "operator": "co",
+              "value": "Example Corp CA"
+            }
+          ]
+        }
+      ],
+      "typical": [
+        {
+          "name": "CM_CORP_CA",
+          "priority": 10,
+          "rules": [
+            {
+              "field": "issuer-name",
+              "operator": "co",
+              "value": "Example Corp CA"
+            },
+            {
+              "field": "subject-name",
+              "operator": "co",
+              "value": "OU=Engineering"
+            }
+          ]
+        }
+      ],
+      "removal": "Removing a map emits `no crypto ca certificate map <name> <priority>`.",
+      "risks": "No special risk flags.",
+      "quirks": [
+        "Common ASA match operators: `eq` (equals), `co` (contains), `ne` (not equal), `nc` (does not contain)."
+      ],
+      "cisco_docs": [
+        "certs",
+        "vpn_groups"
+      ]
+    },
+    "crypto-ikev1": {
+      "purpose": "Configures legacy IKEv1 Phase-1 policies (`crypto ikev1 policy`) and enables IKEv1 on interfaces.",
+      "layer": "`config/groups/vpn-edge/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `crypto-ikev1:` mapping. Prefer [`crypto-ikev2`](#crypto-ikev2) for new tunnels; use `crypto-ikev1` only when a legacy peer requires IKEv1.",
+      "minimal": {
+        "enable_interfaces": [
+          "outside"
+        ],
+        "policies": [
+          {
+            "priority": 10,
+            "authentication": "pre-share",
+            "encryption": "aes-256",
+            "hash": "sha-256",
+            "group": 14,
+            "lifetime": 86400
+          }
+        ]
+      },
+      "typical": {
+        "enable_interfaces": [
+          "outside"
+        ],
+        "policies": [
+          {
+            "priority": 10,
+            "authentication": "pre-share",
+            "encryption": "aes-256",
+            "hash": "sha-256",
+            "group": 14,
+            "lifetime": 86400
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a policy to emit `no crypto ikev1 policy <priority>`. Removing an interface from `enable_interfaces` emits `no crypto ikev1 enable <if>`.",
+      "risks": "Raises **`VPN_CHANGE` (high)** when disabling IKEv1 on an interface or removing a policy.",
+      "quirks": [
+        "IKEv1 policies are evaluated in ascending `priority` order (lower number = preferred)."
+      ],
+      "cisco_docs": [
+        "vpn_ike",
+        "vpn_s2s"
+      ]
+    },
+    "crypto-ikev2": {
+      "purpose": "Configures IKEv2 Phase-1 policies (`crypto ikev2 policy`) and enables IKEv2 on interfaces.",
+      "layer": "`config/groups/vpn-edge/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `crypto-ikev2:` mapping. Paired with [`crypto-ipsec`](#crypto-ipsec), [`tunnel-group`](remote-access-vpn.md#tunnel-group), and [`crypto-map`](#crypto-map).",
+      "minimal": {
+        "enable_interfaces": [
+          "outside"
+        ],
+        "policies": [
+          {
+            "priority": 10,
+            "encryption": [
+              "aes-256"
+            ],
+            "integrity": [
+              "sha256"
+            ],
+            "group": [
+              14
+            ],
+            "prf": [
+              "sha256"
+            ],
+            "lifetime": 86400
+          }
+        ]
+      },
+      "typical": {
+        "enable_interfaces": [
+          "outside"
+        ],
+        "policies": [
+          {
+            "priority": 10,
+            "encryption": [
+              "aes-gcm-256",
+              "aes-256"
+            ],
+            "integrity": [
+              "sha256",
+              "sha384"
+            ],
+            "group": [
+              19,
+              14
+            ],
+            "prf": [
+              "sha256",
+              "sha384"
+            ],
+            "lifetime": 86400
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a policy to emit `no crypto ikev2 policy <priority>`. Removing an interface from `enable_interfaces` emits `no crypto ikev2 enable <if>`.",
+      "risks": "Raises **`VPN_CHANGE` (high)** when disabling IKEv2 on an interface or removing a policy.",
+      "quirks": [
+        "When using AEAD ciphers such as `aes-gcm-256` exclusively, ASA handles integrity automatically; when mixing CBC and GCM proposals, include `integrity` and `prf`."
+      ],
+      "cisco_docs": [
+        "vpn_ike",
+        "vpn_s2s"
+      ]
+    },
+    "crypto-ipsec": {
+      "purpose": "Defines IPsec Phase-2 `ikev1_transform_sets` and `ikev2_proposals` referenced by `crypto-map` entries.",
+      "layer": "`config/defaults/vpn.yaml` or `config/groups/vpn-edge/`.",
+      "placement_note": "Top-level `crypto-ipsec:` mapping. Applied before [`crypto-map`](#crypto-map).",
+      "minimal": {
+        "ikev2_proposals": [
+          {
+            "name": "PROP_AES256_SHA256",
+            "protocol_esp_encryption": [
+              "aes-256"
+            ],
+            "protocol_esp_integrity": [
+              "sha-256"
+            ]
+          }
+        ]
+      },
+      "typical": {
+        "ikev2_proposals": [
+          {
+            "name": "PROP_AES256_SHA256",
+            "protocol_esp_encryption": [
+              "aes-256"
+            ],
+            "protocol_esp_integrity": [
+              "sha-256"
+            ]
+          }
+        ],
+        "ikev1_transform_sets": [
+          {
+            "name": "TS_AES256_SHA",
+            "encryption": "esp-aes-256",
+            "authentication": "esp-sha-hmac",
+            "mode": "tunnel"
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a proposal or transform set to remove it.",
+      "risks": "Raises **`VPN_CHANGE` (high)** when modifying or removing IPsec proposals/transform sets.",
+      "quirks": [
+        "**ASA 9.20 IKEv1 transform-set negation quirk:** `no crypto ipsec ikev1 transform-set <name>` requires repeating the encryption and authentication algorithms. CARVE emits the full negation automatically."
+      ],
+      "cisco_docs": [
+        "vpn_ike",
+        "vpn_s2s"
+      ]
+    },
+    "crypto-map": {
+      "purpose": "Ties together site-to-site VPN peer IPs, interesting-traffic ACLs, IPsec proposals/transform sets, PFS groups, and interface bindings.",
+      "layer": "`config/devices/<hostname>.yaml` (peer IPs and interface bindings are firewall-specific).",
+      "placement_note": "Top-level `crypto-map:` mapping with `maps` (sequence entries) and `interfaces` (interface bindings). Peer pre-shared keys go in [`tunnel-group`](remote-access-vpn.md#tunnel-group) with `type: ipsec-l2l`.",
+      "minimal": {
+        "maps": [
+          {
+            "name": "OUTSIDE_MAP",
+            "sequence": 10,
+            "match_address": "ACL_S2S_BRANCH",
+            "set_peer": [
+              "203.0.113.2"
+            ],
+            "ikev2_ipsec_proposal": [
+              "PROP_AES256_SHA256"
+            ]
+          }
+        ],
+        "interfaces": [
+          {
+            "map": "OUTSIDE_MAP",
+            "interface": "outside"
+          }
+        ]
+      },
+      "typical": {
+        "maps": [
+          {
+            "name": "OUTSIDE_MAP",
+            "sequence": 10,
+            "match_address": "ACL_S2S_BRANCH",
+            "set_peer": [
+              "203.0.113.2"
+            ],
+            "ikev2_ipsec_proposal": [
+              "PROP_AES256_SHA256"
+            ],
+            "pfs": "group14",
+            "lifetime_seconds": 28800,
+            "reverse_route": true
+          }
+        ],
+        "interfaces": [
+          {
+            "map": "OUTSIDE_MAP",
+            "interface": "outside"
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a map entry or interface binding to remove it.",
+      "risks": "Raises **`VPN_CRYPTO_MAP_UNBIND` (high)** when unbinding a crypto map from an interface and **`VPN_CRYPTO_MAP_DELETE` (high)** when deleting a map sequence — unbinding drops every site-to-site tunnel on that interface.",
+      "quirks": [
+        "**ASA 9.20 PFS quirk:** On ASA 9.20, `set pfs group<n>` is hidden from plain `show running-config` and only appears in `show running-config all crypto map`. CARVE fetches `show running-config all crypto map` automatically so PFS stays drift-free."
+      ],
+      "cisco_docs": [
+        "vpn_s2s"
+      ]
+    },
+    "crypto-pki": {
+      "purpose": "Manages PKI trustpoints (`crypto ca trustpoint`), non-interactive public CA/identity certificate installation, and interface SSL trustpoint bindings.",
+      "layer": "`config/devices/<hostname>.yaml` (identity certificates and interface bindings) or `config/defaults/pki.yaml` (shared root CA trustpoints).",
+      "placement_note": "Top-level `crypto-pki:` mapping with `trustpoints` and `ssl_trustpoints`.",
+      "minimal": {
+        "trustpoints": [
+          {
+            "name": "TP_CORP_CA",
+            "enrollment": "terminal",
+            "crl_configure": false
+          }
+        ]
+      },
+      "typical": {
+        "trustpoints": [
+          {
+            "name": "TP_EDGE_TLS",
+            "enrollment": "terminal",
+            "fqdn": "vpn.example.net",
+            "subject_name": "CN=vpn.example.net,O=Example Corp",
+            "keypair": "RSA_2048_EDGE",
+            "revocation_check": "none"
+          }
+        ],
+        "ssl_trustpoints": [
+          {
+            "trustpoint": "TP_EDGE_TLS",
+            "interface": "outside"
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a trustpoint or `ssl_trustpoints` binding to emit `no crypto ca trustpoint <name>` / `no ssl trust-point ...`.",
+      "risks": "Raises **`CRYPTO_CHANGE` (high)** when removing trustpoints or changing interface SSL bindings.",
+      "quirks": [
+        "On ASA 9.20, the firewall automatically injects `crl configure` into newly created trustpoints; CARVE handles this cleanly.",
+        "Private keys are never stored in YAML; generate or import keypairs on the ASA and reference them by `keypair`."
+      ],
+      "cisco_docs": [
+        "certs"
+      ]
+    },
+    "failover": {
+      "purpose": "Configures Active/Standby LAN failover: unit role, failover/stateful-link interfaces, shared key, and standby interface IPs.",
+      "layer": "`config/devices/<hostname>.yaml` (primary vs secondary unit role and standby IPs).",
+      "placement_note": "Top-level `failover:` mapping. **Safety gate:** `failover` is plan-only by default — you must explicitly set `allow_apply: true` before `carve apply` will push failover commands.",
+      "minimal": {
+        "enabled": true,
+        "lan_unit": "primary"
+      },
+      "typical": {
+        "enabled": true,
+        "allow_apply": false,
+        "lan_unit": "primary",
+        "lan_interface": {
+          "logical_name": "FAILOVER",
+          "interface": "GigabitEthernet0/7"
+        },
+        "link_interface": {
+          "logical_name": "STATEFUL",
+          "interface": "GigabitEthernet0/7"
+        },
+        "key": "{{ secret:FAILOVER_KEY }}",
+        "interface_ips": [
+          {
+            "logical_name": "FAILOVER",
+            "active_ip": "10.255.255.1",
+            "netmask": "255.255.255.252",
+            "standby_ip": "10.255.255.2"
+          }
+        ]
+      },
+      "removal": "Setting `enabled: false` plans `no failover` (guarded by `allow_apply`).",
+      "risks": "Raises **`FAILOVER_CHANGE` (high)** on every failover change. Refuses to apply unless `allow_apply: true` is set.",
+      "quirks": [
+        "Always test failover changes in a maintenance window; enabling or changing failover keys can trigger an immediate active/standby switchover."
+      ],
+      "cisco_docs": [
+        "failover"
+      ]
+    },
+    "boot-image": {
+      "purpose": "Manages the ASA system boot image search order (`boot system`) and the ASDM management image (`asdm image`).",
+      "layer": "`config/groups/<hardware-model>/` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `boot-image:` mapping.",
+      "minimal": {
+        "boot_system": [
+          "disk0:/asa9-20-2-lfbff-k8.SPA"
+        ]
+      },
+      "typical": {
+        "boot_system": [
+          "disk0:/asa9-20-2-lfbff-k8.SPA",
+          "disk0:/asa9-18-4-lfbff-k8.SPA"
+        ],
+        "asdm_image": "disk0:/asdm-7202.bin"
+      },
+      "removal": "Setting `asdm_image: null` or removing an entry from `boot_system` emits `no asdm image` / `no boot system ...`.",
+      "risks": "Raises **`REQUIRES_RELOAD` (medium)** because changing `boot_system` only takes effect after the ASA is reloaded.",
+      "quirks": [
+        "Ensure the target image file already exists on `disk0:` before applying `boot_system`, or the device will fail to boot on next reload."
+      ],
+      "cisco_docs": [
+        "swconfig"
+      ]
+    },
+    "raw": {
+      "purpose": "Provides a Tier-0 escape hatch to declaratively manage any ASA CLI line or parent/child block that does not yet have a dedicated CARVE section.",
+      "layer": "`config/defaults/`, `config/groups/<role>/`, or `config/devices/<hostname>.yaml` depending on scope.",
+      "placement_note": "Top-level `raw:` mapping with `lines` (additive top-level commands), `blocks` (owned parent/child blocks of any depth), and `absent` (explicit negations). **Overlap guard:** `carve validate` rejects any raw line whose prefix belongs to one of the 54 structured sections.",
+      "minimal": {
+        "lines": [
+          "arp timeout 14400"
+        ]
+      },
+      "typical": {
+        "lines": [
+          "arp timeout 14400",
+          "console timeout 15"
+        ],
+        "blocks": [
+          {
+            "parent": "sla monitor 1",
+            "children": [
+              "type echo protocol ipIcmpEcho 198.51.100.1 interface outside",
+              "frequency 10"
+            ]
+          }
+        ],
+        "absent": [
+          "telnet timeout 5"
+        ]
+      },
+      "removal": "Items removed from `lines` are **not** deleted automatically (add them to `absent` to negate them). Inside a declared `blocks` entry, CARVE owns all child lines: removing a child line from YAML negates it inside that parent block.",
+      "risks": "Raises high-severity risk flags automatically if raw lines touch management access (`ssh`, `http`, `aaa`, `username`, `enable`, management interfaces) or crypto keys.",
+      "quirks": [
+        "**ASA 9.20 child-line replacement quirk:** Inside a `blocks` entry, CARVE removes changed child lines before adding the new value so commands like `encryption` or `type` do not collide.",
+        "Secrets and ASA `*****` placeholders are masked automatically and do not trigger spurious drift.",
+        "`carve import` captures any unmodelled running-config lines into `raw` so you get 100% coverage immediately."
+      ],
+      "cisco_docs": [
+        "cmd_ref"
+      ]
+    }
+  },
+  "tier2_field_info": {
+    "access-group": {
+      "access_list": [
+        "Name of the ACL to bind",
+        "access-group <access_list> ..."
+      ],
+      "direction": [
+        "Traffic direction (`in` or `out`) for interface bindings",
+        "access-group <acl> in|out interface <if>"
+      ],
+      "interface": [
+        "Interface `nameif` to bind the ACL to",
+        "access-group <acl> <dir> interface <interface>"
+      ],
+      "global": [
+        "Bind the ACL globally instead of per-interface",
+        "access-group <acl> global"
+      ],
+      "state": [
+        "Desired presence (`present` or `absent`)",
+        "no access-group ..."
+      ]
+    },
+    "access-list": {
+      "name": [
+        "Access-list name",
+        "access-list <name> ..."
+      ],
+      "mode": [
+        "`ordered` (strict line order) or `unordered` (set-based)",
+        "access-list <name> line <n> ..."
+      ],
+      "state": [
+        "`present` to manage or `absent` to clear the ACL",
+        "clear configure access-list <name>"
+      ],
+      "entries": [
+        "List of ACE strings or structured ACE objects",
+        "access-list <name> extended|standard|remark ..."
+      ]
+    },
+    "banner": {
+      "login": [
+        "Login banner text (multi-line supported)",
+        "banner login <line>"
+      ],
+      "motd": [
+        "Message-of-the-day banner text",
+        "banner motd <line>"
+      ],
+      "exec": [
+        "EXEC prompt banner text",
+        "banner exec <line>"
+      ],
+      "asdm": [
+        "ASDM login banner text",
+        "banner asdm <line>"
+      ]
+    },
+    "boot-image": {
+      "boot_system": [
+        "Ordered list of ASA boot image URLs",
+        "boot system <url>"
+      ],
+      "asdm_image": [
+        "ASDM image path on flash/disk0",
+        "asdm image <url>"
+      ]
+    },
+    "crypto-ikev1": {
+      "enable_interfaces": [
+        "Interface `nameif` list where IKEv1 is enabled",
+        "crypto ikev1 enable <interface>"
+      ],
+      "policies": [
+        "List of IKEv1 Phase-1 policy blocks",
+        "crypto ikev1 policy <priority>"
+      ],
+      "policies[].priority": [
+        "Policy evaluation priority (1–65535)",
+        "crypto ikev1 policy <priority>"
+      ],
+      "policies[].authentication": [
+        "Authentication method (`pre-share`, `rsa-sig`, `crack`)",
+        "authentication <method>"
+      ],
+      "policies[].encryption": [
+        "Encryption cipher (`aes`, `aes-192`, `aes-256`, `3des`, `des`)",
+        "encryption <cipher>"
+      ],
+      "policies[].hash": [
+        "Hash algorithm (`sha`, `sha-256`, `sha-384`, `sha-512`, `md5`)",
+        "hash <algo>"
+      ],
+      "policies[].group": [
+        "Diffie-Hellman group number",
+        "group <n>"
+      ],
+      "policies[].lifetime": [
+        "SA lifetime in seconds",
+        "lifetime <seconds>"
+      ],
+      "policies[].state": [
+        "`present` or `absent`",
+        "no crypto ikev1 policy <priority>"
+      ]
+    },
+    "crypto-ikev2": {
+      "enable_interfaces": [
+        "Interface `nameif` list where IKEv2 is enabled",
+        "crypto ikev2 enable <interface>"
+      ],
+      "policies": [
+        "List of IKEv2 Phase-1 policy blocks",
+        "crypto ikev2 policy <priority>"
+      ],
+      "policies[].priority": [
+        "Policy evaluation priority (1–65535)",
+        "crypto ikev2 policy <priority>"
+      ],
+      "policies[].encryption": [
+        "List of IKEv2 encryption algorithms",
+        "encryption <algos...>"
+      ],
+      "policies[].integrity": [
+        "List of IKEv2 integrity algorithms",
+        "integrity <algos...>"
+      ],
+      "policies[].group": [
+        "List of Diffie-Hellman groups",
+        "group <groups...>"
+      ],
+      "policies[].prf": [
+        "List of pseudo-random function algorithms",
+        "prf <algos...>"
+      ],
+      "policies[].lifetime": [
+        "SA lifetime in seconds",
+        "lifetime seconds <seconds>"
+      ],
+      "policies[].state": [
+        "`present` or `absent`",
+        "no crypto ikev2 policy <priority>"
+      ]
+    },
+    "crypto-ipsec": {
+      "ikev1_transform_sets": [
+        "IKEv1 IPsec Phase-2 transform sets",
+        "crypto ipsec ikev1 transform-set <name> <enc> <auth>"
+      ],
+      "ikev1_transform_sets[].name": [
+        "Transform set name",
+        "crypto ipsec ikev1 transform-set <name> ..."
+      ],
+      "ikev1_transform_sets[].encryption": [
+        "ESP encryption algorithm (e.g. `esp-aes-256`)",
+        "... <encryption> ..."
+      ],
+      "ikev1_transform_sets[].authentication": [
+        "ESP auth algorithm (e.g. `esp-sha-hmac`)",
+        "... <authentication>"
+      ],
+      "ikev1_transform_sets[].mode": [
+        "IPsec mode (`tunnel` or `transport`)",
+        "crypto ipsec ikev1 transform-set <name> mode <mode>"
+      ],
+      "ikev1_transform_sets[].state": [
+        "`present` or `absent`",
+        "no crypto ipsec ikev1 transform-set <name> <enc> <auth>"
+      ],
+      "ikev2_proposals": [
+        "IKEv2 IPsec Phase-2 proposals",
+        "crypto ipsec ikev2 ipsec-proposal <name>"
+      ],
+      "ikev2_proposals[].name": [
+        "Proposal name",
+        "crypto ipsec ikev2 ipsec-proposal <name>"
+      ],
+      "ikev2_proposals[].protocol_esp_encryption": [
+        "ESP encryption algorithms",
+        "protocol esp encryption <algos...>"
+      ],
+      "ikev2_proposals[].protocol_esp_integrity": [
+        "ESP integrity algorithms",
+        "protocol esp integrity <algos...>"
+      ],
+      "ikev2_proposals[].state": [
+        "`present` or `absent`",
+        "no crypto ipsec ikev2 ipsec-proposal <name>"
+      ]
+    },
+    "crypto-map": {
+      "maps": [
+        "Ordered site-to-site crypto map entries",
+        "crypto map <name> <seq> ..."
+      ],
+      "maps[].name": [
+        "Crypto map name",
+        "crypto map <name> <seq> ..."
+      ],
+      "maps[].sequence": [
+        "Sequence number (1–65535)",
+        "crypto map <name> <seq> ..."
+      ],
+      "maps[].match_address": [
+        "Interesting-traffic ACL name",
+        "crypto map <name> <seq> match address <acl>"
+      ],
+      "maps[].set_peer": [
+        "Peer IPv4 addresses (primary and optional backups)",
+        "crypto map <name> <seq> set peer <ips...>"
+      ],
+      "maps[].ikev2_ipsec_proposal": [
+        "IKEv2 IPsec proposal names",
+        "crypto map <name> <seq> set ikev2 ipsec-proposal <names...>"
+      ],
+      "maps[].ikev1_transform_set": [
+        "IKEv1 transform set names",
+        "crypto map <name> <seq> set ikev1 transform-set <names...>"
+      ],
+      "maps[].pfs": [
+        "Perfect Forward Secrecy group (e.g. `group14`) or `true`/`false`",
+        "crypto map <name> <seq> set pfs [<group>]"
+      ],
+      "maps[].lifetime_seconds": [
+        "SA lifetime in seconds",
+        "crypto map <name> <seq> set security-association lifetime seconds <n>"
+      ],
+      "maps[].lifetime_kilobytes": [
+        "SA lifetime in kilobytes",
+        "crypto map <name> <seq> set security-association lifetime kilobytes <n>"
+      ],
+      "maps[].reverse_route": [
+        "Inject reverse route for remote crypto subnets",
+        "crypto map <name> <seq> set reverse-route"
+      ],
+      "maps[].state": [
+        "`present` or `absent`",
+        "no crypto map <name> <seq> ..."
+      ],
+      "interfaces": [
+        "Interface bindings for crypto maps",
+        "crypto map <map> interface <interface>"
+      ],
+      "interfaces[].map": [
+        "Crypto map name",
+        "crypto map <map> interface <interface>"
+      ],
+      "interfaces[].interface": [
+        "Interface `nameif`",
+        "crypto map <map> interface <interface>"
+      ],
+      "interfaces[].state": [
+        "`present` or `absent`",
+        "no crypto map <map> interface <interface>"
+      ]
+    },
+    "crypto-pki": {
+      "trustpoints": [
+        "PKI trustpoint definitions",
+        "crypto ca trustpoint <name>"
+      ],
+      "trustpoints[].name": [
+        "Trustpoint name",
+        "crypto ca trustpoint <name>"
+      ],
+      "trustpoints[].state": [
+        "`present` or `absent`",
+        "no crypto ca trustpoint <name>"
+      ],
+      "trustpoints[].enrollment": [
+        "Enrollment method (`terminal`, `self`, `url`, `pkcs12`)",
+        "enrollment <method>"
+      ],
+      "trustpoints[].fqdn": [
+        "Trustpoint FQDN",
+        "fqdn <fqdn>"
+      ],
+      "trustpoints[].subject_name": [
+        "X.509 Subject DN",
+        "subject-name <dn>"
+      ],
+      "trustpoints[].keypair": [
+        "Existing RSA/ECDSA keypair name",
+        "keypair <name>"
+      ],
+      "trustpoints[].crl_configure": [
+        "Emit `crl configure`",
+        "crl configure"
+      ],
+      "trustpoints[].revocation_check": [
+        "Revocation check policy (`none`, `crl`, `ocsp`)",
+        "revocation-check <policy>"
+      ],
+      "trustpoints[].id_usage": [
+        "Restrict trustpoint to identity cert usage",
+        "id-usage"
+      ],
+      "trustpoints[].ca_check": [
+        "Enable CA basic constraints check",
+        "ca-check"
+      ],
+      "trustpoints[].cert_type": [
+        "Certificate type to install (`ca` or `identity`)",
+        "crypto ca authenticate|import <name>"
+      ],
+      "trustpoints[].cert": [
+        "PEM certificate text or file path",
+        "crypto ca authenticate|import <name>"
+      ],
+      "trustpoints[].nointeractive": [
+        "Non-interactive certificate import",
+        "crypto ca authenticate <name> nointeractive"
+      ],
+      "trustpoints[].attributes": [
+        "Additional raw trustpoint subcommands",
+        "<raw line>"
+      ],
+      "ssl_trustpoints": [
+        "Interface SSL trustpoint bindings",
+        "ssl trust-point <tp> <interface>"
+      ],
+      "ssl_trustpoints[].trustpoint": [
+        "Trustpoint name",
+        "ssl trust-point <tp> <interface>"
+      ],
+      "ssl_trustpoints[].interface": [
+        "Interface `nameif`",
+        "ssl trust-point <tp> <interface>"
+      ],
+      "ssl_trustpoints[].state": [
+        "`present` or `absent`",
+        "no ssl trust-point <tp> <interface>"
+      ]
+    },
+    "dap": {
+      "dap_xml_file": [
+        "Local path to `dap.xml` to SCP to `disk0:/dap.xml`",
+        "SCP -> disk0:/dap.xml"
+      ],
+      "dap_xml_content": [
+        "Inline XML content for `disk0:/dap.xml`",
+        "SCP -> disk0:/dap.xml"
+      ],
+      "records": [
+        "CLI Dynamic Access Policy records",
+        "dynamic-access-policy-record <name>"
+      ],
+      "records[].name": [
+        "DAP record name",
+        "dynamic-access-policy-record <name>"
+      ],
+      "records[].state": [
+        "`present` or `absent`",
+        "no dynamic-access-policy-record <name>"
+      ],
+      "records[].description": [
+        "Record description",
+        "description <text>"
+      ],
+      "records[].priority": [
+        "Evaluation priority",
+        "priority <n>"
+      ],
+      "records[].action": [
+        "Action (`continue`, `terminate`, `quarantine`)",
+        "action <action>"
+      ],
+      "records[].user_message": [
+        "Message displayed to connecting VPN user",
+        "user-message <text>"
+      ],
+      "records[].network_acls": [
+        "Network ACLs applied by this record",
+        "network-acl <acl>"
+      ],
+      "records[].attributes": [
+        "Additional DAP subcommands",
+        "<raw line>"
+      ]
+    },
+    "failover": {
+      "enabled": [
+        "Enable LAN failover",
+        "failover"
+      ],
+      "allow_apply": [
+        "Explicit safety opt-in (`true`) required to push failover changes",
+        "(CARVE safety gate)"
+      ],
+      "lan_unit": [
+        "Failover unit role (`primary` or `secondary`)",
+        "failover lan unit primary|secondary"
+      ],
+      "lan_interface": [
+        "Failover control interface mapping",
+        "failover lan interface <logical> <physical>"
+      ],
+      "lan_interface.logical_name": [
+        "Logical failover interface name",
+        "failover lan interface <logical> <physical>"
+      ],
+      "lan_interface.interface": [
+        "Physical interface name",
+        "failover lan interface <logical> <physical>"
+      ],
+      "link_interface": [
+        "Stateful failover link interface mapping",
+        "failover link <logical> <physical>"
+      ],
+      "link_interface.logical_name": [
+        "Logical stateful link name",
+        "failover link <logical> <physical>"
+      ],
+      "link_interface.interface": [
+        "Physical interface name",
+        "failover link <logical> <physical>"
+      ],
+      "key": [
+        "Failover shared secret (`{{ secret:... }}`)",
+        "failover key <secret>"
+      ],
+      "interface_ips": [
+        "Active/standby IP pairs for failover/stateful interfaces",
+        "failover interface ip <logical> <active> <mask> standby <standby>"
+      ],
+      "interface_ips[].logical_name": [
+        "Logical failover interface name",
+        "failover interface ip <logical> ..."
+      ],
+      "interface_ips[].active_ip": [
+        "Active unit IPv4 address",
+        "... <active_ip> ..."
+      ],
+      "interface_ips[].netmask": [
+        "Subnet mask",
+        "... <netmask> ..."
+      ],
+      "interface_ips[].standby_ip": [
+        "Standby unit IPv4 address",
+        "... standby <standby_ip>"
+      ]
+    },
+    "group-policy": {
+      "name": [
+        "Group-policy name",
+        "group-policy <name> internal|external"
+      ],
+      "type": [
+        "`internal` (default) or `external`",
+        "group-policy <name> <type>"
+      ],
+      "state": [
+        "`present` or `absent`",
+        "no group-policy <name>"
+      ],
+      "dns_servers": [
+        "DNS server IPv4 addresses pushed to VPN clients",
+        "dns-server value <ips...>"
+      ],
+      "wins_servers": [
+        "WINS server IPv4 addresses",
+        "wins-server value <ips...>"
+      ],
+      "vpn_tunnel_protocol": [
+        "Allowed VPN protocols (`ssl-client`, `ikev2`, `ikev1`, etc.)",
+        "vpn-tunnel-protocol <protos...>"
+      ],
+      "split_tunnel_policy": [
+        "`tunnelall`, `tunnelspecified`, or `excludespecified`",
+        "split-tunnel-policy <policy>"
+      ],
+      "split_tunnel_network_list": [
+        "Standard ACL name defining split-tunnel networks",
+        "split-tunnel-network-list value <acl>"
+      ],
+      "default_domain": [
+        "Default DNS domain suffix for VPN clients",
+        "default-domain value <domain>"
+      ],
+      "address_pools": [
+        "Local IP pool names",
+        "address-pools value <pools...>"
+      ],
+      "vpn_filter": [
+        "Extended ACL name applied to VPN sessions",
+        "vpn-filter value <acl>"
+      ],
+      "vpn_idle_timeout": [
+        "Idle timeout in minutes",
+        "vpn-idle-timeout <minutes>"
+      ],
+      "vpn_session_timeout": [
+        "Maximum session duration in minutes",
+        "vpn-session-timeout <minutes>"
+      ],
+      "banner": [
+        "VPN login banner string",
+        "banner value <text>"
+      ],
+      "extra_attributes": [
+        "Additional raw `group-policy <name> attributes` lines",
+        "<raw line>"
+      ],
+      "webvpn": [
+        "Raw lines inside the `webvpn` sub-block of the group-policy",
+        "webvpn / <line>"
+      ]
+    },
+    "interface": {
+      "name": [
+        "Physical or subinterface name (e.g. `GigabitEthernet0/1` or `GigabitEthernet0/1.10`)",
+        "interface <name>"
+      ],
+      "state": [
+        "`present` or `absent` (subinterfaces only)",
+        "no interface <name>"
+      ],
+      "description": [
+        "Interface description",
+        "description <text>"
+      ],
+      "vlan": [
+        "802.1Q VLAN ID (subinterfaces)",
+        "vlan <id>"
+      ],
+      "nameif": [
+        "Logical interface name (e.g. `outside`, `inside`, `management`)",
+        "nameif <nameif>"
+      ],
+      "security_level": [
+        "Security level (0–100)",
+        "security-level <n>"
+      ],
+      "ip_address": [
+        "IPv4 address",
+        "ip address <ip> <netmask> [standby <standby>]"
+      ],
+      "netmask": [
+        "IPv4 subnet mask",
+        "ip address <ip> <netmask>"
+      ],
+      "standby_ip": [
+        "HA standby IPv4 address",
+        "ip address <ip> <netmask> standby <standby_ip>"
+      ],
+      "dhcp": [
+        "Obtain IPv4 address via DHCP",
+        "ip address dhcp [setroute]"
+      ],
+      "dhcp_setroute": [
+        "Install default route learned via DHCP",
+        "ip address dhcp setroute"
+      ],
+      "ipv6_addresses": [
+        "IPv6 addresses (prefix notation)",
+        "ipv6 address <addr/prefix>"
+      ],
+      "management_only": [
+        "Restrict interface to management traffic only",
+        "management-only"
+      ],
+      "shutdown": [
+        "Administrative shutdown state (`false` = `no shutdown`)",
+        "shutdown / no shutdown"
+      ],
+      "channel_group": [
+        "EtherChannel group membership",
+        "channel-group <spec>"
+      ],
+      "ospf_cost": [
+        "Per-interface OSPF link cost (1–65535)",
+        "ospf cost <n>"
+      ],
+      "ospf_network": [
+        "Per-interface OSPF network type (ASA only accepts `point-to-point non-broadcast`)",
+        "ospf network point-to-point non-broadcast"
+      ],
+      "ospf_hello_interval": [
+        "Per-interface OSPF hello interval in seconds (ASA default: 10)",
+        "ospf hello-interval <n>"
+      ],
+      "ospf_dead_interval": [
+        "Per-interface OSPF dead interval in seconds (ASA default: 4 x hello)",
+        "ospf dead-interval <n>"
+      ],
+      "ospf_priority": [
+        "Per-interface OSPF DR/BDR election priority (0–255)",
+        "ospf priority <n>"
+      ]
+    },
+    "nat": {
+      "before_auto": [
+        "Ordered Section-1 manual NAT rules (evaluated before object NAT)",
+        "nat (<src_if>,<dst_if>) <rule>"
+      ],
+      "after_auto": [
+        "Ordered Section-3 manual NAT rules (evaluated after object NAT)",
+        "nat (<src_if>,<dst_if>) after-auto <rule>"
+      ],
+      "object_nat": [
+        "Section-2 Object Auto-NAT rules attached to network objects",
+        "object network <object> / nat ..."
+      ],
+      "object_nat[].object": [
+        "Name of an existing `object-network` entry",
+        "object network <object>"
+      ],
+      "object_nat[].rule": [
+        "ASA `nat (...) ...` command inside the object",
+        "nat (<src_if>,<dst_if>) static|dynamic ..."
+      ],
+      "object_nat[].state": [
+        "`present` or `absent`",
+        "no nat ..."
+      ]
+    },
+    "raw": {
+      "lines": [
+        "Additive top-level ASA CLI lines to ensure are present",
+        "<line>"
+      ],
+      "blocks": [
+        "Owned parent/child CLI blocks (CARVE adds missing children and negates extra children)",
+        "<parent> / <children...>"
+      ],
+      "absent": [
+        "Top-level CLI lines or parent headers to ensure are absent",
+        "no <line>"
+      ]
+    },
+    "router-bgp": {
+      "asn": [
+        "Local BGP Autonomous System Number (1–4294967295)",
+        "router bgp <asn>"
+      ],
+      "router_id": [
+        "Explicit IPv4 BGP router ID",
+        "bgp router-id <ip>"
+      ],
+      "log_neighbor_changes": [
+        "Log BGP neighbor up/down transitions",
+        "bgp log-neighbor-changes"
+      ],
+      "timers": [
+        "Global BGP keepalive and holdtime timers",
+        "timers bgp <keepalive> <holdtime>"
+      ],
+      "state": [
+        "`present` or `absent`",
+        "no router bgp <asn>"
+      ],
+      "ipv4_unicast": [
+        "IPv4 unicast address-family configuration",
+        "address-family ipv4 unicast"
+      ],
+      "ipv4_unicast.neighbors": [
+        "BGP peer definitions",
+        "neighbor <ip> remote-as <asn>"
+      ],
+      "ipv4_unicast.neighbors[].address": [
+        "Neighbor IPv4 address",
+        "neighbor <ip> ..."
+      ],
+      "ipv4_unicast.neighbors[].remote_as": [
+        "Neighbor ASN",
+        "neighbor <ip> remote-as <asn>"
+      ],
+      "ipv4_unicast.neighbors[].description": [
+        "Neighbor description",
+        "neighbor <ip> description <text>"
+      ],
+      "ipv4_unicast.neighbors[].activate": [
+        "Activate neighbor in IPv4 unicast AF",
+        "neighbor <ip> activate"
+      ],
+      "ipv4_unicast.neighbors[].ebgp_multihop": [
+        "eBGP multihop TTL",
+        "neighbor <ip> ebgp-multihop <ttl>"
+      ],
+      "ipv4_unicast.neighbors[].password": [
+        "TCP MD5 authentication password (`{{ secret:... }}`)",
+        "neighbor <ip> password <secret>"
+      ],
+      "ipv4_unicast.neighbors[].route_map_in": [
+        "Inbound route-map name",
+        "neighbor <ip> route-map <name> in"
+      ],
+      "ipv4_unicast.neighbors[].route_map_out": [
+        "Outbound route-map name",
+        "neighbor <ip> route-map <name> out"
+      ],
+      "ipv4_unicast.neighbors[].prefix_list_in": [
+        "Inbound prefix-list name",
+        "neighbor <ip> prefix-list <name> in"
+      ],
+      "ipv4_unicast.neighbors[].prefix_list_out": [
+        "Outbound prefix-list name",
+        "neighbor <ip> prefix-list <name> out"
+      ],
+      "ipv4_unicast.neighbors[].next_hop_self": [
+        "Set next-hop to self for iBGP peers",
+        "neighbor <ip> next-hop-self"
+      ],
+      "ipv4_unicast.neighbors[].soft_reconfiguration_inbound": [
+        "Retain Adj-RIB-In for soft reset",
+        "neighbor <ip> soft-reconfiguration inbound"
+      ],
+      "ipv4_unicast.neighbors[].timers": [
+        "Per-neighbor `<keepalive> <holdtime>` string",
+        "neighbor <ip> timers <timers>"
+      ],
+      "ipv4_unicast.networks": [
+        "Locally originated IPv4 prefixes",
+        "network <prefix> [mask <mask>] [route-map <rm>]"
+      ],
+      "ipv4_unicast.networks[].prefix": [
+        "Network prefix",
+        "network <prefix> ..."
+      ],
+      "ipv4_unicast.networks[].mask": [
+        "Subnet mask",
+        "network <prefix> mask <mask>"
+      ],
+      "ipv4_unicast.networks[].route_map": [
+        "Optional route-map",
+        "network <prefix> ... route-map <rm>"
+      ],
+      "ipv4_unicast.redistribute": [
+        "Redistributed routing protocols",
+        "redistribute <proto> [route-map <rm>]"
+      ],
+      "ipv4_unicast.redistribute[].protocol": [
+        "Source protocol (`connected`, `static`, `ospf <id>`)",
+        "redistribute <protocol>"
+      ],
+      "ipv4_unicast.redistribute[].route_map": [
+        "Optional route-map",
+        "redistribute <protocol> route-map <rm>"
+      ],
+      "ipv4_unicast.auto_summary": [
+        "Enable/disable classful auto-summary",
+        "auto-summary / no auto-summary"
+      ],
+      "ipv4_unicast.synchronization": [
+        "Enable/disable IGP synchronization",
+        "synchronization / no synchronization"
+      ]
+    },
+    "router-ospf": {
+      "process_id": [
+        "OSPF process ID (1–65535)",
+        "router ospf <process_id>"
+      ],
+      "router_id": [
+        "Explicit IPv4 OSPF router ID",
+        "router-id <ip>"
+      ],
+      "networks": [
+        "Network statements assigning interfaces to OSPF areas",
+        "network <prefix> <netmask> area <area>"
+      ],
+      "networks[].prefix": [
+        "Network address",
+        "network <prefix> <netmask> area <area>"
+      ],
+      "networks[].netmask": [
+        "Subnet mask (ASA uses standard netmask, not wildcard)",
+        "network <prefix> <netmask> area <area>"
+      ],
+      "networks[].area": [
+        "OSPF area ID (integer or dotted IP)",
+        "network <prefix> <netmask> area <area>"
+      ],
+      "passive_interfaces": [
+        "Rejected by `carve validate` on ASA (ASA has no `passive-interface` under `router ospf`)",
+        "(not supported on ASA)"
+      ],
+      "passive_interface_default": [
+        "Rejected by `carve validate` on ASA (ASA has no `passive-interface` under `router ospf`)",
+        "(not supported on ASA)"
+      ],
+      "default_information_originate": [
+        "Advertise a default route into OSPF",
+        "default-information originate [always] [route-map <rm>]"
+      ],
+      "default_information_always": [
+        "Advertise default route even without a local default route",
+        "default-information originate always"
+      ],
+      "default_information_route_map": [
+        "Route-map gating default route origination",
+        "default-information originate route-map <rm>"
+      ],
+      "log_adj_changes": [
+        "Log OSPF neighbor adjacency state changes",
+        "log-adj-changes"
+      ],
+      "areas": [
+        "Per-area authentication settings",
+        "area <area> authentication [message-digest]"
+      ],
+      "areas[].area": [
+        "OSPF area ID",
+        "area <area> ..."
+      ],
+      "areas[].authentication": [
+        "`message-digest` or `simple`",
+        "area <area> authentication [message-digest]"
+      ],
+      "redistribute": [
+        "Redistributed routing protocols into OSPF",
+        "redistribute <proto> [subnets] [metric <n>] [metric-type <1|2>] [route-map <rm>]"
+      ],
+      "redistribute[].protocol": [
+        "Source protocol (`connected`, `static`, `bgp <asn>`)",
+        "redistribute <protocol> ..."
+      ],
+      "redistribute[].subnets": [
+        "Include classless subnets",
+        "... subnets ..."
+      ],
+      "redistribute[].metric": [
+        "Seed metric",
+        "... metric <n> ..."
+      ],
+      "redistribute[].metric_type": [
+        "External LSA type (`1` or `2`)",
+        "... metric-type <1|2> ..."
+      ],
+      "redistribute[].route_map": [
+        "Route-map filter",
+        "... route-map <rm>"
+      ],
+      "state": [
+        "`present` or `absent`",
+        "no router ospf <process_id>"
+      ]
+    },
+    "tunnel-group": {
+      "name": [
+        "Connection profile name (RA) or peer IPv4 address (L2L)",
+        "tunnel-group <name> type <type>"
+      ],
+      "type": [
+        "`remote-access` or `ipsec-l2l`",
+        "tunnel-group <name> type remote-access|ipsec-l2l"
+      ],
+      "state": [
+        "`present` or `absent`",
+        "clear configure tunnel-group <name>"
+      ],
+      "address_pool": [
+        "Local IP pool name (RA)",
+        "address-pool <pool>"
+      ],
+      "authentication_server_group": [
+        "AAA authentication server group tag",
+        "authentication-server-group <tag>"
+      ],
+      "authorization_server_group": [
+        "AAA authorization server group tag",
+        "authorization-server-group <tag>"
+      ],
+      "accounting_server_group": [
+        "AAA accounting server group tag",
+        "accounting-server-group <tag>"
+      ],
+      "default_group_policy": [
+        "Default `group-policy` name",
+        "default-group-policy <name>"
+      ],
+      "group_aliases": [
+        "WebVPN drop-down aliases (e.g. `Corp-VPN enable`)",
+        "group-alias <alias> enable"
+      ],
+      "group_urls": [
+        "WebVPN group URLs",
+        "group-url <url> enable"
+      ],
+      "ikev2_remote_psk": [
+        "Site-to-site IKEv2 remote pre-shared key (`{{ secret:... }}`)",
+        "ikev2 remote-authentication pre-shared-key <secret>"
+      ],
+      "ikev2_local_psk": [
+        "Site-to-site IKEv2 local pre-shared key (`{{ secret:... }}`)",
+        "ikev2 local-authentication pre-shared-key <secret>"
+      ],
+      "ikev1_psk": [
+        "Site-to-site IKEv1 pre-shared key (`{{ secret:... }}`)",
+        "ikev1 pre-shared-key <secret>"
+      ],
+      "pre_shared_key": [
+        "Alias for `ikev1_psk` (`{{ secret:... }}`)",
+        "ikev1 pre-shared-key <secret>"
+      ],
+      "general_attributes": [
+        "Additional raw `general-attributes` lines",
+        "<raw line>"
+      ],
+      "webvpn_attributes": [
+        "Additional raw `webvpn-attributes` lines",
+        "<raw line>"
+      ],
+      "ipsec_attributes": [
+        "Additional raw `ipsec-attributes` lines",
+        "<raw line>"
+      ]
+    },
+    "username": {
+      "enable_password": [
+        "Privileged EXEC enable password (`{{ secret:... }}`)",
+        "enable password <secret>"
+      ],
+      "users": [
+        "Local user accounts",
+        "username <name> password <secret> [privilege <n>]"
+      ],
+      "users[].name": [
+        "Username",
+        "username <name> ..."
+      ],
+      "users[].password": [
+        "User password (`{{ secret:... }}`)",
+        "username <name> password <secret>"
+      ],
+      "users[].nopassword": [
+        "Create account with no password (e.g. cert-only user)",
+        "username <name> nopassword"
+      ],
+      "users[].privilege": [
+        "Privilege level (0–15)",
+        "username <name> ... privilege <n>"
+      ]
+    },
+    "webvpn": {
+      "enable_interfaces": [
+        "Interface `nameif` list where WebVPN is enabled",
+        "webvpn / enable <interface>"
+      ],
+      "anyconnect_enable": [
+        "Enable Cisco AnyConnect / Secure Client",
+        "webvpn / anyconnect enable"
+      ],
+      "tunnel_group_list_enable": [
+        "Show tunnel-group drop-down list on login page",
+        "webvpn / tunnel-group-list enable"
+      ],
+      "anyconnect_images": [
+        "AnyConnect client package images on `disk0:`",
+        "webvpn / anyconnect image <path> [<order>]"
+      ],
+      "anyconnect_images[].path": [
+        "Device path (e.g. `disk0:/anyconnect.pkg`)",
+        "anyconnect image <path> <order>"
+      ],
+      "anyconnect_images[].order": [
+        "Load order integer",
+        "anyconnect image <path> <order>"
+      ],
+      "anyconnect_images[].local_path": [
+        "Local file path to upload via SCP",
+        "SCP -> <path>"
+      ],
+      "anyconnect_profiles": [
+        "AnyConnect XML client profiles",
+        "webvpn / anyconnect profiles <name> <path>"
+      ],
+      "anyconnect_profiles[].name": [
+        "Profile name",
+        "anyconnect profiles <name> <path>"
+      ],
+      "anyconnect_profiles[].path": [
+        "Device path on `disk0:`",
+        "anyconnect profiles <name> <path>"
+      ],
+      "anyconnect_profiles[].local_path": [
+        "Local XML file path to upload via SCP",
+        "SCP -> <path>"
+      ],
+      "certificate_group_maps": [
+        "Map X.509 `cert-map` rules to tunnel groups",
+        "webvpn / certificate-group-map <cert_map> <priority> <tunnel_group>"
+      ],
+      "certificate_group_maps[].cert_map": [
+        "Certificate map name",
+        "certificate-group-map <cert_map> ..."
+      ],
+      "certificate_group_maps[].priority": [
+        "Map priority integer",
+        "... <priority> ..."
+      ],
+      "certificate_group_maps[].tunnel_group": [
+        "Target tunnel-group name",
+        "... <tunnel_group>"
+      ]
+    }
+  },
+  "recipes": [
+    {
+      "id": "recipe-1-bring-a-new-asa-from-day-0-to-baseline",
+      "title": "Recipe 1: Bring a new ASA from day-0 to baseline",
+      "summary": "Take a freshly booted ASA (with only SSH management reachability) to a hardened baseline: hostname, clock, banners, local admin user, DNS, NTP, SSH hardening, syslog, and local AAA.",
+      "where_to_put": "Put `hostname` in `config/devices/fw-edge-01.yaml`; put `clock`, `banner`, `username`, `dns`, `ntp`, `ssh`, `logging`, and `aaa` in `config/defaults/baseline.yaml` (or `config/envs/prod/` for environment-specific servers).",
+      "config": {
+        "hostname": {
+          "name": "fw-edge-01",
+          "domain_name": "example.net"
+        },
+        "clock": {
+          "timezone": "UTC 0"
+        },
+        "banner": {
+          "motd": "Authorized access only. Managed by CARVE."
+        },
+        "username": {
+          "enable_password": "{{ secret:ASA_ENABLE_SECRET }}",
+          "users": [
+            {
+              "name": "netadmin",
+              "password": "{{ secret:ASA_ADMIN_PASS }}",
+              "privilege": 15
+            }
+          ]
+        },
+        "dns": {
+          "domain_lookup": [
+            "outside"
+          ],
+          "server_groups": [
+            {
+              "name": "DefaultDNS",
+              "name_servers": [
+                {
+                  "address": "192.0.2.53"
+                }
+              ],
+              "domain_name": "example.net"
+            }
+          ]
+        },
+        "ntp": {
+          "servers": [
+            {
+              "address": "192.0.2.20",
+              "source_if": "management",
+              "prefer": true
+            }
+          ]
+        },
+        "ssh": {
+          "version": 2,
+          "timeout": 15,
+          "scopy_enable": true,
+          "allowed_hosts": [
+            {
+              "network": "192.0.2.0",
+              "netmask": "255.255.255.0",
+              "interface": "management"
+            }
+          ]
+        },
+        "logging": {
+          "enable": true,
+          "timestamp": true,
+          "buffered": "informational",
+          "hosts": [
+            {
+              "interface": "management",
+              "address": "192.0.2.40",
+              "transport": "udp/514"
+            }
+          ]
+        },
+        "aaa": {
+          "authentication": [
+            {
+              "target": "ssh",
+              "console": "LOCAL"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-2-add-an-interface-and-run-ospf-on-it",
+      "title": "Recipe 2: Add an interface and run OSPF on it",
+      "summary": "Configure an inside Layer-3 interface with per-interface OSPF tuning (`ospf_cost`, `ospf_network`, timers, priority) and bind it into an OSPF area under `router-ospf`.",
+      "where_to_put": "Both `interface` and `router-ospf` belong in `config/devices/<hostname>.yaml` because IP addresses and router IDs are unique per firewall. Notice that per-interface OSPF parameters live on the `interface` entry, **not** under `router-ospf`.",
+      "config": {
+        "interface": [
+          {
+            "name": "GigabitEthernet0/1",
+            "description": "Core Transit Link",
+            "nameif": "inside",
+            "security_level": 100,
+            "ip_address": "10.10.0.1",
+            "netmask": "255.255.255.252",
+            "shutdown": false,
+            "ospf_cost": 10,
+            "ospf_network": "point-to-point non-broadcast",
+            "ospf_hello_interval": 10,
+            "ospf_dead_interval": 40,
+            "ospf_priority": 1
+          }
+        ],
+        "router-ospf": {
+          "process_id": 1,
+          "router_id": "192.0.2.1",
+          "log_adj_changes": true,
+          "networks": [
+            {
+              "prefix": "10.10.0.0",
+              "netmask": "255.255.255.252",
+              "area": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-3-build-an-ikev2-site-to-site-vpn-tunnel",
+      "title": "Recipe 3: Build an IKEv2 site-to-site VPN tunnel",
+      "summary": "Create a complete LAN-to-LAN IKEv2 IPsec VPN tunnel between your corporate LAN (`10.10.0.0/16`) and a remote branch (`10.20.0.0/16`) at peer `203.0.113.2`.",
+      "where_to_put": "Put shared `crypto-ikev2` and `crypto-ipsec` policies in `config/groups/vpn-edge/vpn-crypto.yaml`, and put the peer-specific `object-network`, `access-list`, `tunnel-group`, and `crypto-map` in `config/devices/<hostname>.yaml`.",
+      "config": {
+        "object-network": [
+          {
+            "name": "LAN_HQ",
+            "subnet": {
+              "network": "10.10.0.0",
+              "netmask": "255.255.0.0"
+            }
+          },
+          {
+            "name": "LAN_BRANCH",
+            "subnet": {
+              "network": "10.20.0.0",
+              "netmask": "255.255.0.0"
+            }
+          }
+        ],
+        "access-list": [
+          {
+            "name": "ACL_S2S_BRANCH",
+            "mode": "ordered",
+            "entries": [
+              "extended permit ip object LAN_HQ object LAN_BRANCH"
+            ]
+          }
+        ],
+        "crypto-ikev2": {
+          "enable_interfaces": [
+            "outside"
+          ],
+          "policies": [
+            {
+              "priority": 10,
+              "encryption": [
+                "aes-256"
+              ],
+              "integrity": [
+                "sha256"
+              ],
+              "group": [
+                14
+              ],
+              "prf": [
+                "sha256"
+              ],
+              "lifetime": 86400
+            }
+          ]
+        },
+        "crypto-ipsec": {
+          "ikev2_proposals": [
+            {
+              "name": "PROP_AES256_SHA256",
+              "protocol_esp_encryption": [
+                "aes-256"
+              ],
+              "protocol_esp_integrity": [
+                "sha-256"
+              ]
+            }
+          ]
+        },
+        "tunnel-group": [
+          {
+            "name": "203.0.113.2",
+            "type": "ipsec-l2l",
+            "ikev2_remote_psk": "{{ secret:S2S_BRANCH_PSK }}",
+            "ikev2_local_psk": "{{ secret:S2S_BRANCH_PSK }}"
+          }
+        ],
+        "crypto-map": {
+          "maps": [
+            {
+              "name": "OUTSIDE_MAP",
+              "sequence": 10,
+              "match_address": "ACL_S2S_BRANCH",
+              "set_peer": [
+                "203.0.113.2"
+              ],
+              "ikev2_ipsec_proposal": [
+                "PROP_AES256_SHA256"
+              ],
+              "pfs": "group14",
+              "lifetime_seconds": 28800
+            }
+          ],
+          "interfaces": [
+            {
+              "map": "OUTSIDE_MAP",
+              "interface": "outside"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-4-add-a-remote-access-vpn-profile",
+      "title": "Recipe 4: Add a remote-access VPN profile",
+      "summary": "Configure an AnyConnect / IKEv2 remote-access VPN profile with a local IP pool, RADIUS authentication, split-tunneling ACL, group-policy, tunnel-group, and WebVPN enablement.",
+      "where_to_put": "Put `ip-local-pool` in `config/devices/<hostname>.yaml` (unique pool per gateway) and `aaa-server`, `access-list`, `group-policy`, `tunnel-group`, and `webvpn` in `config/groups/vpn-edge/`.",
+      "config": {
+        "ip-local-pool": [
+          {
+            "name": "VPN_POOL_CORP",
+            "start": "10.200.0.10",
+            "end": "10.200.0.250",
+            "netmask": "255.255.255.0"
+          }
+        ],
+        "aaa-server": {
+          "groups": [
+            {
+              "tag": "RADIUS_VPN",
+              "protocol": "radius"
+            }
+          ],
+          "hosts": [
+            {
+              "tag": "RADIUS_VPN",
+              "interface": "inside",
+              "address": "10.10.0.60",
+              "key": "{{ secret:RADIUS_KEY }}"
+            }
+          ]
+        },
+        "access-list": [
+          {
+            "name": "ACL_VPN_SPLIT",
+            "mode": "ordered",
+            "entries": [
+              "standard permit 10.10.0.0 255.255.0.0"
+            ]
+          }
+        ],
+        "group-policy": [
+          {
+            "name": "GP_CORP_VPN",
+            "type": "internal",
+            "dns_servers": [
+              "10.10.0.53"
+            ],
+            "default_domain": "example.net",
+            "vpn_tunnel_protocol": [
+              "ssl-client",
+              "ikev2"
+            ],
+            "split_tunnel_policy": "tunnelspecified",
+            "split_tunnel_network_list": "ACL_VPN_SPLIT",
+            "address_pools": [
+              "VPN_POOL_CORP"
+            ],
+            "vpn_idle_timeout": 30
+          }
+        ],
+        "tunnel-group": [
+          {
+            "name": "TG_CORP_VPN",
+            "type": "remote-access",
+            "authentication_server_group": "RADIUS_VPN",
+            "default_group_policy": "GP_CORP_VPN",
+            "address_pool": "VPN_POOL_CORP",
+            "group_aliases": [
+              "Corp-VPN enable"
+            ]
+          }
+        ],
+        "webvpn": {
+          "enable_interfaces": [
+            "outside"
+          ],
+          "anyconnect_enable": true,
+          "tunnel_group_list_enable": true
+        }
+      }
+    },
+    {
+      "id": "recipe-5-publish-a-server-with-nat-and-an-acl",
+      "title": "Recipe 5: Publish a server with NAT and an ACL",
+      "summary": "Expose an internal web server (`10.10.10.20`) on a public IP (`198.51.100.10`) over HTTPS using a network object, object auto-NAT, an inbound ACL, and an `access-group` binding.",
+      "where_to_put": "Put `object-network`, `object-service`, `nat`, `access-list`, and `access-group` in `config/groups/edge-firewall/` or `config/devices/<hostname>.yaml`.",
+      "config": {
+        "object-network": [
+          {
+            "name": "WEB_SRV_01",
+            "description": "Public web server",
+            "host": "10.10.10.20"
+          }
+        ],
+        "object-service": [
+          {
+            "name": "SVC_HTTPS",
+            "service": {
+              "protocol": "tcp",
+              "dest_op": "eq",
+              "dest_port": "443"
+            }
+          }
+        ],
+        "nat": {
+          "object_nat": [
+            {
+              "object": "WEB_SRV_01",
+              "rule": "nat (inside,outside) static 198.51.100.10"
+            }
+          ]
+        },
+        "access-list": [
+          {
+            "name": "OUTSIDE_IN",
+            "mode": "ordered",
+            "entries": [
+              "remark Allow HTTPS to published web server",
+              "extended permit object SVC_HTTPS any object WEB_SRV_01"
+            ]
+          }
+        ],
+        "access-group": [
+          {
+            "access_list": "OUTSIDE_IN",
+            "direction": "in",
+            "interface": "outside"
+          }
+        ]
+      }
+    },
+    {
+      "id": "recipe-6-use-raw-blocks-for-unmodelled-cli-lines",
+      "title": "Recipe 6: Use raw blocks for unmodelled CLI lines",
+      "summary": "Manage ASA features that do not yet have a dedicated spec or plugin (such as `arp timeout`, `sla monitor`, or removing legacy `telnet timeout`) using the Tier-0 `raw` section.",
+      "where_to_put": "Put fleet-wide raw lines in `config/defaults/raw.yaml` or firewall-specific SLA tracks in `config/devices/<hostname>.yaml`. CARVE's overlap guard ensures `raw` never collides with any of the 54 structured sections.",
+      "config": {
+        "raw": {
+          "lines": [
+            "arp timeout 14400",
+            "console timeout 15"
+          ],
+          "blocks": [
+            {
+              "parent": "sla monitor 1",
+              "children": [
+                "type echo protocol ipIcmpEcho 198.51.100.1 interface outside",
+                "frequency 10"
+              ]
+            }
+          ],
+          "absent": [
+            "telnet timeout 5"
+          ]
+        }
+      }
+    }
+  ]
+}
