@@ -29,7 +29,7 @@ commands:
     yaml_key: connection_tcpmss
     syntax: "sysopt connection tcpmss {bytes}"
     match: '^sysopt connection tcpmss (?P<bytes>\d+)$'
-    negate: "no sysopt connection tcpmss"
+    negate: "no sysopt connection tcpmss {bytes}"
     fields:
       bytes:
         type: integer
@@ -40,7 +40,7 @@ commands:
     yaml_key: connection_tcpmss_minimum
     syntax: "sysopt connection tcpmss minimum {bytes}"
     match: '^sysopt connection tcpmss minimum (?P<bytes>\d+)$'
-    negate: "no sysopt connection tcpmss minimum"
+    negate: "no sysopt connection tcpmss minimum {bytes}"
     fields:
       bytes:
         type: integer
