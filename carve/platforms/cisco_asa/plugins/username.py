@@ -267,7 +267,7 @@ class UsernamePlugin(AsaTier2Plugin):
         if item.get("nopassword"):
             return f"username {name} nopassword{priv_suffix}"
         pw = REDACTED if mask else str(item["password"])
-        return f"username {name} password {pw} pbkdf2{priv_suffix}"
+        return f"username {name} password {pw}{priv_suffix}"
 
     def _render_live_user_masked(self, live: dict[str, Any]) -> str:
         name = live["name"]
@@ -299,8 +299,8 @@ class UsernamePlugin(AsaTier2Plugin):
             want_epw = desired.get("enable_password")
             if want_epw:
                 if live_enable is None:
-                    masked = f"enable password {REDACTED} pbkdf2"
-                    unmasked = f"enable password {want_epw} pbkdf2"
+                    masked = f"enable password {REDACTED}"
+                    unmasked = f"enable password {want_epw}"
                     self._unmasked_commands[("forward", "enable password")] = [unmasked]
                     changes.append(
                         self.make_change(
@@ -314,8 +314,8 @@ class UsernamePlugin(AsaTier2Plugin):
                         )
                     )
                 elif not _passwords_match(want_epw, live_enable["value"], live_enable["hashed"]):
-                    masked = f"enable password {REDACTED} pbkdf2"
-                    unmasked = f"enable password {want_epw} pbkdf2"
+                    masked = f"enable password {REDACTED}"
+                    unmasked = f"enable password {want_epw}"
                     ht = f" {live_enable['hash_type']}" if live_enable.get("hash_type") else ""
                     before_line = f"enable password {REDACTED}{ht}"
                     self._unmasked_commands[("forward", "enable password")] = [unmasked]

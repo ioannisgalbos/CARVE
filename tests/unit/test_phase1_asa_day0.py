@@ -336,12 +336,12 @@ def test_phase1_apply_from_blank_and_replan_zero_drift(tmp_path: Path, monkeypat
                 lines = [ln for ln in lines if not ln.startswith(target)]
                 continue
             # Simulate ASA 9.20 hashing enable and username passwords with pbkdf2
-            m_en = re.match(r"^enable password (\S+) pbkdf2$", cmd)
+            m_en = re.match(r"^enable password (\S+)$", cmd)
             if m_en:
                 lines.append("enable password $2a$10$SimulatedPbkdf2EnableHash pbkdf2")
                 continue
             m_us = re.match(
-                r"^username (\S+) password (\S+) pbkdf2(?: privilege (\d+))?$", cmd
+                r"^username (\S+) password (\S+)(?: privilege (\d+))?$", cmd
             )
             if m_us:
                 priv = f" privilege {m_us.group(3)}" if m_us.group(3) else ""
@@ -530,7 +530,7 @@ def test_username_plugin_hashed_passwords_and_mgmt_access_risks():
     assert len(sp_priv.changes) == 1
     assert sp_priv.changes[0].action == ChangeAction.UPDATE
     assert sp_priv.changes[0].commands == [
-        f"username viewer password {REDACTED} pbkdf2 privilege 10"
+        f"username viewer password {REDACTED} privilege 10"
     ]
     assert "secret-viewer" not in sp_priv.changes[0].commands[0]
 

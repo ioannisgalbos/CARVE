@@ -483,7 +483,7 @@ These examples use the real `v1.0.0` syntax. Addresses come from the documentati
         - domain: corp.example.com
           interface: inside
       leases:
-        - seconds: 3600
+        - seconds: 7200
           interface: inside
       enable_interfaces: [inside]
 
@@ -510,19 +510,20 @@ These examples use the real `v1.0.0` syntax. Addresses come from the documentati
           console: LOCAL
 
     sysopt:
-      connection_permit_vpn: true
-      connection_tcpmss: 1380
+      connection_preserve_vpn_flows: true
+      connection_tcpmss: 1360
+      noproxyarp_interfaces: [outside]
 
     fragment:
       size:
         - interface: outside
-          size: 200
+          size: 250
       chain:
         - interface: outside
-          chain: 24
+          chain: 32
       timeout:
         - interface: outside
-          timeout: 5
+          timeout: 10
     ```
 
 ### 4.3 YAML Examples: Planned Features
