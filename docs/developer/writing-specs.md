@@ -1,6 +1,6 @@
 # Writing Tier-1 Declarative Specs
 
-CARVE's Tier-1 generic engine (`carve/generic/`) drives 23 Cisco ASA sections from YAML spec files in `carve/platforms/cisco_asa/specs/`. Custom spec directories can also be registered via `spec_dirs` in `carve.yaml`.
+CARVE's Tier-1 generic engine (`carve/generic/`) drives 35 Cisco ASA sections from YAML spec files in `carve/platforms/cisco_asa/specs/`. Custom spec directories can also be registered via `spec_dirs` in `carve.yaml`.
 
 ## Spec Structure
 

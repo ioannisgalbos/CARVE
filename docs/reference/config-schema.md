@@ -24,7 +24,7 @@ Every device file under `config/devices/<hostname>.yaml` declares a `metadata` b
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `hostname` | `string` | Yes | Logical CARVE device name (used by `--host`) |
-| `host` | `string` | Yes | IPv4/IPv6 address or DNS name for SSH |
+| `ip` | `string` | Yes | IPv4/IPv6 address or DNS name for SSH |
 | `port` | `integer` | No (default `22`) | SSH port |
 | `platform` | `string` | Yes | Target platform namespace (e.g., `cisco_asa`) |
 | `asa_version` | `string` | Recommended | Cisco ASA version (e.g., `"9.20"`) for version-gated fields |
@@ -32,7 +32,7 @@ Every device file under `config/devices/<hostname>.yaml` declares a `metadata` b
 | `groups` | `list[string]` | No | Ordered list of group layers under `config/groups/<group>/` |
 | `username` | `string` | Yes | SSH username (supports `{{ secret:<KEY> }}`) |
 | `password` | `string` | Yes | SSH password (supports `{{ secret:<KEY> }}`) |
-| `enable_secret` | `string` | Recommended | ASA enable password (supports `{{ secret:<KEY> }}`) |
+| `enable_password` | `string` | Recommended | ASA enable password (supports `{{ secret:<KEY> }}`) |
 
 ## Exporting Section JSON Schemas
 

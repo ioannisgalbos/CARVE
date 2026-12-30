@@ -275,8 +275,6 @@ route-map RM_STATIC_TO_OSPF permit 10
 | `networks[].prefix` | string | Yes | — | Network address | `network <prefix> <netmask> area <area>` |
 | `networks[].netmask` | string | Yes | — | Subnet mask (ASA uses standard netmask, not wildcard) | `network <prefix> <netmask> area <area>` |
 | `networks[].area` | integer | string | Yes | — | OSPF area ID (integer or dotted IP) | `network <prefix> <netmask> area <area>` |
-| `passive_interfaces` | list[string] | No | — | Rejected by `carve validate` on ASA (ASA has no `passive-interface` under `router ospf`) | `(not supported on ASA)` |
-| `passive_interface_default` | boolean | No | — | Rejected by `carve validate` on ASA (ASA has no `passive-interface` under `router ospf`) | `(not supported on ASA)` |
 | `default_information_originate` | boolean | No | — | Advertise a default route into OSPF | `default-information originate [always] [route-map <rm>]` |
 | `default_information_always` | boolean | No | — | Advertise default route even without a local default route | `default-information originate always` |
 | `default_information_route_map` | string | No | — | Route-map gating default route origination | `default-information originate route-map <rm>` |

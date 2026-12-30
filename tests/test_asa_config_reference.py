@@ -20,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from carve.core.engine import Engine  # noqa: E402
 from carve.core.plugin import PluginRegistry, ValidationContext  # noqa: E402
 from carve.platforms.cisco_asa import register as register_asa  # noqa: E402
 from scripts.gen_config_reference import OUT_DIR, generate_all  # noqa: E402
@@ -106,6 +107,44 @@ def test_all_yaml_examples_in_asa_reference_pass_carve_validation() -> None:
 
     # 55 sections * 2 examples (minimal + typical) + 6 multi-section recipes = 116 YAML blocks
     assert block_count >= 116, f"Expected at least 116 validated YAML blocks, found {block_count}"
+
+
+def test_quickstart_yaml_blocks_pass_carve_validation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    text = (DOCS_DIR / "get-started" / "quickstart.md").read_text(encoding="utf-8")
+    blocks = YAML_BLOCK_RE.findall(text)
+    assert len(blocks) >= 2, "Expected Quickstart to contain repository and device YAML blocks"
+    fence = chr(96) * 3
+    assert len(blocks) == len(re.findall(rf"^\s*{fence}ya?ml\b", text, re.MULTILINE))
+
+    devices = tmp_path / "config" / "devices"
+    devices.mkdir(parents=True)
+    device_count = 0
+    settings_count = 0
+    for idx, block in enumerate(blocks, start=1):
+        parsed = yaml.safe_load(block)
+        assert isinstance(parsed, dict), f"Quickstart YAML block #{idx} must be a mapping"
+        if "metadata" in parsed:
+            hostname = parsed["metadata"]["hostname"]
+            (devices / f"{hostname}.yaml").write_text(block, encoding="utf-8")
+            device_count += 1
+        elif "platform" in parsed:
+            settings_count += 1
+            assert settings_count == 1, "Multiple Quickstart carve.yaml blocks"
+            assert set(parsed) <= {"platform", "spec_dirs", "secrets", "snapshot"}, parsed
+            (tmp_path / "carve.yaml").write_text(block, encoding="utf-8")
+        else:
+            raise AssertionError(f"Unrecognized Quickstart YAML block #{idx}: {list(parsed)}")
+
+    assert device_count and settings_count == 1
+    for key in set(re.findall(r"\{\{\s*secret:(\w+)\s*\}\}", text)):
+        monkeypatch.setenv(f"CARVE_SECRET_{key}", "documentation-test-value")
+
+    report = Engine(tmp_path).validate()
+    assert report.valid, [issue.model_dump() for issue in report.issues]
+    assert not report.issues, [issue.model_dump() for issue in report.issues]
+    assert len(report.hosts) == device_count
 
 
 def test_asa_reference_internal_links_and_anchors() -> None:

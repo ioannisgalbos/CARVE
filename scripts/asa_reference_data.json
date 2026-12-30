@@ -3304,14 +3304,6 @@
         "OSPF area ID (integer or dotted IP)",
         "network <prefix> <netmask> area <area>"
       ],
-      "passive_interfaces": [
-        "Rejected by `carve validate` on ASA (ASA has no `passive-interface` under `router ospf`)",
-        "(not supported on ASA)"
-      ],
-      "passive_interface_default": [
-        "Rejected by `carve validate` on ASA (ASA has no `passive-interface` under `router ospf`)",
-        "(not supported on ASA)"
-      ],
       "default_information_originate": [
         "Advertise a default route into OSPF",
         "default-information originate [always] [route-map <rm>]"

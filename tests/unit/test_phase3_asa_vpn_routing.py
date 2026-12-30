@@ -609,14 +609,48 @@ def test_interface_ospf_network_schema_requires_full_asa_keyword():
 
 def test_router_ospf_rejects_passive_interface_unsupported_on_asa():
     plugin = RouterOspfPlugin()
-    issues = plugin.validate(
-        {"process_id": 1, "passive_interfaces": ["outside"]}, ValidationContext()
+    schema = plugin.schema()
+    single, multiple = schema["oneOf"]
+    for obj in (single, multiple["items"]):
+        assert "passive_interfaces" not in obj["properties"]
+        assert "passive_interface_default" not in obj["properties"]
+        assert obj["additionalProperties"] is False
+
+    validator = jsonschema.Draft202012Validator(schema)
+    assert validator.is_valid({"process_id": 1})
+    assert validator.is_valid([{"process_id": 1}])
+    for key, value in (
+        ("passive_interfaces", ["outside"]),
+        ("passive_interfaces", []),
+        ("passive_interface_default", True),
+        ("passive_interface_default", False),
+    ):
+        process = {"process_id": 1, key: value}
+        for desired in (process, [process]):
+            assert not validator.is_valid(desired)
+            issues = plugin.validate(desired, ValidationContext())
+            assert any(
+                i.severity == "error" and "passive-interface" in i.message and key in i.message
+                for i in issues
+            )
+
+
+def test_router_ospf_passive_interface_engine_validation_error(tmp_path: Path):
+    devices = tmp_path / "config" / "devices"
+    devices.mkdir(parents=True)
+    data = {
+        "metadata": {"hostname": "fw-01", "ip": "192.0.2.10", "platform": "cisco_asa",
+                     "username": "admin", "password": "documentation-test-value"},
+        "router-ospf": {"process_id": 1, "passive_interfaces": ["outside"]},
+    }
+    (devices / "fw-01.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    report = Engine(tmp_path).validate(host="fw-01")
+    assert not report.valid
+    assert any(
+        i.section == "router-ospf"
+        and "Cisco ASA does not support 'passive-interface'" in i.message
+        for i in report.issues
     )
-    assert any("passive-interface" in i.message for i in issues)
-    issues2 = plugin.validate(
-        {"process_id": 1, "passive_interface_default": True}, ValidationContext()
-    )
-    assert any("passive-interface" in i.message for i in issues2)
 
 
 def test_router_bgp_password_with_encryption_type_prefix_is_not_drift():
