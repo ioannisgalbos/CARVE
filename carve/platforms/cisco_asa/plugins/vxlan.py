@@ -554,6 +554,8 @@ class VxlanPlugin(AsaTier2Plugin):
                     sub.append(f" nameif {item['nameif']}")
                 elif lv.get("nameif"):
                     sub.append(" no nameif")
+                    if item.get("security_level") is None and lv.get("security_level") is not None:
+                        sub.append(" no security-level")
             if "security_level" in item and item["security_level"] != lv.get("security_level"):
                 if item["security_level"] is not None:
                     sub.append(f" security-level {item['security_level']}")
