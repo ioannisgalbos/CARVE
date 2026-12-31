@@ -98,6 +98,10 @@ crypto-pki:
 !!! note "ASA Ephemeral Trustpoint Lines"
     On Cisco ASA, `revocation-check none`, `no id-usage`, and ASA's auto-injected `crl configure` are sent during trustpoint creation but are omitted from `show running-config crypto ca` after authentication. CARVE accounts for this during `plan` and `verify` so authenticated trustpoints report `in_sync: true` without false drift.
 
+## Interface fields that are omitted from YAML
+
+An interface declared with only `name` and `shutdown: true` is shut down, but its live `nameif`, IP address and several other fields are preserved. Set `nameif: null` to remove the name; CARVE also clears its security level with `no security-level`. Set `ip_address: null` to remove the IPv4 address, or use `state: absent` to reset the entire interface. The full behavior is described in [Partial interface management](../user-guide/authoritative-and-confirmations.md#partial-interface-management).
+
 ## Next Steps
 
 - Build a custom Tier-2 plugin in [Writing Tier-2 Plugins & Platforms](../developer/writing-plugins.md).

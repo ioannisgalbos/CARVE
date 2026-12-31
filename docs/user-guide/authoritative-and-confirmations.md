@@ -57,6 +57,44 @@ Four high-impact sections support full add/update/remove lifecycle, where **add 
 
 When a guarded operation is detected without confirmation, `carve plan` fails with a clear list of every guarded item and exact instructions for confirming it. When confirmed, the resulting plan change carries a `CRITICAL` risk flag.
 
+### Partial interface management
+
+The `interface` section as a whole is confirmation-guarded: a configured live interface that is not declared at all is planned for removal or defaulting, unless `prune_unmanaged: false` or `ignore` excludes it. **Within a declared interface, several fields are partially managed.** Keeping a field out of YAML is intentional and lets you manage, for example, only an interface's administrative state.
+
+To shut down an existing interface while keeping its name and addresses:
+
+```yaml
+interface:
+  - name: GigabitEthernet0/2
+    shutdown: true
+```
+
+| Desired YAML | Result |
+||---|
+| `name` and `shutdown: true` only | Shuts the interface down. Keeps the live `nameif`, security level, IP addresses and description. |
+| `nameif: null` | Removes the nameif with `no nameif`. If the interface has a security level, CARVE also sends `no security-level`. |
+| `ip_address: null` | Removes the static IPv4 address with `no ip address`. Set this together with `nameif: null` to remove both. |
+| `state: absent` | Resets the whole physical interface (`clear configure interface <name>`) or deletes a logical interface (`no interface <name>`). Requires confirmation. |
+
+To return a previously named interface to an unnamed, shut-down state:
+
+```yaml
+interface:
+  - name: GigabitEthernet0/2
+    nameif: null
+    ip_address: null
+    description: null
+    shutdown: true
+```
+
+After applying this change, you can remove the `null` fields from YAML and keep only `name` and `shutdown: true`. Include all other live interfaces in the same list, or use `prune_unmanaged: false`, because the examples above show only one interface.
+
+Omitting these fields preserves their live values: `nameif`, `ip_address` (and `dhcp`), `description`, `vlan`, `management_only`, `bridge_group`, `channel_group`, `ipv6_addresses`, LACP and port-channel settings, and per-interface OSPF settings. If `nameif` is declared without `security_level`, CARVE enforces the ASA default security level: 100 for `inside` and 0 for other names, except on tunnel interfaces.
+
+Not every interface field is partial. Omitting `shutdown` means `shutdown: false`, so CARVE enables the interface. Omitting VTI tunnel settings, `policy_route_map`, EIGRP, PIM, IGMP (except `igmp_enabled`) or BFD settings removes or resets those settings. Changing or removing `bridge_group` also temporarily removes the nameif, because ASA requires this; CARVE restores the nameif afterwards if it is declared.
+
+To see how CARVE will treat an interface before applying anything, run `carve plan`. For the full field list, see the [interface reference](../asa-reference/interfaces.md#interface).
+
 ### Confirming in YAML (Recommended for GitOps / PR Review)
 
 Declare top-level `confirm_removals` in the host or environment YAML so confirmations are auditable in pull requests:

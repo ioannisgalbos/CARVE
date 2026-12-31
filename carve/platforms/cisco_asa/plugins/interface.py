@@ -1407,6 +1407,12 @@ class InterfacePlugin(AsaTier2Plugin):
                     _emit(f" no bridge-group {live['bridge_group']}")
 
             if nameif_cleared_for_bg:
+                if (
+                    not want["nameif"]
+                    and want["security_level"] is None
+                    and live.get("security_level") is not None
+                ):
+                    _emit(" no security-level")
                 if want["nameif"]:
                     _emit(f" nameif {want['nameif']}")
                     if want["security_level"] is not None:
@@ -1417,6 +1423,12 @@ class InterfacePlugin(AsaTier2Plugin):
                         _emit(f" nameif {want['nameif']}")
                     elif "nameif" in raw_item:
                         _emit(" no nameif")
+                        # ASA keeps an explicitly configured security level after no nameif.
+                        if (
+                            want["security_level"] is None
+                            and live.get("security_level") is not None
+                        ):
+                            _emit(" no security-level")
 
                 if want["nameif"] and want["security_level"] != live.get("security_level"):
                     if want["security_level"] is not None:

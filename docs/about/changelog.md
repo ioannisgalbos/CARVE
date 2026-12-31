@@ -4,6 +4,8 @@ All notable changes to CARVE are summarized below.
 
 ## Unreleased (Post-`v1.0.0` Docs & GitOps Enhancements)
 
+- **ASA nameif removal:** Removing a nameif now also removes the interface's security level with `no security-level`, so no explicit `security-level` remains. The interface documentation now describes which omitted fields preserve live settings.
+
 - **ASA default MTU:** When `mtu` is managed, CARVE no longer treats an undeclared interface at the ASA default `mtu <nameif> 1500` as drift. Removing a custom MTU from YAML now resets it with `mtu <nameif> 1500`. Removing a nameif drops its MTU changes, and renaming one redirects them to the new name.
 
 - **ASA 9.22 compatibility:** Reviewed Cisco's release notes against all ASA sections and documented the [supported versions](../platforms/cisco-asa-versions.md). Added separate `aaa.authorization_ssh_x509` management, blocked deletion of trustpoints used by `ssh trustpoint sign`, and added a version-dependent warning for VLAN 1 subinterfaces.
