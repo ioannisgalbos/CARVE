@@ -25,6 +25,7 @@ from carve.core.models import (
     secret_placeholder,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_asa_masked,
@@ -175,11 +176,67 @@ def _block_lines_equal(want: list[str], live: list[str]) -> bool:
     return all(secrets_match(want_psks[k], live_psks[k]) for k in want_psks)
 
 
+_TG_ACL_RE = re.compile(
+    r"(?:\baccess-list\s+(\S+)\b|^(?:vpn-filter|split-tunnel-network-list|filter)\s+value\s+(\S+)$)"
+)
+
+
+def _extract_tunnel_group_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, list):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(desired):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        tg_name = str(item.get("name") or f"[{idx}]")
+        for fld in ("general_attributes", "webvpn_attributes", "ipsec_attributes"):
+            for lidx, line in enumerate(item.get(fld) or []):
+                if not isinstance(line, str):
+                    continue
+                m = _TG_ACL_RE.search(line.strip())
+                if m:
+                    acl = m.group(1) or m.group(2)
+                    if acl:
+                        out.append(
+                            ExtractedReference(
+                                value=acl,
+                                item=tg_name,
+                                field=fld,
+                                path=f"[{idx}].{fld}[{lidx}]",
+                            )
+                        )
+    return out
+
+
+def _extract_tunnel_group_gp_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, list):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(desired):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        gp = item.get("default_group_policy")
+        if isinstance(gp, str) and gp and gp not in ("DfltGrpPolicy",):
+            out.append(
+                ExtractedReference(
+                    value=gp,
+                    item=str(item.get("name") or f"[{idx}]"),
+                    field="default_group_policy",
+                    path=f"[{idx}].default_group_policy",
+                )
+            )
+    return out
+
+
 class TunnelGroupPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA tunnel-group configuration."""
 
     name = "tunnel-group"
     depends_on: tuple[str, ...] = ("group-policy", "aaa-server", "ip-local-pool")
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_tunnel_group_acl_refs),
+        FieldReference(target_section="group-policy", extractor=_extract_tunnel_group_gp_refs),
+    )
 
     def __init__(self) -> None:
         super().__init__()

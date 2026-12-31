@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from carve import __version__
 from carve.core.config import ConfigRepository
 from carve.core.dag import DependencyDAG
-from carve.core.errors import CarveError, PlanIntegrityError, SecretError
+from carve.core.errors import CarveError, ConfigError, PlanIntegrityError, SecretError
 from carve.core.models import (
     ApplyResult,
     ChangeAction,
@@ -39,6 +39,7 @@ from carve.core.plugin import (
     ValidationContext,
     default_registry,
 )
+from carve.core.references import validate_cross_references
 from carve.core.secrets import contains_secret_ref, resolver_from_settings
 from carve.transport.session import NetmikoSession, SessionProtocol
 
@@ -237,15 +238,46 @@ class Engine:
                 for issue in plugin.validate(desired, context):
                     issue.host = issue.host or hostname
                     report.issues.append(issue)
+            for issue in validate_cross_references(
+                plugins,
+                device.sections,
+                active_sections=set(wanted) if wanted else None,
+                host=hostname,
+            ):
+                report.issues.append(issue)
         return report.finalize()
 
     # ---------------------------------------------------------------- plan
+    def _check_acl_references(
+        self,
+        device: DeviceConfig,
+        sections: Iterable[str] | None = None,
+    ) -> None:
+        plugins = self._plugins(device, None)
+        wanted = self._filter(sections)
+        issues = validate_cross_references(
+            plugins,
+            device.sections,
+            strict_targets={"access-list"},
+            target_sections={"access-list"},
+            active_sections=set(wanted) if wanted else None,
+            host=device.metadata.hostname,
+        )
+        errors = [i for i in issues if i.severity == "error"]
+        if errors:
+            lines = "\n".join(f"  - {e.message}" for e in errors)
+            raise ConfigError(
+                f"Cross-section ACL reference validation failed for {device.metadata.hostname}:\n"
+                f"{lines}"
+            )
+
     def build_plan(
         self,
         device: DeviceConfig,
         session: SessionProtocol,
         sections: Iterable[str] | None = None,
     ) -> Plan:
+        self._check_acl_references(device, sections)
         platform = device.metadata.platform
         dag = self._dag(platform)
         wanted = self._filter(sections)
@@ -258,7 +290,9 @@ class Engine:
         )
         if dag.sections:
             scope = dag.forward_order(wanted)
-            context = PlanContext(device=device, sections=device.sections)
+            context = PlanContext(
+                device=device, sections=device.sections, active_sections=set(scope)
+            )
             computed: dict[str, SectionPlan] = {}
             for name in scope:
                 plugin = self.registry.get(platform, name)
@@ -309,6 +343,7 @@ class Engine:
         plans = []
         for hostname in self.hosts(env, host):
             device = self._device(hostname)
+            self._check_acl_references(device, sections)
             with self.session_factory(device) as session:
                 plans.append(self.build_plan(device, session, sections))
         return plans

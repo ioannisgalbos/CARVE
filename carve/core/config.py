@@ -52,6 +52,7 @@ DEFAULT_MERGE_BY_KEY: dict[str, str] = {
     "cert-map": "name",
     "interface": "name",
     "access-list": "name",
+    "acls": "name",
     "group-policy": "name",
     "tunnel-group": "name",
     "trustpoints": "name",

@@ -46,6 +46,7 @@ block:
         acl_name:
           type: string
           required: true
+          references: access-list.name
     - id: match_port
       yaml_key: match_ports
       syntax: "match port {protocol} {operator} {port}"

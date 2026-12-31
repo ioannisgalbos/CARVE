@@ -10,6 +10,7 @@ Validates dap.xml XML syntax offline before connecting to the ASA.
 from __future__ import annotations
 
 import hashlib
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -26,6 +27,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_indented_blocks
 from carve.transport.session import SessionProtocol
 
@@ -82,11 +84,51 @@ def _build_record_lines(rec: dict[str, Any]) -> list[str]:
     return lines
 
 
+_DAP_ATTR_ACL_RE = re.compile(r"^network-acl\s+(\S+)$")
+
+
+def _extract_dap_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, rec in enumerate(desired.get("records") or []):
+        if not isinstance(rec, dict) or rec.get("state", "present") == "absent":
+            continue
+        rname = str(rec.get("name") or f"records[{idx}]")
+        for aidx, acl in enumerate(rec.get("network_acls") or []):
+            if isinstance(acl, str) and acl:
+                out.append(
+                    ExtractedReference(
+                        value=acl,
+                        item=rname,
+                        field="network_acls",
+                        path=f"records[{idx}].network_acls[{aidx}]",
+                    )
+                )
+        for lidx, attr in enumerate(rec.get("attributes") or []):
+            if not isinstance(attr, str):
+                continue
+            m = _DAP_ATTR_ACL_RE.match(attr.strip())
+            if m:
+                out.append(
+                    ExtractedReference(
+                        value=m.group(1),
+                        item=rname,
+                        field="attributes",
+                        path=f"records[{idx}].attributes[{lidx}]",
+                    )
+                )
+    return out
+
+
 class DapPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA Dynamic Access Policies (CLI + disk0:/dap.xml)."""
 
     name = "dap"
     depends_on: tuple[str, ...] = ("access-list", "group-policy", "tunnel-group")
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_dap_acl_refs),
+    )
 
     def __init__(self) -> None:
         super().__init__()

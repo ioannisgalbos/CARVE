@@ -25,6 +25,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin
 from carve.transport.session import SessionProtocol
 
@@ -119,6 +120,50 @@ def parse_nat(output: str) -> dict[str, Any]:
     }
 
 
+_NAT_RULE_ACL_RE = re.compile(r"\baccess-list\s+(\S+)\b")
+
+
+def _extract_nat_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for sec in ("before_auto", "after_auto"):
+        for idx, rule in enumerate(desired.get(sec) or []):
+            text = rule if isinstance(rule, str) else ""
+            if not text:
+                continue
+            for m in _NAT_RULE_ACL_RE.finditer(text):
+                out.append(
+                    ExtractedReference(
+                        value=m.group(1),
+                        item=f"{sec}[{idx}]",
+                        field=sec,
+                        path=f"{sec}[{idx}]",
+                    )
+                )
+    return out
+
+
+def _extract_nat_object_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(desired.get("object_nat") or []):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        obj = item.get("object")
+        if isinstance(obj, str) and obj:
+            out.append(
+                ExtractedReference(
+                    value=obj,
+                    item=obj,
+                    field="object",
+                    path=f"object_nat[{idx}].object",
+                )
+            )
+    return out
+
+
 class NatPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA NAT (manual before/after-auto and object auto-NAT)."""
 
@@ -129,6 +174,10 @@ class NatPlugin(AsaTier2Plugin):
         "object-group-network",
         "object-group-service",
         "interface",
+    )
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_nat_acl_refs),
+        FieldReference(target_section="object-network", extractor=_extract_nat_object_refs),
     )
 
     def schema(self) -> dict[str, Any]:

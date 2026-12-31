@@ -21,6 +21,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, is_valid_ipv4
 from carve.transport.session import SessionProtocol
 
@@ -136,11 +137,52 @@ def _negate_attr(line: str) -> str:
     return f"no {line}"
 
 
+_GP_EXTRA_ACL_RE = re.compile(
+    r"^(?:vpn-filter|split-tunnel-network-list|filter)\s+value\s+(\S+)$"
+)
+
+
+def _extract_group_policy_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, list):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(desired):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        gp_name = str(item.get("name") or f"[{idx}]")
+        for fld in ("vpn_filter", "split_tunnel_network_list"):
+            val = item.get(fld)
+            if isinstance(val, str) and val:
+                out.append(
+                    ExtractedReference(
+                        value=val, item=gp_name, field=fld, path=f"[{idx}].{fld}"
+                    )
+                )
+        for fld in ("webvpn", "extra_attributes"):
+            for lidx, line in enumerate(item.get(fld) or []):
+                if not isinstance(line, str):
+                    continue
+                m = _GP_EXTRA_ACL_RE.match(line.strip())
+                if m:
+                    out.append(
+                        ExtractedReference(
+                            value=m.group(1),
+                            item=gp_name,
+                            field=fld,
+                            path=f"[{idx}].{fld}[{lidx}]",
+                        )
+                    )
+    return out
+
+
 class GroupPolicyPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA group-policy configuration."""
 
     name = "group-policy"
     depends_on: tuple[str, ...] = ("access-list", "ip-local-pool")
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_group_policy_acl_refs),
+    )
 
     def schema(self) -> dict[str, Any]:
         return {

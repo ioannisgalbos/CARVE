@@ -264,8 +264,9 @@ def test_access_list_ordered_unordered_and_access_group():
     acl_plugin = reg.get("cisco_asa", "access-list")
     ag_plugin = reg.get("cisco_asa", "access-group")
 
-    live_acls = parse_access_lists(ASA_920_TIER2_FIXTURE)
-    assert len(live_acls["OUTSIDE_IN"]) == 3
+    live_acls_all = parse_access_lists(ASA_920_TIER2_FIXTURE)
+    assert len(live_acls_all["OUTSIDE_IN"]) == 3
+    live_acls = {"OUTSIDE_IN": live_acls_all["OUTSIDE_IN"]}
     live_ags = parse_access_groups(ASA_920_TIER2_FIXTURE)
     assert live_ags == [
         {"access_list": "OUTSIDE_IN", "direction": "in", "interface": "outside", "global": False}

@@ -29,6 +29,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_valid_ipv4,
@@ -247,6 +248,26 @@ def _render_entry_diff(live: dict[str, Any], want: dict[str, Any]) -> list[str]:
     return cmds
 
 
+def _extract_crypto_map_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(desired.get("maps") or []):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        acl = item.get("match_address")
+        if isinstance(acl, str) and acl:
+            out.append(
+                ExtractedReference(
+                    value=acl,
+                    item=f"{item.get('name', '?')} seq {item.get('sequence', '?')}",
+                    field="match_address",
+                    path=f"maps[{idx}].match_address",
+                )
+            )
+    return out
+
+
 class CryptoMapPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA site-to-site crypto maps and interface bindings."""
 
@@ -258,6 +279,9 @@ class CryptoMapPlugin(AsaTier2Plugin):
         "crypto-ikev1",
         "crypto-ikev2",
         "tunnel-group",
+    )
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_crypto_map_acl_refs),
     )
 
     def schema(self) -> dict[str, Any]:
