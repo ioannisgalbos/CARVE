@@ -78,12 +78,53 @@ def _is_mgmt_interface(name: str, cfg: dict[str, Any] | None = None) -> bool:
     return False
 
 
+_CHANNEL_GROUP_RE = re.compile(r"^([1-9]|[1-3][0-9]|4[0-8])\s+mode\s+(active|passive|on)$")
+
+_PORT_CHANNEL_LOAD_BALANCE_METHODS = (
+    "dst-ip",
+    "dst-ip-port",
+    "dst-mac",
+    "dst-port",
+    "src-dst-ip",
+    "src-dst-ip-port",
+    "src-dst-mac",
+    "src-dst-port",
+    "src-ip",
+    "src-ip-port",
+    "src-mac",
+    "src-port",
+    "vlan-dst-ip",
+    "vlan-dst-ip-port",
+    "vlan-src-dst-ip",
+    "vlan-src-dst-ip-port",
+    "vlan-src-ip",
+    "vlan-src-ip-port",
+)
+
+
 def _is_subinterface(name: str) -> bool:
     return "." in name
 
 
 def _is_tunnel_interface(name: str) -> bool:
     return bool(_TUNNEL_RE.match(name.strip()))
+
+
+def _is_bvi(name: str) -> bool:
+    return name.lower().startswith("bvi")
+
+
+def _is_port_channel(name: str) -> bool:
+    return name.lower().startswith("port-channel")
+
+
+def _is_deletable_logical(name: str) -> bool:
+    return (
+        _is_subinterface(name)
+        or _is_tunnel_interface(name)
+        or _is_bvi(name)
+        or _is_port_channel(name)
+    )
 
 
 def _default_iface_state(name: str) -> dict[str, Any]:
@@ -101,7 +142,12 @@ def _default_iface_state(name: str) -> dict[str, Any]:
         "ipv6_addresses": [],
         "management_only": False,
         "shutdown": False,
+        "bridge_group": None,
         "channel_group": None,
+        "lacp_port_priority": None,
+        "lacp_max_bundle": None,
+        "port_channel_min_bundle": None,
+        "port_channel_load_balance": None,
         "ospf_cost": None,
         "ospf_network": None,
         "ospf_hello_interval": None,
@@ -149,7 +195,7 @@ def parse_interfaces(output: str) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     for header, children in parse_indented_blocks(output, "interface "):
         name = header[len("interface ") :].strip()
-        if not name:
+        if not name or name.lower().startswith("vni"):
             continue
         state = _default_iface_state(name)
         for line in children:
@@ -195,8 +241,28 @@ def parse_interfaces(output: str) -> dict[str, dict[str, Any]]:
                 addr = line[len("ipv6 address ") :].strip()
                 if addr not in state["ipv6_addresses"]:
                     state["ipv6_addresses"].append(addr)
+            elif line.startswith("bridge-group "):
+                val = line[len("bridge-group ") :].strip()
+                if val.isdigit():
+                    state["bridge_group"] = int(val)
             elif line.startswith("channel-group "):
                 state["channel_group"] = line[len("channel-group ") :].strip()
+            elif line.startswith("lacp port-priority "):
+                val = line[len("lacp port-priority ") :].strip()
+                if val.isdigit():
+                    state["lacp_port_priority"] = int(val)
+            elif line.startswith("lacp max-bundle "):
+                val = line[len("lacp max-bundle ") :].strip()
+                if val.isdigit():
+                    state["lacp_max_bundle"] = int(val)
+            elif line.startswith("port-channel min-bundle "):
+                val = line[len("port-channel min-bundle ") :].strip()
+                if val.isdigit():
+                    state["port_channel_min_bundle"] = int(val)
+            elif line.startswith("port-channel load-balance "):
+                state["port_channel_load_balance"] = line[
+                    len("port-channel load-balance ") :
+                ].strip()
             elif line.startswith("ospf cost "):
                 val = line[len("ospf cost ") :].strip()
                 if val.isdigit():
@@ -357,6 +423,9 @@ def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> l
         lines.append(f" vlan {cfg['vlan']}")
     if cfg.get("management_only"):
         lines.append(" management-only")
+    # ASA 9.20 requires bridge-group to be configured before nameif.
+    if cfg.get("bridge_group") is not None:
+        lines.append(f" bridge-group {cfg['bridge_group']}")
     if cfg.get("nameif"):
         lines.append(f" nameif {cfg['nameif']}")
     if cfg.get("security_level") is not None:
@@ -374,6 +443,14 @@ def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> l
         lines.append(f" ipv6 address {v6}")
     if cfg.get("channel_group"):
         lines.append(f" channel-group {cfg['channel_group']}")
+    if cfg.get("lacp_port_priority") is not None:
+        lines.append(f" lacp port-priority {cfg['lacp_port_priority']}")
+    if cfg.get("lacp_max_bundle") is not None:
+        lines.append(f" lacp max-bundle {cfg['lacp_max_bundle']}")
+    if cfg.get("port_channel_min_bundle") is not None:
+        lines.append(f" port-channel min-bundle {cfg['port_channel_min_bundle']}")
+    if cfg.get("port_channel_load_balance"):
+        lines.append(f" port-channel load-balance {cfg['port_channel_load_balance']}")
     # VTI
     if cfg.get("tunnel_source_interface"):
         lines.append(f" tunnel source interface {cfg['tunnel_source_interface']}")
@@ -461,7 +538,12 @@ def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> l
         lines.append(f" bfd template {cfg['bfd_template']}")
     if cfg.get("bfd_echo"):
         lines.append(" bfd echo")
-    lines.append(" shutdown" if cfg.get("shutdown") else " no shutdown")
+    # BVI interfaces on Cisco ASA do not support shutdown / no shutdown.
+    if not _is_bvi(cfg["name"]):
+        if cfg.get("shutdown"):
+            lines.append(" shutdown")
+        else:
+            lines.append(" no shutdown")
     return lines
 
 
@@ -524,6 +606,11 @@ class InterfacePlugin(AsaTier2Plugin):
             target_section="route-map",
             extractor=lambda desired: InterfacePlugin._extract_route_map_refs(desired),
         ),
+        FieldReference(
+            target_section="interface",
+            target_field="name",
+            extractor=lambda desired: InterfacePlugin._extract_bridge_group_bvi_refs(desired),
+        ),
     )
 
     def __init__(self) -> None:
@@ -552,7 +639,23 @@ class InterfacePlugin(AsaTier2Plugin):
                     "ipv6_addresses": {"type": "array", "items": {"type": "string"}},
                     "management_only": {"type": "boolean"},
                     "shutdown": {"type": "boolean"},
+                    "bridge_group": {"type": ["integer", "null"], "minimum": 1, "maximum": 250},
                     "channel_group": {"type": ["string", "null"]},
+                    "lacp_port_priority": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 65535,
+                    },
+                    "lacp_max_bundle": {"type": ["integer", "null"], "minimum": 1, "maximum": 16},
+                    "port_channel_min_bundle": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 16,
+                    },
+                    "port_channel_load_balance": {
+                        "type": ["string", "null"],
+                        "enum": [*_PORT_CHANNEL_LOAD_BALANCE_METHODS, None],
+                    },
                     "ospf_cost": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
                     "ospf_network": {
                         "type": ["string", "null"],
@@ -712,6 +815,25 @@ class InterfacePlugin(AsaTier2Plugin):
             "title": "CARVE Cisco ASA interface section",
             "oneOf": [if_array, if_mapping],
         }
+
+    @staticmethod
+    def _extract_bridge_group_bvi_refs(desired: Any) -> list[ExtractedReference]:
+        refs: list[ExtractedReference] = []
+        items, _, _ = unpack_authoritative(desired, "interfaces")
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict) or item.get("state", "present") == "absent":
+                continue
+            bg = item.get("bridge_group")
+            if isinstance(bg, int) and not isinstance(bg, bool):
+                refs.append(
+                    ExtractedReference(
+                        value=f"BVI{bg}",
+                        item=str(item.get("name") or f"interface[{idx}]"),
+                        field="bridge_group",
+                        path=f"[{idx}].bridge_group",
+                    )
+                )
+        return refs
 
     @staticmethod
     def _extract_route_map_refs(desired: Any) -> list[ExtractedReference]:
@@ -951,6 +1073,69 @@ class InterfacePlugin(AsaTier2Plugin):
                             message=f"Invalid EIGRP summary mask: {s.get('mask')!r}",
                         )
                     )
+
+            bg = item.get("bridge_group")
+            if bg is not None:
+                if _is_mgmt_interface(name, item) or _is_bvi(name):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].bridge_group",
+                            message=f"bridge_group is not allowed on {name}",
+                        )
+                    )
+                if ip_addr or dhcp:
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].bridge_group",
+                            message="Bridge-group member interfaces cannot carry an IP address",
+                        )
+                    )
+
+            if _is_bvi(name) and (nameif or sec is not None):
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}]",
+                        message=f"BVI interface {name} does not accept nameif or security_level",
+                    )
+                )
+            if _is_bvi(name) and item.get("shutdown") is True:
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}].shutdown",
+                        message=f"BVI interface {name} does not support shutdown on Cisco ASA",
+                    )
+                )
+
+            cg = item.get("channel_group")
+            if cg is not None and not _CHANNEL_GROUP_RE.match(str(cg)):
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}].channel_group",
+                        message=(
+                            f"Invalid channel_group {cg!r}; expected "
+                            "'<1-48> mode <active|passive|on>'"
+                        ),
+                    )
+                )
+
+            for pc_field in (
+                "lacp_max_bundle",
+                "port_channel_min_bundle",
+                "port_channel_load_balance",
+            ):
+                if item.get(pc_field) is not None and not _is_port_channel(name):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].{pc_field}",
+                            message=f"{pc_field} is only valid on Port-channel interfaces",
+                        )
+                    )
         return issues
 
     def fetch(self, session: SessionProtocol) -> dict[str, dict[str, Any]]:
@@ -1060,7 +1245,12 @@ class InterfacePlugin(AsaTier2Plugin):
                     "ipv6_addresses": sorted(raw_item.get("ipv6_addresses") or []),
                     "management_only": bool(raw_item.get("management_only", False)),
                     "shutdown": bool(raw_item.get("shutdown", False)),
+                    "bridge_group": raw_item.get("bridge_group"),
                     "channel_group": raw_item.get("channel_group"),
+                    "lacp_port_priority": raw_item.get("lacp_port_priority"),
+                    "lacp_max_bundle": raw_item.get("lacp_max_bundle"),
+                    "port_channel_min_bundle": raw_item.get("port_channel_min_bundle"),
+                    "port_channel_load_balance": raw_item.get("port_channel_load_balance"),
                     "ospf_cost": raw_item.get("ospf_cost"),
                     "ospf_network": raw_item.get("ospf_network"),
                     "ospf_hello_interval": raw_item.get("ospf_hello_interval"),
@@ -1171,15 +1361,35 @@ class InterfacePlugin(AsaTier2Plugin):
                 elif "management_only" in raw_item:
                     _emit(" no management-only")
 
-            if want["nameif"] != live.get("nameif"):
+            bg_changing = "bridge_group" in raw_item and want["bridge_group"] != live.get(
+                "bridge_group"
+            )
+            nameif_cleared_for_bg = False
+            if bg_changing:
+                # ASA 9.20 rejects changing or removing bridge-group while nameif is set.
+                if live.get("nameif"):
+                    _emit(" no nameif")
+                    nameif_cleared_for_bg = True
+                if want["bridge_group"] is not None:
+                    _emit(f" bridge-group {want['bridge_group']}")
+                elif live.get("bridge_group") is not None:
+                    _emit(f" no bridge-group {live['bridge_group']}")
+
+            if nameif_cleared_for_bg:
                 if want["nameif"]:
                     _emit(f" nameif {want['nameif']}")
-                elif "nameif" in raw_item:
-                    _emit(" no nameif")
+                    if want["security_level"] is not None:
+                        _emit(f" security-level {want['security_level']}")
+            else:
+                if want["nameif"] != live.get("nameif"):
+                    if want["nameif"]:
+                        _emit(f" nameif {want['nameif']}")
+                    elif "nameif" in raw_item:
+                        _emit(" no nameif")
 
-            if want["nameif"] and want["security_level"] != live.get("security_level"):
-                if want["security_level"] is not None:
-                    _emit(f" security-level {want['security_level']}")
+                if want["nameif"] and want["security_level"] != live.get("security_level"):
+                    if want["security_level"] is not None:
+                        _emit(f" security-level {want['security_level']}")
 
             live_ip = (
                 live.get("ip_address"),
@@ -1284,6 +1494,20 @@ class InterfacePlugin(AsaTier2Plugin):
                     _emit(f" policy-route route-map {want['policy_route_map']}")
 
             # OSPF per-interface
+            for field, cli_kw in (
+                ("lacp_port_priority", "lacp port-priority"),
+                ("lacp_max_bundle", "lacp max-bundle"),
+                ("port_channel_min_bundle", "port-channel min-bundle"),
+                ("port_channel_load_balance", "port-channel load-balance"),
+            ):
+                if field not in raw_item:
+                    continue
+                if want[field] != live.get(field):
+                    if want[field] is not None:
+                        sub_cmds.append(f" {cli_kw} {want[field]}")
+                    elif live.get(field) is not None:
+                        sub_cmds.append(f" no {cli_kw}")
+
             for field, cli_kw in (
                 ("ospf_cost", "ospf cost"),
                 ("ospf_network", "ospf network"),
@@ -1454,7 +1678,7 @@ class InterfacePlugin(AsaTier2Plugin):
             if want["bfd_echo"] != bool(live.get("bfd_echo")):
                 _emit(" bfd echo" if want["bfd_echo"] else " no bfd echo")
 
-            if want["shutdown"] != bool(live.get("shutdown")):
+            if not _is_bvi(name) and want["shutdown"] != bool(live.get("shutdown")):
                 _emit(" shutdown" if want["shutdown"] else " no shutdown")
 
             if not sub_cmds:
@@ -1551,7 +1775,12 @@ class InterfacePlugin(AsaTier2Plugin):
                 "ip_address",
                 "netmask",
                 "standby_ip",
+                "bridge_group",
                 "channel_group",
+                "lacp_port_priority",
+                "lacp_max_bundle",
+                "port_channel_min_bundle",
+                "port_channel_load_balance",
                 "ospf_cost",
                 "ospf_network",
                 "ospf_hello_interval",

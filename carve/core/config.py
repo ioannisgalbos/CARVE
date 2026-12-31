@@ -60,6 +60,9 @@ DEFAULT_MERGE_BY_KEY: dict[str, str] = {
     "trustpoints": "name",
     "records": "name",
     "object_nat": "object",
+    "contexts": "name",
+    "classes": "name",
+    "vni_interfaces": "id",
 }
 
 

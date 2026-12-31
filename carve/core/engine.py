@@ -64,6 +64,7 @@ def default_session_factory(device: DeviceConfig) -> SessionProtocol:
         password=meta.password,
         enable_password=meta.enable_password,
         device_type=platform_type,
+        context=meta.context,
     )
 
 

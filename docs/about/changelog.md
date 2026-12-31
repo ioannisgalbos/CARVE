@@ -21,6 +21,13 @@ All notable changes to CARVE are summarized below.
 
 - **Authoritative sections & reference safety:** Made `access-list`, `access-group`, `group-policy`, `tunnel-group`, and `dap` authoritative by default with `prune_unmanaged: false` / `ignore` opt-outs, ASA built-in exclusions (`DfltGrpPolicy`, `DefaultL2LGroup`, `DefaultRAGroup`, `DefaultWEBVPNGroup`, `DfltAccessPolicy`), generic cross-section reference validation (`carve/core/references.py`), and device-side running-config reference checks.
 - **Confirmation-guarded service-affecting lifecycle:** Added reusable confirmation infrastructure (`carve/core/confirmations.py`, top-level `confirm_removals`, per-section `confirm_remove`, CLI `--confirm SECTION:ITEM`, MCP `confirm_removals`, and stale confirmation warnings) for `interface` (with management/SSH interface hard-block), `nat` (`object_nat`), `crypto-pki` (with referenced-trustpoint hard-block), and `failover`.
+- **ASA Modes, Multiple Contexts, Clustering, EtherChannel & VXLAN (Batch B):**
+  - Added `device-mode` Tier-2 plugin (verify-only by default for `routed`/`transparent` and `single`/`multiple` modes; destructive mode switches gated behind `allow_mode_switch: true` with `CRITICAL` risk flags).
+  - Added `multi-context` Tier-2 plugin (system-context `admin-context`, resource `class`, and `context` management) plus `metadata.context` and `SessionProtocol.changeto_context()` for per-context targeting.
+  - Extended `interface` Tier-2 plugin with transparent-mode `bridge_group` and `BVI` lifecycle, plus EtherChannel `Port-channel` attributes (`lacp_max_bundle`, `port_channel_min_bundle`, `port_channel_load_balance`) and member `lacp_port_priority`; added `lacp` Tier-1 spec (`lacp system-priority`).
+  - Added `cluster` Tier-2 plugin (`cluster group`, plan-only by default behind `allow_apply: true`, masked secret key, `CRITICAL` disruption flags).
+  - Added `vxlan` Tier-2 plugin (`vxlan port`, `nve 1`, `interface vni<N>`) with acyclic DAG ordering (`interface` -> `vxlan` -> `cluster`) and raw-CLI ownership rules.
+  - Added design & operator runbook (`docs/platforms/cisco-asa-modes-ha.md`) and updated the generated ASA Configuration Reference to 65 sections (60 → 65 after Batch A). Live-tested `device-mode` (verify-only), `vxlan`, and `interface` BVI + `bridge_group` on ASA 9.20(4)54 (`asav-staging`) with 0-drift re-plan and import round-trip; fixed 4 ASA 9.20 live quirks (`lacp` `show running-config` on ASAv, hidden default `vxlan port 4789`, BVI rejecting `shutdown`/`no shutdown`, and `bridge-group` requiring `no nameif` before changing and ordering before `nameif`).
 
 ## `v1.0.0` — Cisco ASA Complete MVP
 

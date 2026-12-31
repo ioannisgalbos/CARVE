@@ -12,7 +12,7 @@ Some ASA behaviour cannot be derived from CLI syntax alone:
 
 These sections get dedicated Tier-2 plugins that still implement the same `SectionPlugin` interface and export JSON Schemas.
 
-## Built-In Safety Rails (23 Tier-2 Plugins)
+## Built-In Safety Rails (27 Tier-2 Plugins)
 
 | Plugin | Why Tier 2? | Key Safety Rails |
 |---|---|---|

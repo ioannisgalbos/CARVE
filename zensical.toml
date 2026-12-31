@@ -42,7 +42,7 @@ nav = [
     { "Remote-Access VPN" = "asa-reference/remote-access-vpn.md" },
     { "Site-to-Site VPN" = "asa-reference/site-to-site-vpn.md" },
     { "PKI & Certificates" = "asa-reference/pki.md" },
-    { "High Availability (Failover)" = "asa-reference/high-availability.md" },
+    { "High Availability, Modes & Contexts" = "asa-reference/high-availability.md" },
     { "System Image (Boot & ASDM)" = "asa-reference/system-image.md" },
     { "Raw CLI Base Layer" = "asa-reference/raw-cli.md" },
   ] },

@@ -4,7 +4,7 @@
 
 Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-interface OSPF tuning, interface MTU, and same-security-traffic rules.
 
-**Sections on this page (3):** [`interface`](#interface), [`mtu`](#mtu), [`same-security-traffic`](#same-security-traffic)
+**Sections on this page (5):** [`interface`](#interface), [`mtu`](#mtu), [`same-security-traffic`](#same-security-traffic), [`lacp`](#lacp), [`vxlan`](#vxlan)
 
 !!! tip "Task recipes"
     - [Add an interface and run OSPF on it](recipes.md#recipe-2-add-an-interface-and-run-ospf-on-it)
@@ -42,7 +42,12 @@ Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-int
 | `interfaces[].ipv6_addresses` | list[string] | No | — | Configuration field `interfaces[].ipv6_addresses` | — |
 | `interfaces[].management_only` | boolean | No | — | Configuration field `interfaces[].management_only` | — |
 | `interfaces[].shutdown` | boolean | No | — | Configuration field `interfaces[].shutdown` | — |
+| `interfaces[].bridge_group` | integer | No | — | Configuration field `interfaces[].bridge_group` | — |
 | `interfaces[].channel_group` | string | No | — | Configuration field `interfaces[].channel_group` | — |
+| `interfaces[].lacp_port_priority` | integer | No | — | Configuration field `interfaces[].lacp_port_priority` | — |
+| `interfaces[].lacp_max_bundle` | integer | No | — | Configuration field `interfaces[].lacp_max_bundle` | — |
+| `interfaces[].port_channel_min_bundle` | integer | No | — | Configuration field `interfaces[].port_channel_min_bundle` | — |
+| `interfaces[].port_channel_load_balance` | string (`dst-ip`, `dst-ip-port`, `dst-mac`, `dst-port`, `src-dst-ip`, `src-dst-ip-port`, ...) | No | — | Configuration field `interfaces[].port_channel_load_balance` | — |
 | `interfaces[].ospf_cost` | integer | No | — | Configuration field `interfaces[].ospf_cost` | — |
 | `interfaces[].ospf_network` | string (`point-to-point non-broadcast`) | No | — | Configuration field `interfaces[].ospf_network` | — |
 | `interfaces[].ospf_hello_interval` | integer | No | — | Configuration field `interfaces[].ospf_hello_interval` | — |
@@ -158,7 +163,7 @@ exit
 ### Related sections & dependencies
 
 - **Applies after (dependencies):** None (no prerequisite sections)
-- **Depended on by:** [`aaa-server`](remote-access-vpn.md#aaa-server), [`access-group`](access-control.md#access-group), [`access-list`](access-control.md#access-list), [`crypto-ikev1`](site-to-site-vpn.md#crypto-ikev1), [`crypto-ikev2`](site-to-site-vpn.md#crypto-ikev2), [`crypto-map`](site-to-site-vpn.md#crypto-map), [`crypto-pki`](pki.md#crypto-pki), [`dhcpd`](dhcp.md#dhcpd), [`dhcprelay`](dhcp.md#dhcprelay), [`dns`](system-day0.md#dns), [`failover`](high-availability.md#failover), [`fragment`](system-day0.md#fragment), [`http`](management-access.md#http), [`icmp`](management-access.md#icmp), [`ipv6-route`](routing.md#ipv6-route), [`logging`](management-access.md#logging), [`mtu`](interfaces.md#mtu), [`multicast-routing`](routing.md#multicast-routing), [`nat`](nat.md#nat), [`ntp`](system-day0.md#ntp), [`priority-queue`](access-control.md#priority-queue), [`route`](routing.md#route), [`router-bgp`](routing.md#router-bgp), [`router-eigrp`](routing.md#router-eigrp), [`router-ospf`](routing.md#router-ospf), [`service-policy`](access-control.md#service-policy), [`snmp`](management-access.md#snmp), [`ssh`](management-access.md#ssh), [`sysopt`](system-day0.md#sysopt), [`webvpn`](remote-access-vpn.md#webvpn)
+- **Depended on by:** [`aaa-server`](remote-access-vpn.md#aaa-server), [`access-group`](access-control.md#access-group), [`access-list`](access-control.md#access-list), [`cluster`](high-availability.md#cluster), [`crypto-ikev1`](site-to-site-vpn.md#crypto-ikev1), [`crypto-ikev2`](site-to-site-vpn.md#crypto-ikev2), [`crypto-map`](site-to-site-vpn.md#crypto-map), [`crypto-pki`](pki.md#crypto-pki), [`dhcpd`](dhcp.md#dhcpd), [`dhcprelay`](dhcp.md#dhcprelay), [`dns`](system-day0.md#dns), [`failover`](high-availability.md#failover), [`fragment`](system-day0.md#fragment), [`http`](management-access.md#http), [`icmp`](management-access.md#icmp), [`ipv6-route`](routing.md#ipv6-route), [`logging`](management-access.md#logging), [`mtu`](interfaces.md#mtu), [`multi-context`](high-availability.md#multi-context), [`multicast-routing`](routing.md#multicast-routing), [`nat`](nat.md#nat), [`ntp`](system-day0.md#ntp), [`priority-queue`](access-control.md#priority-queue), [`route`](routing.md#route), [`router-bgp`](routing.md#router-bgp), [`router-eigrp`](routing.md#router-eigrp), [`router-ospf`](routing.md#router-ospf), [`service-policy`](access-control.md#service-policy), [`snmp`](management-access.md#snmp), [`ssh`](management-access.md#ssh), [`sysopt`](system-day0.md#sysopt), [`vxlan`](interfaces.md#vxlan), [`webvpn`](remote-access-vpn.md#webvpn)
 
 ### Official Cisco documentation
 
@@ -292,5 +297,175 @@ same-security-traffic permit intra-interface
 ### Official Cisco documentation
 
 - [ASA 9.20 General Config: Routed and Transparent Mode Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-routed-tfw.html)
+
+---
+
+## `lacp` {#lacp}
+
+**Tier:** Tier 1 (Declarative YAML Spec)
+
+**Purpose:** Configures the global LACP system priority used when negotiating EtherChannel bundles with upstream switches.
+
+### Where it goes
+
+- **Top-level YAML key:** `lacp:`
+- **Typical layer:** `config/devices/<hostname>.yaml` or `config/groups/<group>.yaml`.
+- **Placement & relationships:** Top-level `lacp:` mapping. Per-member `channel_group` / `lacp_port_priority` and per-Port-channel `lacp_max_bundle` / `port_channel_min_bundle` / `port_channel_load_balance` live on each entry under `interface:`.
+
+### Fields
+
+| Field | Type | Required | Default | Description | ASA CLI |
+|---|---|---|---|---|---|
+| `system_priority` | integer | No | — | Maps to `lacp system-priority {priority}` | `lacp system-priority {priority}` |
+
+### Minimal example
+
+```yaml
+lacp:
+  system_priority:
+    priority: 32768
+```
+
+### Typical real-world example
+
+```yaml
+lacp:
+  system_priority:
+    priority: 12345
+```
+
+### Generated ASA CLI (from typical example)
+
+```text
+lacp system-priority 12345
+```
+
+### Removal behaviour & risk flags
+
+- **Removal:** Setting `system_priority: null` or omitting the command negates `no lacp system-priority` (restoring the ASA default of 32768).
+- **Risk flags:** Changing LACP system priority can trigger EtherChannel re-negotiation and brief link flaps.
+
+### ASA quirks & gotchas
+
+- **ASA Virtual (ASAv) support:** EtherChannels and LACP are **not supported on ASAv** (any hypervisor or entitlement). Hardware ASA / Firepower appliances only.
+
+### Related sections & dependencies
+
+- **Applies after (dependencies):** None (no prerequisite sections)
+- **Depended on by:** None
+
+### Official Cisco documentation
+
+- [ASA 9.20 General Config: EtherChannel Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-echannel.html)
+- [ASA Virtual 9.20 Getting Started Guide: Guidelines & Unsupported Features](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/asav/getting-started/asa-virtual-920-gsg/asav_intro.html)
+
+---
+
+## `vxlan` {#vxlan}
+
+**Tier:** Tier 2 (Specialized Plugin)
+
+**Purpose:** Configures VXLAN overlay networking on the ASA: global UDP port (`vxlan port`), VTEP NVE instance (`nve 1`), and VNI interfaces (`interface vni<N>`).
+
+### Where it goes
+
+- **Top-level YAML key:** `vxlan:`
+- **Typical layer:** `config/devices/<hostname>.yaml` (VTEP source interface, peer/multicast, and VNI segments).
+- **Placement & relationships:** Top-level `vxlan:` mapping. CARVE's DAG always applies `interface` before `vxlan` (so the `source_interface` nameif exists) and `vxlan` before `cluster` (so VXLAN cluster control links exist). `InterfacePlugin` skips `vni*` interfaces so there is zero overlap.
+
+### Fields
+
+| Field | Type | Required | Default | Description | ASA CLI |
+|---|---|---|---|---|---|
+| `port` | integer | No | — | Global VXLAN UDP destination port (1024–65535; default 4789) | `vxlan port <port>` |
+| `nve` | object | No | — | VTEP NVE instance configuration (`nve 1`) | `nve 1` |
+| `vni_interfaces` | list[object] | No | — | VNI logical interfaces (`interface vni<N>`) | `interface vni<N>` |
+| `vni_interfaces[].id` | integer | Yes | — | Internal VNI interface ID (1–10000) | `interface vni<id>` |
+| `vni_interfaces[].state` | string (`present`, `absent`) | No | — | `present` (default) or `absent` (`no interface vni<id>`) | `no interface vni<id>` |
+| `vni_interfaces[].description` | string | No | — | Interface description | `description <text>` |
+| `vni_interfaces[].segment_id` | integer | No | — | 24-bit VXLAN Network Identifier (1–16777215) | `segment-id <id>` |
+| `vni_interfaces[].vtep_nve` | integer (`1`) | No | — | Associated VTEP NVE instance (`1`) | `vtep-nve 1` |
+| `vni_interfaces[].nameif` | string | No | — | Logical interface nameif | `nameif <name>` |
+| `vni_interfaces[].security_level` | integer | No | — | Security level (0–100) | `security-level <0-100>` |
+| `vni_interfaces[].ip_address` | string | No | — | IPv4 address for routed VNI interface | `ip address <ip> <mask>` |
+| `vni_interfaces[].netmask` | string | No | — | IPv4 subnet mask | `ip address <ip> <mask>` |
+| `vni_interfaces[].standby_ip` | string | No | — | Standby IPv4 address for HA failover | `... standby <ip>` |
+| `vni_interfaces[].bridge_group` | integer | No | — | Bridge group ID (1–250) for transparent VXLAN gateway | `bridge-group <1-250>` |
+| `vni_interfaces[].shutdown` | boolean | No | — | Administrative shutdown state (`false` = `no shutdown`) | `shutdown / no shutdown` |
+| `confirm_remove` | list[string] | No | — | Configuration field `confirm_remove` | — |
+
+### Minimal example
+
+```yaml
+vxlan:
+  nve:
+    id: 1
+    encapsulation: vxlan
+    source_interface: outside
+```
+
+### Typical real-world example
+
+```yaml
+vxlan:
+  port: 5678
+  nve:
+    id: 1
+    encapsulation: vxlan
+    source_interface: outside
+    peer_ip: 198.51.100.20
+    mcast_group: 239.1.1.1
+  vni_interfaces:
+  - id: 1
+    description: Tenant A VXLAN segment
+    segment_id: 10000
+    vtep_nve: 1
+    nameif: vxlan-tenant-a
+    security_level: 50
+    ip_address: 192.0.2.1
+    netmask: 255.255.255.0
+    shutdown: false
+```
+
+### Generated ASA CLI (from typical example)
+
+```text
+vxlan port 5678
+nve 1
+ encapsulation vxlan
+ source-interface outside
+ peer ip 198.51.100.20
+ mcast-group 239.1.1.1
+exit
+interface vni1
+ description Tenant A VXLAN segment
+ segment-id 10000
+ vtep-nve 1
+ nameif vxlan-tenant-a
+ security-level 50
+ ip address 192.0.2.1 255.255.255.0
+exit
+```
+
+### Removal behaviour & risk flags
+
+- **Removal:** Set `state: absent` on `nve` (`no nve 1`) or on a `vni_interfaces` entry (`no interface vni<N>`), or `port: null` (`no vxlan port`).
+- **Risk flags:** Raises **`VXLAN_DISRUPTION` (high)** when changing `vxlan port`, deleting `nve 1`, or deleting an `interface vni<N>`.
+
+### ASA quirks & gotchas
+
+- **ASA Virtual (ASAv) support:** Fully supported on ASAv (KVM, VMware ESXi, AWS, Azure, Hyper-V), including as the required cluster control link on ASAv private-cloud clusters.
+- ASA automatically raises the VTEP source interface MTU to at least 1554 bytes (IPv4) or 1574 bytes (IPv6); larger overlay MTUs on ASAv require jumbo frame reservation.
+
+### Related sections & dependencies
+
+- **Applies after (dependencies):** [`interface`](interfaces.md#interface)
+- **Depended on by:** [`cluster`](high-availability.md#cluster)
+
+### Official Cisco documentation
+
+- [ASA 9.20 General Config: VXLAN Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-vxlan.html)
+- [Deploy a Cluster for the ASA Virtual for the Private Cloud](https://www.cisco.com/c/en/us/td/docs/security/asa/special/cluster-asav/asav-cluster.html)
+- [ASA Virtual 9.20 Getting Started Guide: Guidelines & Unsupported Features](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/asav/getting-started/asa-virtual-920-gsg/asav_intro.html)
 
 ---

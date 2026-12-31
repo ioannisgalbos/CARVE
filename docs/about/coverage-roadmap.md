@@ -1,6 +1,6 @@
 # Coverage Roadmap: Common Features First, Then More Platforms
 
-CARVE `v1.0.0` manages **60 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 36 declarative Tier-1 specs, and 23 Tier-2 plugins (Phases 1, 2 and 3 complete). That covers bringing a fresh ASA to a working baseline and running a firewall and remote-access VPN day to day, while leaving rarely used or specialised areas for later phases.
+CARVE `v1.0.0` manages **65 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 37 declarative Tier-1 specs, and 27 Tier-2 plugins (Phases 1–3 plus Routing/VTI/QoS and Modes/HA/EtherChannel/VXLAN). That covers bringing a fresh ASA to a working baseline and running a firewall, dynamic routing, VPN, clustering, and VXLAN day to day, while leaving rarely used or specialised areas for later phases.
 
 This page sets out how CARVE grows from here:
 
@@ -131,13 +131,15 @@ The matrix lists each feature with its status, CARVE section (linked to the full
 | EIGRP | Later | – | [EIGRP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html) |
 | Policy-based routing | Later | – | [Policy Based Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-policy-based.html) |
 | Virtual tunnel interfaces | Later | – | [Virtual Tunnel Interface](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-vti.html) |
-| Multiple context mode | Later | – | [Multiple Context Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-contexts.html) |
-| Clustering | Later | – | [ASA Cluster for the ASA Virtual](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-cluster-asav.html) |
+| Multiple context mode | Done | [`device-mode`](../asa-reference/high-availability.md#device-mode), [`multi-context`](../asa-reference/high-availability.md#multi-context) (Tier 2) + `metadata.context` | [Multiple Context Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-contexts.html) |
+| Clustering | Done | [`cluster`](../asa-reference/high-availability.md#cluster) (Tier 2, plan-only default) | [ASA Cluster](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-cluster.html) |
 | Rare inspection engines (GTP, Diameter, SCTP, M3UA, ...) | Later | – | [Inspection for Mobile Networks](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/inspect-mobile.html) |
 | QoS (priority queue, policing, shaping) | Later | – | [Quality of Service](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-qos.html) |
 | Multicast routing | Later | – | [Multicast Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-multicast.html) |
-| Transparent firewall mode | Later | – | [Transparent or Routed Firewall Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/intro-fw.html) |
-| EtherChannel, VXLAN, BFD | Later | – | [EtherChannel Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-echannel.html) |
+| Transparent firewall mode | Done | [`device-mode`](../asa-reference/high-availability.md#device-mode), [`interface`](../asa-reference/interfaces.md#interface) (`BVI`, `bridge_group`) | [Transparent or Routed Firewall Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/intro-fw.html) |
+| EtherChannel & LACP | Done | [`interface`](../asa-reference/interfaces.md#interface) (`Port-channel`), [`lacp`](../asa-reference/interfaces.md#lacp) (Tier 1) | [EtherChannel Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-echannel.html) |
+| VXLAN (`nve`, `vni`) | Done | [`vxlan`](../asa-reference/interfaces.md#vxlan) (Tier 2) | [VXLAN Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-vxlan.html) |
+| BFD | Later | – | [BFD](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-ospf.html) |
 
 ### 4.2 YAML Examples: Features Available Today
 
@@ -632,11 +634,11 @@ This is a short, factual comparison of how each tool approaches network configur
 
 | Area | Ansible | Salt | CARVE |
 |---|---|---|---|
-| **Cisco ASA** | The `cisco.asa` collection provides `asa_config` (manages configuration sections given as CLI lines), `asa_acls`, `asa_ogs`, `asa_facts` and `asa_command`. Its documentation says the collection "has been deprecated and will be removed from Ansible 12", and the current collection index says it "has been removed from Ansible 12" (it can still be installed manually from Galaxy). | No ASA-specific module. ASA can be reached through SSH-based proxy minions and configuration templates. | 60 ASA sections (36 Tier-1 specs + 23 Tier-2 plugins with structured YAML, validation and JSON Schema, plus Tier-0 `raw` base layer for any remaining CLI line). |
+| **Cisco ASA** | The `cisco.asa` collection provides `asa_config` (manages configuration sections given as CLI lines), `asa_acls`, `asa_ogs`, `asa_facts` and `asa_command`. Its documentation says the collection "has been deprecated and will be removed from Ansible 12", and the current collection index says it "has been removed from Ansible 12" (it can still be installed manually from Galaxy). | No ASA-specific module. ASA can be reached through SSH-based proxy minions and configuration templates. | 65 ASA sections (37 Tier-1 specs + 27 Tier-2 plugins with structured YAML, validation and JSON Schema, plus Tier-0 `raw` base layer for any remaining CLI line). |
 | **Cisco IOS / IOS-XE** | The `cisco.ios` collection has resource modules for many common features (interfaces, VLANs, ACLs, static routes, OSPF, BGP, NTP, SNMP, logging, users, route maps, prefix lists and more), plus `ios_config` for CLI lines. | Through NAPALM (IOS driver) or Netmiko. | Not implemented yet; placeholder platform (Phase 4). |
 | **Model** | Resource modules support `merged`, `replaced`, `overridden` and other states, and can report or apply the difference. `ios_config` and `asa_config` work with CLI lines. | `netconfig.managed` loads configuration from templates (Jinja) and can merge or replace; `test=True` gives a dry run. | Desired state per section in YAML. `plan` shows the exact CLI diff, `apply` executes a reviewed, hash-locked plan, and `verify` reports drift. |
 | **Safety** | Check mode and diff mode; the resource module documentation warns that `overridden` can remove management access. | Dry run with `test=True`; commit confirmed on platforms that support it. | Pre-deploy snapshot on the device, risk flags (`MGMT_INTERFACE`, `ACL_REORDER`, `NAT_REORDER`, `REQUIRES_RELOAD`, `FAILOVER_CHANGE`, ...), two-phase dependency order, verified `write memory`. |
-| **Brownfield import** | `*_facts` modules can gather structured facts for resources that have resource modules. | Not a built-in onboarding workflow. | `carve import` turns live configuration into schema-valid YAML for all 60 ASA sections (capturing unmodelled lines in `raw`). |
+| **Brownfield import** | `*_facts` modules can gather structured facts for resources that have resource modules. | Not a built-in onboarding workflow. | `carve import` turns live configuration into schema-valid YAML for all 65 ASA sections (capturing unmodelled lines in `raw`). |
 | **Secrets** | Ansible Vault. | Pillar and GPG renderers. | `{{ secret:<KEY> }}` from `env`, `sops`, `vault` or `gpg`, with automatic redaction. |
 | **AI / GitOps** | Through external tooling. | Through external tooling. | Optional MCP server with read-only tools, plan-hash approval for apply, and opt-in GitOps tools for pull requests and deploys. |
 

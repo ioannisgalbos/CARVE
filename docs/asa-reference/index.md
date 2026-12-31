@@ -2,7 +2,7 @@
 
 # Cisco ASA Configuration Reference
 
-This reference documents all **60 Cisco ASA configuration sections** supported by CARVE (1 Tier-0 raw-CLI base layer, 36 Tier-1 declarative YAML specs, and 23 Tier-2 plugins), organised in the same order as Cisco's official ASA 9.20 CLI Configuration Guides.
+This reference documents all **65 Cisco ASA configuration sections** supported by CARVE (1 Tier-0 raw-CLI base layer, 37 Tier-1 declarative YAML specs, and 27 Tier-2 plugins), organised in the same order as Cisco's official ASA 9.20 CLI Configuration Guides.
 
 For every section you will find:
 
@@ -38,7 +38,7 @@ See [Layering & Merging](../user-guide/layering.md) and [Config Repository Layou
 |---|---|---|
 | **System & Day-0 Settings** (11) | [`hostname`](system-day0.md#hostname), [`clock`](system-day0.md#clock), [`banner`](system-day0.md#banner), [`username`](system-day0.md#username), [`aaa`](system-day0.md#aaa), [`sysopt`](system-day0.md#sysopt), [`fragment`](system-day0.md#fragment), [`threat-detection`](system-day0.md#threat-detection), [`timeout`](system-day0.md#timeout), [`dns`](system-day0.md#dns), [`ntp`](system-day0.md#ntp) | [System & Day-0 Settings](system-day0.md) |
 | **Management Access & Monitoring** (6) | [`ssh`](management-access.md#ssh), [`http`](management-access.md#http), [`ssl`](management-access.md#ssl), [`icmp`](management-access.md#icmp), [`snmp`](management-access.md#snmp), [`logging`](management-access.md#logging) | [Management Access & Monitoring](management-access.md) |
-| **Interfaces** (3) | [`interface`](interfaces.md#interface), [`mtu`](interfaces.md#mtu), [`same-security-traffic`](interfaces.md#same-security-traffic) | [Interfaces](interfaces.md) |
+| **Interfaces** (5) | [`interface`](interfaces.md#interface), [`mtu`](interfaces.md#mtu), [`same-security-traffic`](interfaces.md#same-security-traffic), [`lacp`](interfaces.md#lacp), [`vxlan`](interfaces.md#vxlan) | [Interfaces](interfaces.md) |
 | **Objects & Object Groups** (6) | [`object-network`](objects.md#object-network), [`object-service`](objects.md#object-service), [`object-group-network`](objects.md#object-group-network), [`object-group-service`](objects.md#object-group-service), [`object-group-protocol`](objects.md#object-group-protocol), [`object-group-icmp-type`](objects.md#object-group-icmp-type) | [Objects & Object Groups](objects.md) |
 | **Access Control, MPF & QoS** (6) | [`access-list`](access-control.md#access-list), [`access-group`](access-control.md#access-group), [`class-map`](access-control.md#class-map), [`policy-map`](access-control.md#policy-map), [`service-policy`](access-control.md#service-policy), [`priority-queue`](access-control.md#priority-queue) | [Access Control, MPF & QoS](access-control.md) |
 | **Network Address Translation (NAT)** (1) | [`nat`](nat.md#nat) | [Network Address Translation (NAT)](nat.md) |
@@ -47,7 +47,7 @@ See [Layering & Merging](../user-guide/layering.md) and [Config Repository Layou
 | **Remote-Access VPN** (8) | [`ip-local-pool`](remote-access-vpn.md#ip-local-pool), [`aaa-server`](remote-access-vpn.md#aaa-server), [`ldap`](remote-access-vpn.md#ldap), [`group-policy`](remote-access-vpn.md#group-policy), [`tunnel-group`](remote-access-vpn.md#tunnel-group), [`webvpn`](remote-access-vpn.md#webvpn), [`dap`](remote-access-vpn.md#dap), [`cert-map`](remote-access-vpn.md#cert-map) | [Remote-Access VPN](remote-access-vpn.md) |
 | **Site-to-Site VPN** (4) | [`crypto-ikev1`](site-to-site-vpn.md#crypto-ikev1), [`crypto-ikev2`](site-to-site-vpn.md#crypto-ikev2), [`crypto-ipsec`](site-to-site-vpn.md#crypto-ipsec), [`crypto-map`](site-to-site-vpn.md#crypto-map) | [Site-to-Site VPN](site-to-site-vpn.md) |
 | **PKI & Certificates** (1) | [`crypto-pki`](pki.md#crypto-pki) | [PKI & Certificates](pki.md) |
-| **High Availability (Failover)** (1) | [`failover`](high-availability.md#failover) | [High Availability (Failover)](high-availability.md) |
+| **High Availability (Failover)** (4) | [`failover`](high-availability.md#failover), [`cluster`](high-availability.md#cluster), [`device-mode`](high-availability.md#device-mode), [`multi-context`](high-availability.md#multi-context) | [High Availability (Failover)](high-availability.md) |
 | **System Image (Boot & ASDM)** (1) | [`boot-image`](system-image.md#boot-image) | [System Image (Boot & ASDM)](system-image.md) |
 | **Raw CLI Base Layer** (1) | [`raw`](raw-cli.md#raw) | [Raw CLI Base Layer](raw-cli.md) |
 

@@ -34,6 +34,7 @@ ASA_EPHEMERAL_PATTERNS: tuple[re.Pattern[str], ...] = (
 # Explicit ownership rules for all 23 ASA Tier-2 plugins plus ASA default
 # argumentless "no ..." lines belonging to Tier-1 sections.
 ASA_TIER2_OWNERSHIP_RULES: tuple[OwnershipRule, ...] = (
+    OwnershipRule("vxlan", re.compile(r"^(?:vxlan\b|nve\s+\d+|interface\s+vni\d+)", re.IGNORECASE)),
     OwnershipRule("interface", re.compile(r"^interface\s+")),
     OwnershipRule("access-list", re.compile(r"^access-list\s+")),
     OwnershipRule("access-group", re.compile(r"^access-group\s+")),
@@ -60,6 +61,12 @@ ASA_TIER2_OWNERSHIP_RULES: tuple[OwnershipRule, ...] = (
     OwnershipRule("policy-map", re.compile(r"^policy-map\b")),
     OwnershipRule("multicast-routing", re.compile(r"^(?:multicast-routing|pim)\b")),
     OwnershipRule("bfd", re.compile(r"^(?:bfd-template|bfd)\b")),
+    OwnershipRule(
+        "device-mode",
+        re.compile(r"^(?:firewall\s+transparent|mode\s+(?:single|multiple))\b"),
+    ),
+    OwnershipRule("multi-context", re.compile(r"^(?:admin-context\s+|context\s+|class\s+)")),
+    OwnershipRule("cluster", re.compile(r"^cluster\s+group\b")),
     # ASA default argumentless negated lines owned by Tier-1 specs
     OwnershipRule(
         "snmp",

@@ -45,7 +45,7 @@ carve --version
 carve sections
 ```
 
-You should see CARVE `1.0.0` and all **55 registered Cisco ASA sections** (1 Tier-0 + 36 Tier-1 + 23 Tier-2) along with their DAG dependencies.
+You should see CARVE `1.0.0` and all **65 registered Cisco ASA sections** (1 Tier-0 + 37 Tier-1 + 27 Tier-2) along with their DAG dependencies.
 
 ## Next Steps
 

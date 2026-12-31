@@ -8,14 +8,17 @@ from carve.platforms.cisco_asa.plugins.access_list import AccessGroupPlugin, Acc
 from carve.platforms.cisco_asa.plugins.banner import BannerPlugin
 from carve.platforms.cisco_asa.plugins.bfd import BfdPlugin
 from carve.platforms.cisco_asa.plugins.boot_image import BootImagePlugin
+from carve.platforms.cisco_asa.plugins.cluster import ClusterPlugin
 from carve.platforms.cisco_asa.plugins.crypto_ike import CryptoIkev1Plugin, CryptoIkev2Plugin
 from carve.platforms.cisco_asa.plugins.crypto_ipsec import CryptoIpsecPlugin
 from carve.platforms.cisco_asa.plugins.crypto_map import CryptoMapPlugin
 from carve.platforms.cisco_asa.plugins.crypto_pki import CryptoPkiPlugin
 from carve.platforms.cisco_asa.plugins.dap import DapPlugin
+from carve.platforms.cisco_asa.plugins.device_mode import DeviceModePlugin
 from carve.platforms.cisco_asa.plugins.failover import FailoverPlugin
 from carve.platforms.cisco_asa.plugins.group_policy import GroupPolicyPlugin
 from carve.platforms.cisco_asa.plugins.interface import InterfacePlugin
+from carve.platforms.cisco_asa.plugins.multi_context import MultiContextPlugin
 from carve.platforms.cisco_asa.plugins.multicast_routing import MulticastRoutingPlugin
 from carve.platforms.cisco_asa.plugins.nat import NatPlugin
 from carve.platforms.cisco_asa.plugins.policy_map import PolicyMapPlugin
@@ -24,6 +27,7 @@ from carve.platforms.cisco_asa.plugins.router_eigrp import RouterEigrpPlugin
 from carve.platforms.cisco_asa.plugins.router_ospf import RouterOspfPlugin
 from carve.platforms.cisco_asa.plugins.tunnel_group import TunnelGroupPlugin
 from carve.platforms.cisco_asa.plugins.username import UsernamePlugin
+from carve.platforms.cisco_asa.plugins.vxlan import VxlanPlugin
 from carve.platforms.cisco_asa.plugins.webvpn import WebvpnPlugin
 
 TIER2_PLUGIN_CLASSES = (
@@ -47,6 +51,10 @@ TIER2_PLUGIN_CLASSES = (
     MulticastRoutingPlugin,
     BfdPlugin,
     FailoverPlugin,
+    ClusterPlugin,
+    DeviceModePlugin,
+    MultiContextPlugin,
+    VxlanPlugin,
     BootImagePlugin,
     UsernamePlugin,
     BannerPlugin,
@@ -65,6 +73,8 @@ __all__ = [
     "BannerPlugin",
     "BfdPlugin",
     "BootImagePlugin",
+    "ClusterPlugin",
+    "DeviceModePlugin",
     "CryptoIkev1Plugin",
     "CryptoIkev2Plugin",
     "CryptoIpsecPlugin",
@@ -74,6 +84,7 @@ __all__ = [
     "FailoverPlugin",
     "GroupPolicyPlugin",
     "InterfacePlugin",
+    "MultiContextPlugin",
     "MulticastRoutingPlugin",
     "NatPlugin",
     "PolicyMapPlugin",
@@ -83,6 +94,7 @@ __all__ = [
     "TIER2_PLUGIN_CLASSES",
     "TunnelGroupPlugin",
     "UsernamePlugin",
+    "VxlanPlugin",
     "WebvpnPlugin",
     "register_tier2_plugins",
 ]

@@ -33,6 +33,7 @@ class MockSession:
         write_memory_output: str = "Building configuration...\nCryptochecksum: 1234abcd\n\n[OK]",
         config_handler: Callable[[MockSession, list[str]], None] | None = None,
         timing_handler: Callable[[MockSession, str], str] | None = None,
+        context: str | None = None,
     ) -> None:
         self.host = host
         self.running_config = running_config
@@ -51,11 +52,24 @@ class MockSession:
         self.transfers: list[dict[str, Any]] = []
         self.saved = False
         self.startup_config: str | None = None
+        self.context = context
+        self.current_context: str | None = None
 
     def connect(self) -> None:
         if not self.connected:
             self.connected = True
             self.connect_count += 1
+            if self.context:
+                self.changeto_context(self.context)
+
+    def changeto_context(self, context: str) -> str:
+        target = context.strip()
+        if not target or any(ch.isspace() for ch in target):
+            raise TransportError(f"Invalid ASA context name: {context!r}")
+        cmd = "changeto system" if target.lower() == "system" else f"changeto context {target}"
+        output = self.send_command(cmd, check=True)
+        self.current_context = target
+        return output
 
     def disconnect(self) -> None:
         self.connected = False
