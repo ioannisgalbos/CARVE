@@ -1,16 +1,15 @@
-"""Tier-2 plugin for Cisco ASA interface configuration.
+"""Tier-2 plugin for Cisco ASA physical, subinterface, VTI tunnel, and management interfaces.
 
-Safety design:
-- Undeclared interfaces on the device (including Management0/0 and unused
-  physical ports) are NEVER modified or deleted unless explicitly declared in YAML.
-- Removing an interface requires explicit state: absent on that item.
-- Physical interfaces cannot be deleted with 'no interface' on ASA; state: absent
-  clears their logical config (no nameif, no ip address, shutdown).
-  Subinterfaces (e.g. GigabitEthernet0/1.100) are deleted with 'no interface <name>'.
-- Any change to Management0/0, any management-only interface, or an interface
-  with nameif: management raises a MGMT_INTERFACE risk flag (HIGH/CRITICAL).
-- On ASA 9.20, 'show running-config interface' omits 'no shutdown' for active
-  interfaces and only prints 'shutdown' when administratively down.
+Handles:
+- Physical interfaces (GigabitEthernet, TenGigabitEthernet, Port-channel, Management)
+- Subinterfaces (e.g., GigabitEthernet0/1.100 with 'vlan 100')
+- Virtual Tunnel Interfaces (VTI, e.g., Tunnel1 with tunnel source/destination/mode/protection)
+- nameif / security-level ordering (ASA requires nameif before security-level/IP)
+- IPv4 (static, standby, DHCP) and IPv6 addresses
+- Policy-based routing ('policy-route route-map')
+- Per-interface OSPF, EIGRP, PIM, IGMP, and BFD tuning
+- Shutdown state
+- Management interface safety (CRITICAL/HIGH risk flags on modification/removal)
 """
 
 from __future__ import annotations
@@ -24,23 +23,37 @@ from carve.core.models import (
     ImportedSecret,
     RiskFlag,
     RiskSeverity,
+    SectionApplyResult,
     SectionPlan,
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
+    is_asa_masked,
     is_valid_ipv4,
     is_valid_ipv6_prefix,
     is_valid_netmask,
+    mask_command,
     parse_indented_blocks,
+    secrets_match,
 )
 from carve.transport.session import SessionProtocol
 
-_IFACE_NAME_RE = re.compile(
-    r"^(?:GigabitEthernet|TenGigabitEthernet|FastEthernet|Ethernet|Management|Port-channel|Vlan|BVI|Loopback)"
-    r"[0-9]+(?:/[0-9]+)*(?:\.[0-9]+)?$",
-    re.IGNORECASE,
+NAMEIF_RE = re.compile(r"^[A-Za-z0-9._-]{1,48}$")
+_TUNNEL_RE = re.compile(r"^tunnel\s*\d+$", re.IGNORECASE)
+_EIGRP_HELLO_RE = re.compile(r"^hello-interval eigrp\s+(\d+)\s+(\d+)$")
+_EIGRP_HOLD_RE = re.compile(r"^hold-time eigrp\s+(\d+)\s+(\d+)$")
+_EIGRP_SPLIT_RE = re.compile(r"^(no\s+)?split-horizon eigrp\s+(\d+)$")
+_EIGRP_SUMMARY_RE = re.compile(
+    r"^summary-address eigrp\s+(\d+)\s+(\S+)\s+(\S+)(?:\s+(\d+))?$"
+)
+_EIGRP_AUTH_MODE_RE = re.compile(r"^authentication mode eigrp\s+(\d+)\s+(md5)$")
+_EIGRP_AUTH_KEY_RE = re.compile(
+    r"^authentication key eigrp\s+(\d+)\s+(\S+)\s+key-id\s+(\d+)$"
+)
+_BFD_INTERVAL_RE = re.compile(
+    r"^bfd interval\s+(\d+)\s+min_rx\s+(\d+)\s+multiplier\s+(\d+)$"
 )
 
 
@@ -50,13 +63,76 @@ def _is_mgmt_interface(name: str, cfg: dict[str, Any] | None = None) -> bool:
     if cfg:
         if cfg.get("management_only"):
             return True
-        if str(cfg.get("nameif") or "").lower() == "management":
+        nameif = (cfg.get("nameif") or "").lower()
+        if nameif in {"management", "mgmt"}:
             return True
     return False
 
 
 def _is_subinterface(name: str) -> bool:
     return "." in name
+
+
+def _is_tunnel_interface(name: str) -> bool:
+    return bool(_TUNNEL_RE.match(name.strip()))
+
+
+def _default_iface_state(name: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "description": None,
+        "vlan": None,
+        "nameif": None,
+        "security_level": None,
+        "ip_address": None,
+        "netmask": None,
+        "standby_ip": None,
+        "dhcp": False,
+        "dhcp_setroute": False,
+        "ipv6_addresses": [],
+        "management_only": False,
+        "shutdown": False,
+        "channel_group": None,
+        "ospf_cost": None,
+        "ospf_network": None,
+        "ospf_hello_interval": None,
+        "ospf_dead_interval": None,
+        "ospf_priority": None,
+        # VTI
+        "tunnel_source_interface": None,
+        "tunnel_destination": None,
+        "tunnel_mode": None,
+        "tunnel_protection_ipsec_profile": None,
+        # PBR
+        "policy_route_map": None,
+        # EIGRP per-interface
+        "eigrp_hello_interval": None,
+        "eigrp_hold_time": None,
+        "eigrp_split_horizon": None,
+        "eigrp_summary_addresses": [],
+        "eigrp_auth_mode": None,
+        "eigrp_auth_key": None,
+        # Multicast (PIM & IGMP) per-interface
+        "pim_enabled": None,
+        "pim_dr_priority": None,
+        "pim_hello_interval": None,
+        "pim_join_prune_interval": None,
+        "pim_bsr_border": False,
+        "pim_neighbor_filter": None,
+        "igmp_enabled": None,
+        "igmp_version": None,
+        "igmp_query_interval": None,
+        "igmp_query_max_response_time": None,
+        "igmp_query_timeout": None,
+        "igmp_limit": None,
+        "igmp_access_group": None,
+        "igmp_join_groups": [],
+        "igmp_static_groups": [],
+        # BFD per-interface
+        "bfd_interval": None,
+        "bfd_template": None,
+        "bfd_echo": False,
+    }
 
 
 def parse_interfaces(output: str) -> dict[str, dict[str, Any]]:
@@ -66,27 +142,7 @@ def parse_interfaces(output: str) -> dict[str, dict[str, Any]]:
         name = header[len("interface ") :].strip()
         if not name:
             continue
-        state: dict[str, Any] = {
-            "name": name,
-            "description": None,
-            "vlan": None,
-            "nameif": None,
-            "security_level": None,
-            "ip_address": None,
-            "netmask": None,
-            "standby_ip": None,
-            "dhcp": False,
-            "dhcp_setroute": False,
-            "ipv6_addresses": [],
-            "management_only": False,
-            "shutdown": False,
-            "channel_group": None,
-            "ospf_cost": None,
-            "ospf_network": None,
-            "ospf_hello_interval": None,
-            "ospf_dead_interval": None,
-            "ospf_priority": None,
-        }
+        state = _default_iface_state(name)
         for line in children:
             if line == "shutdown":
                 state["shutdown"] = True
@@ -150,11 +206,141 @@ def parse_interfaces(output: str) -> dict[str, dict[str, Any]]:
                 val = line[len("ospf priority ") :].strip()
                 if val.isdigit():
                     state["ospf_priority"] = int(val)
+            # VTI
+            elif line.startswith("tunnel source interface "):
+                state["tunnel_source_interface"] = line[len("tunnel source interface ") :].strip()
+            elif line.startswith("tunnel destination "):
+                state["tunnel_destination"] = line[len("tunnel destination ") :].strip()
+            elif line.startswith("tunnel mode "):
+                state["tunnel_mode"] = line[len("tunnel mode ") :].strip()
+            elif line.startswith("tunnel protection ipsec profile "):
+                state["tunnel_protection_ipsec_profile"] = line[
+                    len("tunnel protection ipsec profile ") :
+                ].strip()
+            # PBR
+            elif line.startswith("policy-route route-map "):
+                state["policy_route_map"] = line[len("policy-route route-map ") :].strip()
+            # EIGRP per-interface
+            elif m := _EIGRP_HELLO_RE.match(line):
+                state["eigrp_hello_interval"] = {
+                    "as_number": int(m.group(1)),
+                    "seconds": int(m.group(2)),
+                }
+            elif m := _EIGRP_HOLD_RE.match(line):
+                state["eigrp_hold_time"] = {
+                    "as_number": int(m.group(1)),
+                    "seconds": int(m.group(2)),
+                }
+            elif m := _EIGRP_SPLIT_RE.match(line):
+                state["eigrp_split_horizon"] = {
+                    "as_number": int(m.group(2)),
+                    "enabled": not bool(m.group(1)),
+                }
+            elif m := _EIGRP_SUMMARY_RE.match(line):
+                rec: dict[str, Any] = {
+                    "as_number": int(m.group(1)),
+                    "address": m.group(2),
+                    "mask": m.group(3),
+                }
+                if m.group(4):
+                    rec["distance"] = int(m.group(4))
+                state["eigrp_summary_addresses"].append(rec)
+            elif m := _EIGRP_AUTH_MODE_RE.match(line):
+                state["eigrp_auth_mode"] = {
+                    "as_number": int(m.group(1)),
+                    "mode": m.group(2),
+                }
+            elif m := _EIGRP_AUTH_KEY_RE.match(line):
+                state["eigrp_auth_key"] = {
+                    "as_number": int(m.group(1)),
+                    "key": m.group(2),
+                    "key_id": int(m.group(3)),
+                }
+            # PIM per-interface
+            elif line == "no pim":
+                state["pim_enabled"] = False
+            elif line == "pim":
+                state["pim_enabled"] = True
+            elif line.startswith("pim dr-priority "):
+                val = line[len("pim dr-priority ") :].strip()
+                if val.isdigit():
+                    state["pim_dr_priority"] = int(val)
+            elif line.startswith("pim hello-interval "):
+                val = line[len("pim hello-interval ") :].strip()
+                if val.isdigit():
+                    state["pim_hello_interval"] = int(val)
+            elif line.startswith("pim join-prune-interval "):
+                val = line[len("pim join-prune-interval ") :].strip()
+                if val.isdigit():
+                    state["pim_join_prune_interval"] = int(val)
+            elif line == "pim bsr-border":
+                state["pim_bsr_border"] = True
+            elif line.startswith("pim neighbor-filter "):
+                state["pim_neighbor_filter"] = line[len("pim neighbor-filter ") :].strip()
+            # IGMP per-interface
+            elif line == "no igmp":
+                state["igmp_enabled"] = False
+            elif line == "igmp":
+                state["igmp_enabled"] = True
+            elif line.startswith("igmp version "):
+                val = line[len("igmp version ") :].strip()
+                if val.isdigit():
+                    state["igmp_version"] = int(val)
+            elif line.startswith("igmp query-interval "):
+                val = line[len("igmp query-interval ") :].strip()
+                if val.isdigit():
+                    state["igmp_query_interval"] = int(val)
+            elif line.startswith("igmp query-max-response-time "):
+                val = line[len("igmp query-max-response-time ") :].strip()
+                if val.isdigit():
+                    state["igmp_query_max_response_time"] = int(val)
+            elif line.startswith("igmp query-timeout "):
+                val = line[len("igmp query-timeout ") :].strip()
+                if val.isdigit():
+                    state["igmp_query_timeout"] = int(val)
+            elif line.startswith("igmp limit "):
+                val = line[len("igmp limit ") :].strip()
+                if val.isdigit():
+                    state["igmp_limit"] = int(val)
+            elif line.startswith("igmp access-group "):
+                state["igmp_access_group"] = line[len("igmp access-group ") :].strip()
+            elif line.startswith("igmp join-group "):
+                grp = line[len("igmp join-group ") :].strip()
+                if grp not in state["igmp_join_groups"]:
+                    state["igmp_join_groups"].append(grp)
+            elif line.startswith("igmp static-group "):
+                grp = line[len("igmp static-group ") :].strip()
+                if grp not in state["igmp_static_groups"]:
+                    state["igmp_static_groups"].append(grp)
+            # BFD per-interface
+            elif m := _BFD_INTERVAL_RE.match(line):
+                state["bfd_interval"] = {
+                    "interval": int(m.group(1)),
+                    "min_rx": int(m.group(2)),
+                    "multiplier": int(m.group(3)),
+                }
+            elif line.startswith("bfd template "):
+                state["bfd_template"] = line[len("bfd template ") :].strip()
+            elif line == "bfd echo":
+                state["bfd_echo"] = True
+        state["ipv6_addresses"].sort()
+        state["igmp_join_groups"].sort()
+        state["igmp_static_groups"].sort()
+        state["eigrp_summary_addresses"].sort(
+            key=lambda x: (x["as_number"], x["address"], x["mask"])
+        )
         result[name] = state
     return result
 
 
-def _render_state_lines(cfg: dict[str, Any]) -> list[str]:
+def _summary_cmd(s: dict[str, Any]) -> str:
+    cmd = f"summary-address eigrp {s['as_number']} {s['address']} {s['mask']}"
+    if s.get("distance") is not None:
+        cmd += f" {s['distance']}"
+    return cmd
+
+
+def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> list[str]:
     lines = [f"interface {cfg['name']}"]
     if cfg.get("description"):
         lines.append(f" description {cfg['description']}")
@@ -167,17 +353,33 @@ def _render_state_lines(cfg: dict[str, Any]) -> list[str]:
     if cfg.get("security_level") is not None:
         lines.append(f" security-level {cfg['security_level']}")
     if cfg.get("dhcp"):
-        cmd = " ip address dhcp setroute" if cfg.get("dhcp_setroute") else " ip address dhcp"
-        lines.append(cmd)
+        lines.append(
+            " ip address dhcp setroute" if cfg.get("dhcp_setroute") else " ip address dhcp"
+        )
     elif cfg.get("ip_address") and cfg.get("netmask"):
-        cmd = f" ip address {cfg['ip_address']} {cfg['netmask']}"
+        ip_line = f" ip address {cfg['ip_address']} {cfg['netmask']}"
         if cfg.get("standby_ip"):
-            cmd += f" standby {cfg['standby_ip']}"
-        lines.append(cmd)
-    for v6 in sorted(cfg.get("ipv6_addresses") or []):
+            ip_line += f" standby {cfg['standby_ip']}"
+        lines.append(ip_line)
+    for v6 in cfg.get("ipv6_addresses") or []:
         lines.append(f" ipv6 address {v6}")
     if cfg.get("channel_group"):
         lines.append(f" channel-group {cfg['channel_group']}")
+    # VTI
+    if cfg.get("tunnel_source_interface"):
+        lines.append(f" tunnel source interface {cfg['tunnel_source_interface']}")
+    if cfg.get("tunnel_destination"):
+        lines.append(f" tunnel destination {cfg['tunnel_destination']}")
+    if cfg.get("tunnel_mode"):
+        lines.append(f" tunnel mode {cfg['tunnel_mode']}")
+    if cfg.get("tunnel_protection_ipsec_profile"):
+        lines.append(
+            f" tunnel protection ipsec profile {cfg['tunnel_protection_ipsec_profile']}"
+        )
+    # PBR
+    if cfg.get("policy_route_map"):
+        lines.append(f" policy-route route-map {cfg['policy_route_map']}")
+    # OSPF
     if cfg.get("ospf_cost") is not None:
         lines.append(f" ospf cost {cfg['ospf_cost']}")
     if cfg.get("ospf_network"):
@@ -188,18 +390,80 @@ def _render_state_lines(cfg: dict[str, Any]) -> list[str]:
         lines.append(f" ospf dead-interval {cfg['ospf_dead_interval']}")
     if cfg.get("ospf_priority") is not None:
         lines.append(f" ospf priority {cfg['ospf_priority']}")
-    if cfg.get("shutdown"):
-        lines.append(" shutdown")
-    else:
-        lines.append(" no shutdown")
+    # EIGRP
+    if cfg.get("eigrp_hello_interval"):
+        eh = cfg["eigrp_hello_interval"]
+        lines.append(f" hello-interval eigrp {eh['as_number']} {eh['seconds']}")
+    if cfg.get("eigrp_hold_time"):
+        eh = cfg["eigrp_hold_time"]
+        lines.append(f" hold-time eigrp {eh['as_number']} {eh['seconds']}")
+    if cfg.get("eigrp_split_horizon"):
+        es = cfg["eigrp_split_horizon"]
+        prefix = "" if es.get("enabled", True) else "no "
+        lines.append(f" {prefix}split-horizon eigrp {es['as_number']}")
+    for s in cfg.get("eigrp_summary_addresses") or []:
+        lines.append(f" {_summary_cmd(s)}")
+    if cfg.get("eigrp_auth_mode"):
+        am = cfg["eigrp_auth_mode"]
+        lines.append(f" authentication mode eigrp {am['as_number']} {am['mode']}")
+    if cfg.get("eigrp_auth_key"):
+        ak = cfg["eigrp_auth_key"]
+        cmd = f" authentication key eigrp {ak['as_number']} {ak['key']} key-id {ak['key_id']}"
+        lines.append(mask_command(cmd, ak["key"]) if mask_secrets else cmd)
+    # PIM
+    if cfg.get("pim_enabled") is False:
+        lines.append(" no pim")
+    if cfg.get("pim_dr_priority") is not None:
+        lines.append(f" pim dr-priority {cfg['pim_dr_priority']}")
+    if cfg.get("pim_hello_interval") is not None:
+        lines.append(f" pim hello-interval {cfg['pim_hello_interval']}")
+    if cfg.get("pim_join_prune_interval") is not None:
+        lines.append(f" pim join-prune-interval {cfg['pim_join_prune_interval']}")
+    if cfg.get("pim_bsr_border"):
+        lines.append(" pim bsr-border")
+    if cfg.get("pim_neighbor_filter"):
+        lines.append(f" pim neighbor-filter {cfg['pim_neighbor_filter']}")
+    # IGMP
+    if cfg.get("igmp_enabled") is False:
+        lines.append(" no igmp")
+    if cfg.get("igmp_version") is not None:
+        lines.append(f" igmp version {cfg['igmp_version']}")
+    if cfg.get("igmp_query_interval") is not None:
+        lines.append(f" igmp query-interval {cfg['igmp_query_interval']}")
+    if cfg.get("igmp_query_max_response_time") is not None:
+        lines.append(f" igmp query-max-response-time {cfg['igmp_query_max_response_time']}")
+    if cfg.get("igmp_query_timeout") is not None:
+        lines.append(f" igmp query-timeout {cfg['igmp_query_timeout']}")
+    if cfg.get("igmp_limit") is not None:
+        lines.append(f" igmp limit {cfg['igmp_limit']}")
+    if cfg.get("igmp_access_group"):
+        lines.append(f" igmp access-group {cfg['igmp_access_group']}")
+    for g in cfg.get("igmp_join_groups") or []:
+        lines.append(f" igmp join-group {g}")
+    for g in cfg.get("igmp_static_groups") or []:
+        lines.append(f" igmp static-group {g}")
+    # BFD
+    if cfg.get("bfd_interval"):
+        bi = cfg["bfd_interval"]
+        lines.append(
+            f" bfd interval {bi['interval']} min_rx {bi['min_rx']} multiplier {bi['multiplier']}"
+        )
+    if cfg.get("bfd_template"):
+        lines.append(f" bfd template {cfg['bfd_template']}")
+    if cfg.get("bfd_echo"):
+        lines.append(" bfd echo")
+    lines.append(" shutdown" if cfg.get("shutdown") else " no shutdown")
     return lines
 
 
 class InterfacePlugin(AsaTier2Plugin):
-    """Tier-2 plugin for Cisco ASA interfaces."""
+    """Tier-2 plugin for Cisco ASA interfaces (physical, subinterface, VTI, management)."""
 
     name = "interface"
     depends_on: tuple[str, ...] = ()
+
+    def __init__(self) -> None:
+        self._unmasked_commands: dict[str, list[str]] = {}
 
     def schema(self) -> dict[str, Any]:
         return {
@@ -212,11 +476,14 @@ class InterfacePlugin(AsaTier2Plugin):
                 "required": ["name"],
                 "properties": {
                     "name": {"type": "string", "minLength": 1},
-                    "state": {"type": "string", "enum": ["present", "absent"]},
-                    "description": {"type": ["string", "null"]},
+                    "description": {"type": ["string", "null"], "maxLength": 200},
                     "vlan": {"type": ["integer", "null"], "minimum": 1, "maximum": 4094},
-                    "nameif": {"type": ["string", "null"], "maxLength": 48},
-                    "security_level": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+                    "nameif": {"type": ["string", "null"]},
+                    "security_level": {
+                        "type": ["integer", "null"],
+                        "minimum": 0,
+                        "maximum": 100,
+                    },
                     "ip_address": {"type": ["string", "null"]},
                     "netmask": {"type": ["string", "null"]},
                     "standby_ip": {"type": ["string", "null"]},
@@ -242,6 +509,131 @@ class InterfacePlugin(AsaTier2Plugin):
                         "maximum": 65535,
                     },
                     "ospf_priority": {"type": ["integer", "null"], "minimum": 0, "maximum": 255},
+                    # VTI
+                    "tunnel_source_interface": {"type": ["string", "null"]},
+                    "tunnel_destination": {"type": ["string", "null"]},
+                    "tunnel_mode": {
+                        "type": ["string", "null"],
+                        "enum": ["ipsec ipv4", "ipsec ipv6", None],
+                    },
+                    "tunnel_protection_ipsec_profile": {"type": ["string", "null"]},
+                    # PBR
+                    "policy_route_map": {"type": ["string", "null"]},
+                    # EIGRP per-interface
+                    "eigrp_hello_interval": {
+                        "type": ["object", "null"],
+                        "additionalProperties": False,
+                        "required": ["as_number", "seconds"],
+                        "properties": {
+                            "as_number": {"type": "integer", "minimum": 1, "maximum": 65535},
+                            "seconds": {"type": "integer", "minimum": 1, "maximum": 65535},
+                        },
+                    },
+                    "eigrp_hold_time": {
+                        "type": ["object", "null"],
+                        "additionalProperties": False,
+                        "required": ["as_number", "seconds"],
+                        "properties": {
+                            "as_number": {"type": "integer", "minimum": 1, "maximum": 65535},
+                            "seconds": {"type": "integer", "minimum": 1, "maximum": 65535},
+                        },
+                    },
+                    "eigrp_split_horizon": {
+                        "type": ["object", "null"],
+                        "additionalProperties": False,
+                        "required": ["as_number", "enabled"],
+                        "properties": {
+                            "as_number": {"type": "integer", "minimum": 1, "maximum": 65535},
+                            "enabled": {"type": "boolean"},
+                        },
+                    },
+                    "eigrp_summary_addresses": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": ["as_number", "address", "mask"],
+                            "properties": {
+                                "as_number": {"type": "integer", "minimum": 1, "maximum": 65535},
+                                "address": {"type": "string", "minLength": 1},
+                                "mask": {"type": "string", "minLength": 1},
+                                "distance": {"type": "integer", "minimum": 1, "maximum": 255},
+                            },
+                        },
+                    },
+                    "eigrp_auth_mode": {
+                        "type": ["object", "null"],
+                        "additionalProperties": False,
+                        "required": ["as_number", "mode"],
+                        "properties": {
+                            "as_number": {"type": "integer", "minimum": 1, "maximum": 65535},
+                            "mode": {"type": "string", "enum": ["md5"]},
+                        },
+                    },
+                    "eigrp_auth_key": {
+                        "type": ["object", "null"],
+                        "additionalProperties": False,
+                        "required": ["as_number", "key", "key_id"],
+                        "properties": {
+                            "as_number": {"type": "integer", "minimum": 1, "maximum": 65535},
+                            "key": {"type": "string", "minLength": 1},
+                            "key_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+                        },
+                    },
+                    # Multicast per-interface
+                    "pim_enabled": {"type": ["boolean", "null"]},
+                    "pim_dr_priority": {
+                        "type": ["integer", "null"],
+                        "minimum": 0,
+                        "maximum": 4294967295,
+                    },
+                    "pim_hello_interval": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 18724,
+                    },
+                    "pim_join_prune_interval": {
+                        "type": ["integer", "null"],
+                        "minimum": 10,
+                        "maximum": 600,
+                    },
+                    "pim_bsr_border": {"type": "boolean"},
+                    "pim_neighbor_filter": {"type": ["string", "null"]},
+                    "igmp_enabled": {"type": ["boolean", "null"]},
+                    "igmp_version": {"type": ["integer", "null"], "enum": [1, 2, None]},
+                    "igmp_query_interval": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 18000,
+                    },
+                    "igmp_query_max_response_time": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "maximum": 25,
+                    },
+                    "igmp_query_timeout": {
+                        "type": ["integer", "null"],
+                        "minimum": 60,
+                        "maximum": 300,
+                    },
+                    "igmp_limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 500},
+                    "igmp_access_group": {"type": ["string", "null"]},
+                    "igmp_join_groups": {"type": "array", "items": {"type": "string"}},
+                    "igmp_static_groups": {"type": "array", "items": {"type": "string"}},
+                    # BFD per-interface
+                    "bfd_interval": {
+                        "type": ["object", "null"],
+                        "additionalProperties": False,
+                        "required": ["interval", "min_rx", "multiplier"],
+                        "properties": {
+                            "interval": {"type": "integer", "minimum": 50, "maximum": 999},
+                            "min_rx": {"type": "integer", "minimum": 50, "maximum": 999},
+                            "multiplier": {"type": "integer", "minimum": 3, "maximum": 50},
+                        },
+                    },
+                    "bfd_template": {"type": ["string", "null"]},
+                    "bfd_echo": {"type": "boolean"},
+                    "state": {"type": "string", "enum": ["present", "absent"]},
                 },
             },
         }
@@ -251,81 +643,96 @@ class InterfacePlugin(AsaTier2Plugin):
         if desired is None:
             return issues
         if not isinstance(desired, list):
-            return [ValidationIssue(section=self.name, message="interface section must be a list")]
+            return [ValidationIssue(section=self.name, message="interface must be a list")]
 
         seen_names: set[str] = set()
-        seen_nameifs: set[str] = set()
+        seen_nameifs: dict[str, str] = {}
+
         for idx, item in enumerate(desired):
             if not isinstance(item, dict):
                 issues.append(
-                    ValidationIssue(section=self.name, path=f"[{idx}]", message="must be a mapping")
+                    ValidationIssue(
+                        section=self.name, path=f"[{idx}]", message="item must be a mapping"
+                    )
                 )
                 continue
             name = item.get("name", "")
-            if not _IFACE_NAME_RE.match(name):
+            if not isinstance(name, str) or not name.strip():
                 issues.append(
                     ValidationIssue(
-                        section=self.name,
-                        path=f"[{idx}].name",
-                        message=f"Invalid Cisco ASA interface name {name!r}",
+                        section=self.name, path=f"[{idx}].name", message="name is required"
                     )
                 )
+                continue
             if name in seen_names:
                 issues.append(
                     ValidationIssue(
                         section=self.name,
                         path=f"[{idx}].name",
-                        message=f"Duplicate interface {name!r}",
+                        message=f"Duplicate interface name {name!r}",
                     )
                 )
             seen_names.add(name)
 
-            if item.get("state", "present") == "absent":
+            if item.get("state") == "absent":
                 continue
 
             nameif = item.get("nameif")
-            if nameif:
-                if nameif in seen_nameifs:
+            if nameif is not None:
+                if not isinstance(nameif, str) or not NAMEIF_RE.match(nameif):
                     issues.append(
                         ValidationIssue(
                             section=self.name,
                             path=f"[{idx}].nameif",
-                            message=f"Duplicate nameif {nameif!r}",
+                            message=f"Invalid nameif {nameif!r}",
                         )
                     )
-                seen_nameifs.add(nameif)
+                else:
+                    lower = nameif.lower()
+                    if lower in seen_nameifs:
+                        issues.append(
+                            ValidationIssue(
+                                section=self.name,
+                                path=f"[{idx}].nameif",
+                                message=(
+                                    f"Duplicate nameif {nameif!r} "
+                                    f"(already used by {seen_nameifs[lower]})"
+                                ),
+                            )
+                        )
+                    seen_nameifs[lower] = name
 
             sec = item.get("security_level")
             if sec is not None:
-                if not isinstance(sec, int) or isinstance(sec, bool) or not (0 <= sec <= 100):
+                if not isinstance(sec, int) or not (0 <= sec <= 100):
                     issues.append(
                         ValidationIssue(
                             section=self.name,
                             path=f"[{idx}].security_level",
-                            message="security_level must be an integer between 0 and 100",
+                            message="security_level must be an integer 0..100",
                         )
                     )
-                if not nameif:
+                elif not nameif:
                     issues.append(
                         ValidationIssue(
                             section=self.name,
                             path=f"[{idx}].security_level",
-                            message="security_level requires nameif to be set",
+                            message="security_level requires nameif on ASA",
                         )
                     )
 
             ip_addr = item.get("ip_address")
-            mask = item.get("netmask")
+            netmask = item.get("netmask")
             dhcp = bool(item.get("dhcp", False))
-            if dhcp and (ip_addr or mask):
+            if dhcp and (ip_addr or netmask):
                 issues.append(
                     ValidationIssue(
                         section=self.name,
                         path=f"[{idx}]",
-                        message="Cannot specify both dhcp and static ip_address/netmask",
+                        message="Cannot set both dhcp and static ip_address/netmask",
                     )
                 )
-            if bool(ip_addr) != bool(mask):
+            if (ip_addr is not None) != (netmask is not None):
                 issues.append(
                     ValidationIssue(
                         section=self.name,
@@ -333,29 +740,28 @@ class InterfacePlugin(AsaTier2Plugin):
                         message="ip_address and netmask must be provided together",
                     )
                 )
-            if ip_addr and not is_valid_ipv4(ip_addr):
+            if ip_addr is not None and not is_valid_ipv4(ip_addr):
                 issues.append(
                     ValidationIssue(
                         section=self.name,
                         path=f"[{idx}].ip_address",
-                        message=f"Invalid IPv4 address {ip_addr!r}",
+                        message=f"Invalid IPv4 address: {ip_addr!r}",
                     )
                 )
-            if mask and not is_valid_netmask(mask):
+            if netmask is not None and not is_valid_netmask(netmask):
                 issues.append(
                     ValidationIssue(
                         section=self.name,
                         path=f"[{idx}].netmask",
-                        message=f"Invalid IPv4 netmask {mask!r}",
+                        message=f"Invalid IPv4 netmask: {netmask!r}",
                     )
                 )
-            standby = item.get("standby_ip")
-            if standby and not is_valid_ipv4(standby):
+            if item.get("standby_ip") is not None and not is_valid_ipv4(item["standby_ip"]):
                 issues.append(
                     ValidationIssue(
                         section=self.name,
                         path=f"[{idx}].standby_ip",
-                        message=f"Invalid IPv4 standby_ip {standby!r}",
+                        message=f"Invalid standby IPv4 address: {item['standby_ip']!r}",
                     )
                 )
             for v6_idx, v6 in enumerate(item.get("ipv6_addresses") or []):
@@ -364,18 +770,64 @@ class InterfacePlugin(AsaTier2Plugin):
                         ValidationIssue(
                             section=self.name,
                             path=f"[{idx}].ipv6_addresses[{v6_idx}]",
-                            message=f"Invalid IPv6 prefix {v6!r}",
+                            message=f"Invalid IPv6 prefix: {v6!r}",
                         )
                     )
-            vlan = item.get("vlan")
-            if vlan is not None and not _is_subinterface(name):
+            if not _is_subinterface(name) and item.get("vlan") is not None:
                 issues.append(
                     ValidationIssue(
                         section=self.name,
                         path=f"[{idx}].vlan",
-                        message=f"vlan is only valid on subinterfaces (got {name!r})",
+                        message=f"vlan is only valid on subinterfaces, not {name}",
                     )
                 )
+            if _is_subinterface(name) and item.get("vlan") is None:
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}].vlan",
+                        message=f"Subinterface {name} requires a vlan ID (1..4094)",
+                        severity="warning",
+                    )
+                )
+            if item.get("tunnel_destination") is not None and not is_valid_ipv4(
+                item["tunnel_destination"]
+            ):
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}].tunnel_destination",
+                        message=(
+                            f"Invalid tunnel_destination IPv4 address: "
+                            f"{item['tunnel_destination']!r}"
+                        ),
+                    )
+                )
+            if item.get("bfd_interval") and item.get("bfd_template"):
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}]",
+                        message="Specify either bfd_interval or bfd_template, not both",
+                    )
+                )
+            for s_idx, s in enumerate(item.get("eigrp_summary_addresses") or []):
+                if not is_valid_ipv4(s.get("address")):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].eigrp_summary_addresses[{s_idx}].address",
+                            message=f"Invalid EIGRP summary address: {s.get('address')!r}",
+                        )
+                    )
+                if not is_valid_netmask(s.get("mask")):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].eigrp_summary_addresses[{s_idx}].mask",
+                            message=f"Invalid EIGRP summary mask: {s.get('mask')!r}",
+                        )
+                    )
         return issues
 
     def fetch(self, session: SessionProtocol) -> dict[str, dict[str, Any]]:
@@ -401,7 +853,8 @@ class InterfacePlugin(AsaTier2Plugin):
                 if live is None:
                     continue
                 is_mgmt = _is_mgmt_interface(name, live)
-                if _is_subinterface(name):
+                is_vti = _is_tunnel_interface(name)
+                if _is_subinterface(name) or is_vti:
                     cmds = [f"no interface {name}"]
                 else:
                     if (
@@ -420,11 +873,19 @@ class InterfacePlugin(AsaTier2Plugin):
                     ]
                 risks = [
                     RiskFlag(
-                        code="MGMT_INTERFACE" if is_mgmt else "REMOVAL",
+                        code=(
+                            "MGMT_INTERFACE"
+                            if is_mgmt
+                            else "VTI_REMOVAL"
+                            if is_vti
+                            else "REMOVAL"
+                        ),
                         severity=RiskSeverity.CRITICAL if is_mgmt else RiskSeverity.HIGH,
                         message=(
                             f"Clearing management interface {name} may lock out device access"
                             if is_mgmt
+                            else f"Removing VTI {name} drops route-based VPN traffic"
+                            if is_vti
                             else f"Removing/clearing interface {name}"
                         ),
                         section=self.name,
@@ -437,7 +898,7 @@ class InterfacePlugin(AsaTier2Plugin):
                         section=self.name,
                         target=f"interface {name}",
                         commands=cmds,
-                        before=_render_state_lines(live),
+                        before=_render_state_lines(live, mask_secrets=True),
                         after=[],
                         phase="reverse",
                         risks=risks,
@@ -445,34 +906,75 @@ class InterfacePlugin(AsaTier2Plugin):
                 )
                 continue
 
-            want: dict[str, Any] = {
-                "name": name,
-                "description": raw_item.get("description"),
-                "vlan": raw_item.get("vlan"),
-                "nameif": raw_item.get("nameif"),
-                "security_level": raw_item.get("security_level"),
-                "ip_address": raw_item.get("ip_address"),
-                "netmask": raw_item.get("netmask"),
-                "standby_ip": raw_item.get("standby_ip"),
-                "dhcp": bool(raw_item.get("dhcp", False)),
-                "dhcp_setroute": bool(raw_item.get("dhcp_setroute", False)),
-                "ipv6_addresses": sorted(raw_item.get("ipv6_addresses") or []),
-                "management_only": bool(raw_item.get("management_only", False)),
-                "shutdown": bool(raw_item.get("shutdown", False)),
-                "channel_group": raw_item.get("channel_group"),
-                "ospf_cost": raw_item.get("ospf_cost"),
-                "ospf_network": raw_item.get("ospf_network"),
-                "ospf_hello_interval": raw_item.get("ospf_hello_interval"),
-                "ospf_dead_interval": raw_item.get("ospf_dead_interval"),
-                "ospf_priority": raw_item.get("ospf_priority"),
-            }
-            if want["nameif"] and want["security_level"] is None:
+            want = _default_iface_state(name)
+            want.update(
+                {
+                    "description": raw_item.get("description"),
+                    "vlan": raw_item.get("vlan"),
+                    "nameif": raw_item.get("nameif"),
+                    "security_level": raw_item.get("security_level"),
+                    "ip_address": raw_item.get("ip_address"),
+                    "netmask": raw_item.get("netmask"),
+                    "standby_ip": raw_item.get("standby_ip"),
+                    "dhcp": bool(raw_item.get("dhcp", False)),
+                    "dhcp_setroute": bool(raw_item.get("dhcp_setroute", False)),
+                    "ipv6_addresses": sorted(raw_item.get("ipv6_addresses") or []),
+                    "management_only": bool(raw_item.get("management_only", False)),
+                    "shutdown": bool(raw_item.get("shutdown", False)),
+                    "channel_group": raw_item.get("channel_group"),
+                    "ospf_cost": raw_item.get("ospf_cost"),
+                    "ospf_network": raw_item.get("ospf_network"),
+                    "ospf_hello_interval": raw_item.get("ospf_hello_interval"),
+                    "ospf_dead_interval": raw_item.get("ospf_dead_interval"),
+                    "ospf_priority": raw_item.get("ospf_priority"),
+                    "tunnel_source_interface": raw_item.get("tunnel_source_interface"),
+                    "tunnel_destination": raw_item.get("tunnel_destination"),
+                    "tunnel_mode": raw_item.get("tunnel_mode"),
+                    "tunnel_protection_ipsec_profile": raw_item.get(
+                        "tunnel_protection_ipsec_profile"
+                    ),
+                    "policy_route_map": raw_item.get("policy_route_map"),
+                    "eigrp_hello_interval": raw_item.get("eigrp_hello_interval"),
+                    "eigrp_hold_time": raw_item.get("eigrp_hold_time"),
+                    "eigrp_split_horizon": raw_item.get("eigrp_split_horizon"),
+                    "eigrp_summary_addresses": sorted(
+                        list(raw_item.get("eigrp_summary_addresses") or []),
+                        key=lambda x: (x["as_number"], x["address"], x["mask"]),
+                    ),
+                    "eigrp_auth_mode": raw_item.get("eigrp_auth_mode"),
+                    "eigrp_auth_key": raw_item.get("eigrp_auth_key"),
+                    "pim_enabled": raw_item.get("pim_enabled"),
+                    "pim_dr_priority": raw_item.get("pim_dr_priority"),
+                    "pim_hello_interval": raw_item.get("pim_hello_interval"),
+                    "pim_join_prune_interval": raw_item.get("pim_join_prune_interval"),
+                    "pim_bsr_border": bool(raw_item.get("pim_bsr_border", False)),
+                    "pim_neighbor_filter": raw_item.get("pim_neighbor_filter"),
+                    "igmp_enabled": raw_item.get("igmp_enabled"),
+                    "igmp_version": raw_item.get("igmp_version"),
+                    "igmp_query_interval": raw_item.get("igmp_query_interval"),
+                    "igmp_query_max_response_time": raw_item.get("igmp_query_max_response_time"),
+                    "igmp_query_timeout": raw_item.get("igmp_query_timeout"),
+                    "igmp_limit": raw_item.get("igmp_limit"),
+                    "igmp_access_group": raw_item.get("igmp_access_group"),
+                    "igmp_join_groups": sorted(raw_item.get("igmp_join_groups") or []),
+                    "igmp_static_groups": sorted(raw_item.get("igmp_static_groups") or []),
+                    "bfd_interval": raw_item.get("bfd_interval"),
+                    "bfd_template": raw_item.get("bfd_template"),
+                    "bfd_echo": bool(raw_item.get("bfd_echo", False)),
+                }
+            )
+            if (
+                want["nameif"]
+                and want["security_level"] is None
+                and not _is_tunnel_interface(name)
+            ):
                 want["security_level"] = 100 if want["nameif"].lower() == "inside" else 0
 
             is_mgmt = _is_mgmt_interface(name, want) or _is_mgmt_interface(name, live)
 
             if live is None:
-                cmds = _render_state_lines(want) + ["exit"]
+                cmds = _render_state_lines(want, mask_secrets=True) + ["exit"]
+                raw_cmds = _render_state_lines(want, mask_secrets=False) + ["exit"]
                 risks = []
                 if is_mgmt:
                     risks.append(
@@ -484,6 +986,7 @@ class InterfacePlugin(AsaTier2Plugin):
                             commands=cmds,
                         )
                     )
+                self._unmasked_commands[f"interface {name}"] = raw_cmds
                 changes.append(
                     self.make_change(
                         action=ChangeAction.ADD,
@@ -491,7 +994,7 @@ class InterfacePlugin(AsaTier2Plugin):
                         target=f"interface {name}",
                         commands=cmds,
                         before=[],
-                        after=_render_state_lines(want),
+                        after=_render_state_lines(want, mask_secrets=True),
                         phase="forward",
                         risks=risks,
                     )
@@ -499,35 +1002,45 @@ class InterfacePlugin(AsaTier2Plugin):
                 continue
 
             sub_cmds: list[str] = []
+            raw_sub_cmds: list[str] = []
             risks = []
+
+            def _emit(
+                cmd: str,
+                raw_cmd: str | None = None,
+                _sub: list[str] = sub_cmds,
+                _raw: list[str] = raw_sub_cmds,
+            ) -> None:
+                _sub.append(cmd)
+                _raw.append(raw_cmd if raw_cmd is not None else cmd)
 
             if want["description"] != live.get("description"):
                 if want["description"]:
-                    sub_cmds.append(f" description {want['description']}")
+                    _emit(f" description {want['description']}")
                 elif "description" in raw_item:
-                    sub_cmds.append(" no description")
+                    _emit(" no description")
 
             if want["vlan"] != live.get("vlan"):
                 if want["vlan"] is not None:
-                    sub_cmds.append(f" vlan {want['vlan']}")
+                    _emit(f" vlan {want['vlan']}")
                 elif "vlan" in raw_item and live.get("vlan") is not None:
-                    sub_cmds.append(" no vlan")
+                    _emit(" no vlan")
 
             if want["management_only"] != bool(live.get("management_only")):
                 if want["management_only"]:
-                    sub_cmds.append(" management-only")
+                    _emit(" management-only")
                 elif "management_only" in raw_item:
-                    sub_cmds.append(" no management-only")
+                    _emit(" no management-only")
 
             if want["nameif"] != live.get("nameif"):
                 if want["nameif"]:
-                    sub_cmds.append(f" nameif {want['nameif']}")
+                    _emit(f" nameif {want['nameif']}")
                 elif "nameif" in raw_item:
-                    sub_cmds.append(" no nameif")
+                    _emit(" no nameif")
 
             if want["nameif"] and want["security_level"] != live.get("security_level"):
                 if want["security_level"] is not None:
-                    sub_cmds.append(f" security-level {want['security_level']}")
+                    _emit(f" security-level {want['security_level']}")
 
             live_ip = (
                 live.get("ip_address"),
@@ -548,31 +1061,90 @@ class InterfacePlugin(AsaTier2Plugin):
                     cmd = (
                         " ip address dhcp setroute" if want["dhcp_setroute"] else " ip address dhcp"
                     )
-                    sub_cmds.append(cmd)
+                    _emit(cmd)
                 elif want["ip_address"] and want["netmask"]:
                     cmd = f" ip address {want['ip_address']} {want['netmask']}"
                     if want["standby_ip"]:
                         cmd += f" standby {want['standby_ip']}"
-                    sub_cmds.append(cmd)
+                    _emit(cmd)
                 elif ("ip_address" in raw_item or "dhcp" in raw_item) and (
                     live.get("ip_address") or live.get("dhcp")
                 ):
-                    sub_cmds.append(" no ip address")
+                    _emit(" no ip address")
 
             live_v6 = set(live.get("ipv6_addresses") or [])
             want_v6 = set(want["ipv6_addresses"])
             if "ipv6_addresses" in raw_item and live_v6 != want_v6:
                 for addr in sorted(want_v6 - live_v6):
-                    sub_cmds.append(f" ipv6 address {addr}")
+                    _emit(f" ipv6 address {addr}")
                 for addr in sorted(live_v6 - want_v6):
-                    sub_cmds.append(f" no ipv6 address {addr}")
+                    _emit(f" no ipv6 address {addr}")
 
             if "channel_group" in raw_item and want["channel_group"] != live.get("channel_group"):
                 if want["channel_group"]:
-                    sub_cmds.append(f" channel-group {want['channel_group']}")
+                    _emit(f" channel-group {want['channel_group']}")
                 elif live.get("channel_group"):
-                    sub_cmds.append(" no channel-group")
+                    _emit(" no channel-group")
 
+            # VTI fields
+            if want["tunnel_source_interface"] != live.get("tunnel_source_interface"):
+                if want["tunnel_source_interface"]:
+                    _emit(f" tunnel source interface {want['tunnel_source_interface']}")
+                elif live.get("tunnel_source_interface"):
+                    _emit(" no tunnel source interface")
+
+            if want["tunnel_destination"] != live.get("tunnel_destination"):
+                if want["tunnel_destination"]:
+                    _emit(f" tunnel destination {want['tunnel_destination']}")
+                elif live.get("tunnel_destination"):
+                    _emit(" no tunnel destination")
+
+            if want["tunnel_mode"] != live.get("tunnel_mode"):
+                if want["tunnel_mode"]:
+                    _emit(f" tunnel mode {want['tunnel_mode']}")
+                elif live.get("tunnel_mode"):
+                    _emit(" no tunnel mode")
+
+            if want["tunnel_protection_ipsec_profile"] != live.get(
+                "tunnel_protection_ipsec_profile"
+            ):
+                if live.get("tunnel_protection_ipsec_profile"):
+                    risks.append(
+                        RiskFlag(
+                            code="VPN_CHANGE",
+                            severity=RiskSeverity.HIGH,
+                            message=(
+                                f"Removing or rebinding tunnel protection on {name} "
+                                "disrupts VTI VPN traffic"
+                            ),
+                            section=self.name,
+                        )
+                    )
+                if want["tunnel_protection_ipsec_profile"]:
+                    prof = want["tunnel_protection_ipsec_profile"]
+                    _emit(f" tunnel protection ipsec profile {prof}")
+                elif live.get("tunnel_protection_ipsec_profile"):
+                    _emit(" no tunnel protection ipsec profile")
+
+            # PBR
+            if want["policy_route_map"] != live.get("policy_route_map"):
+                if live.get("policy_route_map"):
+                    _emit(f" no policy-route route-map {live['policy_route_map']}")
+                    risks.append(
+                        RiskFlag(
+                            code="ROUTING",
+                            severity=RiskSeverity.HIGH,
+                            message=(
+                                f"Removing or changing policy-route on {name} "
+                                "may disrupt policy-based routed traffic"
+                            ),
+                            section=self.name,
+                        )
+                    )
+                if want["policy_route_map"]:
+                    _emit(f" policy-route route-map {want['policy_route_map']}")
+
+            # OSPF per-interface
             for field, cli_kw in (
                 ("ospf_cost", "ospf cost"),
                 ("ospf_network", "ospf network"),
@@ -584,7 +1156,6 @@ class InterfacePlugin(AsaTier2Plugin):
                     continue
                 live_val = live.get(field)
                 want_val = want[field]
-                # ASA 9.20 omits default OSPF timers: hello 10, dead = 4 x hello.
                 if field == "ospf_hello_interval" and live_val is None:
                     live_val = 10
                     if want_val is None:
@@ -593,69 +1164,189 @@ class InterfacePlugin(AsaTier2Plugin):
                     live_hello = live.get("ospf_hello_interval")
                     live_val = 4 * (live_hello if live_hello is not None else 10)
                     if want_val is None:
-                        want_val = live_val
-                if want_val == live_val:
-                    continue
-                if want_val is not None:
-                    sub_cmds.append(f" {cli_kw} {want_val}")
-                elif live.get(field) is not None:
-                    # ASA 9.20 requires the configured value when negating these.
-                    if field in ("ospf_network", "ospf_dead_interval"):
-                        sub_cmds.append(f" no {cli_kw} {live.get(field)}")
-                    else:
-                        sub_cmds.append(f" no {cli_kw}")
+                        want_hello = want["ospf_hello_interval"]
+                        want_val = 4 * (want_hello if want_hello is not None else 10)
+                if want_val != live_val:
+                    if want_val is not None:
+                        _emit(f" {cli_kw} {want_val}")
+                    elif live.get(field) is not None:
+                        if field in ("ospf_network", "ospf_dead_interval"):
+                            _emit(f" no {cli_kw} {live[field]}")
+                        else:
+                            _emit(f" no {cli_kw}")
+
+            # EIGRP per-interface (ASA 9.20 hides default hello=5, hold=15)
+            w_eh = want["eigrp_hello_interval"]
+            l_eh = live.get("eigrp_hello_interval")
+            if l_eh is None and w_eh is not None and w_eh.get("seconds") == 5:
+                l_eh = w_eh
+            if w_eh != l_eh:
+                if live.get("eigrp_hello_interval") and not w_eh:
+                    _emit(f" no hello-interval eigrp {live['eigrp_hello_interval']['as_number']}")
+                if w_eh:
+                    _emit(f" hello-interval eigrp {w_eh['as_number']} {w_eh['seconds']}")
+
+            w_ht = want["eigrp_hold_time"]
+            l_ht = live.get("eigrp_hold_time")
+            if l_ht is None and w_ht is not None and w_ht.get("seconds") == 15:
+                l_ht = w_ht
+            if w_ht != l_ht:
+                if live.get("eigrp_hold_time") and not w_ht:
+                    _emit(f" no hold-time eigrp {live['eigrp_hold_time']['as_number']}")
+                if w_ht:
+                    _emit(f" hold-time eigrp {w_ht['as_number']} {w_ht['seconds']}")
+
+            if want["eigrp_split_horizon"] != live.get("eigrp_split_horizon"):
+                if want["eigrp_split_horizon"]:
+                    es = want["eigrp_split_horizon"]
+                    prefix = "" if es.get("enabled", True) else "no "
+                    _emit(f" {prefix}split-horizon eigrp {es['as_number']}")
+                elif live.get("eigrp_split_horizon"):
+                    _emit(f" split-horizon eigrp {live['eigrp_split_horizon']['as_number']}")
+
+            live_sums = {_summary_cmd(s) for s in (live.get("eigrp_summary_addresses") or [])}
+            want_sums = {_summary_cmd(s) for s in (want["eigrp_summary_addresses"] or [])}
+            for cmd in sorted(live_sums - want_sums):
+                _emit(f" no {cmd}")
+            for cmd in sorted(want_sums - live_sums):
+                _emit(f" {cmd}")
+
+            if want["eigrp_auth_mode"] != live.get("eigrp_auth_mode"):
+                if live.get("eigrp_auth_mode") and not want["eigrp_auth_mode"]:
+                    am = live["eigrp_auth_mode"]
+                    _emit(f" no authentication mode eigrp {am['as_number']} {am['mode']}")
+                if want["eigrp_auth_mode"]:
+                    am = want["eigrp_auth_mode"]
+                    _emit(f" authentication mode eigrp {am['as_number']} {am['mode']}")
+
+            l_ak = live.get("eigrp_auth_key")
+            w_ak = want["eigrp_auth_key"]
+            ak_same = (
+                (l_ak is None and w_ak is None)
+                or (
+                    l_ak is not None
+                    and w_ak is not None
+                    and l_ak["as_number"] == w_ak["as_number"]
+                    and l_ak["key_id"] == w_ak["key_id"]
+                    and secrets_match(w_ak["key"], l_ak["key"])
+                )
+            )
+            if not ak_same:
+                if l_ak and not w_ak:
+                    _emit(f" no authentication key eigrp {l_ak['as_number']}")
+                if w_ak:
+                    raw_c = (
+                        f" authentication key eigrp {w_ak['as_number']} "
+                        f"{w_ak['key']} key-id {w_ak['key_id']}"
+                    )
+                    _emit(mask_command(raw_c, w_ak["key"]), raw_c)
+
+            # PIM per-interface
+            if want["pim_enabled"] is not None and want["pim_enabled"] != live.get("pim_enabled"):
+                _emit(" pim" if want["pim_enabled"] else " no pim")
+            for field, cli_kw in (
+                ("pim_dr_priority", "pim dr-priority"),
+                ("pim_hello_interval", "pim hello-interval"),
+                ("pim_join_prune_interval", "pim join-prune-interval"),
+                ("pim_neighbor_filter", "pim neighbor-filter"),
+            ):
+                l_val = live.get(field)
+                # ASA 9.20 hides default pim hello-interval 30
+                if field == "pim_hello_interval" and l_val is None and want[field] == 30:
+                    l_val = 30
+                if want[field] != l_val:
+                    if want[field] is not None:
+                        _emit(f" {cli_kw} {want[field]}")
+                    elif live.get(field) is not None:
+                        _emit(f" no {cli_kw}")
+            if want["pim_bsr_border"] != bool(live.get("pim_bsr_border")):
+                _emit(" pim bsr-border" if want["pim_bsr_border"] else " no pim bsr-border")
+
+            # IGMP per-interface
+            if want["igmp_enabled"] is not None and want["igmp_enabled"] != live.get(
+                "igmp_enabled"
+            ):
+                _emit(" igmp" if want["igmp_enabled"] else " no igmp")
+            for field, cli_kw in (
+                ("igmp_version", "igmp version"),
+                ("igmp_query_interval", "igmp query-interval"),
+                ("igmp_query_max_response_time", "igmp query-max-response-time"),
+                ("igmp_query_timeout", "igmp query-timeout"),
+                ("igmp_limit", "igmp limit"),
+                ("igmp_access_group", "igmp access-group"),
+            ):
+                l_val = live.get(field)
+                # ASA 9.20 hides default igmp version 2
+                if field == "igmp_version" and l_val is None and want[field] == 2:
+                    l_val = 2
+                if want[field] != l_val:
+                    if want[field] is not None:
+                        _emit(f" {cli_kw} {want[field]}")
+                    elif live.get(field) is not None:
+                        _emit(f" no {cli_kw}")
+            live_jg = set(live.get("igmp_join_groups") or [])
+            want_jg = set(want["igmp_join_groups"])
+            for g in sorted(live_jg - want_jg):
+                _emit(f" no igmp join-group {g}")
+            for g in sorted(want_jg - live_jg):
+                _emit(f" igmp join-group {g}")
+            live_sg = set(live.get("igmp_static_groups") or [])
+            want_sg = set(want["igmp_static_groups"])
+            for g in sorted(live_sg - want_sg):
+                _emit(f" no igmp static-group {g}")
+            for g in sorted(want_sg - live_sg):
+                _emit(f" igmp static-group {g}")
+
+            # BFD per-interface
+            if want["bfd_interval"] != live.get("bfd_interval"):
+                if want["bfd_interval"]:
+                    bi = want["bfd_interval"]
+                    _emit(
+                        f" bfd interval {bi['interval']} min_rx {bi['min_rx']} "
+                        f"multiplier {bi['multiplier']}"
+                    )
+                elif live.get("bfd_interval"):
+                    _emit(" no bfd interval")
+            if want["bfd_template"] != live.get("bfd_template"):
+                if live.get("bfd_template") and not want["bfd_template"]:
+                    _emit(f" no bfd template {live['bfd_template']}")
+                if want["bfd_template"]:
+                    _emit(f" bfd template {want['bfd_template']}")
+            if want["bfd_echo"] != bool(live.get("bfd_echo")):
+                _emit(" bfd echo" if want["bfd_echo"] else " no bfd echo")
 
             if want["shutdown"] != bool(live.get("shutdown")):
-                if want["shutdown"]:
-                    sub_cmds.append(" shutdown")
-                else:
-                    sub_cmds.append(" no shutdown")
+                _emit(" shutdown" if want["shutdown"] else " no shutdown")
 
             if not sub_cmds:
                 continue
 
             cmds = [f"interface {name}", *sub_cmds, "exit"]
+            raw_cmds = [f"interface {name}", *raw_sub_cmds, "exit"]
             if is_mgmt:
                 risks.append(
                     RiskFlag(
                         code="MGMT_INTERFACE",
-                        severity=RiskSeverity.CRITICAL if want["shutdown"] else RiskSeverity.HIGH,
-                        message=(
-                            f"Modifying management interface {name} may impact management access"
+                        severity=(
+                            RiskSeverity.CRITICAL
+                            if want["shutdown"] or want_ip != live_ip
+                            else RiskSeverity.HIGH
                         ),
-                        section=self.name,
-                        commands=cmds,
-                    )
-                )
-            elif want["shutdown"] and not live.get("shutdown"):
-                risks.append(
-                    RiskFlag(
-                        code="INTERFACE_SHUTDOWN",
-                        severity=RiskSeverity.HIGH,
-                        message=f"Administratively shutting down interface {name}",
-                        section=self.name,
-                        commands=cmds,
-                    )
-                )
-            else:
-                risks.append(
-                    RiskFlag(
-                        code="INTERFACE_CHANGE",
-                        severity=RiskSeverity.MEDIUM,
-                        message=f"Modifying interface {name}",
+                        message=f"Modifying management interface {name}",
                         section=self.name,
                         commands=cmds,
                     )
                 )
 
+            self._unmasked_commands[f"interface {name}"] = raw_cmds
             changes.append(
                 self.make_change(
                     action=ChangeAction.UPDATE,
                     section=self.name,
                     target=f"interface {name}",
                     commands=cmds,
-                    before=_render_state_lines(live),
-                    after=_render_state_lines(want),
+                    before=_render_state_lines(live, mask_secrets=True),
+                    after=_render_state_lines(want, mask_secrets=True),
                     phase="forward",
                     risks=risks,
                 )
@@ -663,12 +1354,37 @@ class InterfacePlugin(AsaTier2Plugin):
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
 
+    def apply(self, plan: SectionPlan, session: SessionProtocol) -> SectionApplyResult:
+        commands: list[str] = []
+        for change in plan.changes:
+            if change.action == ChangeAction.NOOP:
+                continue
+            commands.extend(self._unmasked_commands.get(change.target, change.commands))
+        try:
+            output = session.send_config(commands) if commands else ""
+        except Exception as exc:  # noqa: BLE001
+            return SectionApplyResult(
+                section=plan.section,
+                phase=plan.phase,
+                success=False,
+                commands_sent=plan.commands(),
+                error=str(exc),
+            )
+        return SectionApplyResult(
+            section=plan.section,
+            phase=plan.phase,
+            success=True,
+            commands_sent=plan.commands(),
+            output=output,
+        )
+
     def export_state(
         self, current: Any, host: str = ""
     ) -> tuple[list[dict[str, Any]] | None, list[ImportedSecret], list[str]]:
         if not isinstance(current, dict) or not current:
             return None, [], []
         items: list[dict[str, Any]] = []
+        secrets: list[ImportedSecret] = []
         for name in sorted(current):
             raw = current[name]
             if not isinstance(raw, dict):
@@ -688,13 +1404,64 @@ class InterfacePlugin(AsaTier2Plugin):
                 "ospf_hello_interval",
                 "ospf_dead_interval",
                 "ospf_priority",
+                "tunnel_source_interface",
+                "tunnel_destination",
+                "tunnel_mode",
+                "tunnel_protection_ipsec_profile",
+                "policy_route_map",
+                "eigrp_hello_interval",
+                "eigrp_hold_time",
+                "eigrp_split_horizon",
+                "eigrp_auth_mode",
+                "pim_enabled",
+                "pim_dr_priority",
+                "pim_hello_interval",
+                "pim_join_prune_interval",
+                "pim_neighbor_filter",
+                "igmp_enabled",
+                "igmp_version",
+                "igmp_query_interval",
+                "igmp_query_max_response_time",
+                "igmp_query_timeout",
+                "igmp_limit",
+                "igmp_access_group",
+                "bfd_interval",
+                "bfd_template",
             ):
                 if raw.get(key) is not None:
                     item[key] = raw[key]
-            for bkey in ("dhcp", "dhcp_setroute", "management_only", "shutdown"):
+            for bkey in (
+                "dhcp",
+                "dhcp_setroute",
+                "management_only",
+                "shutdown",
+                "pim_bsr_border",
+                "bfd_echo",
+            ):
                 if raw.get(bkey):
                     item[bkey] = True
-            if raw.get("ipv6_addresses"):
-                item["ipv6_addresses"] = list(raw["ipv6_addresses"])
+            for lkey in (
+                "ipv6_addresses",
+                "eigrp_summary_addresses",
+                "igmp_join_groups",
+                "igmp_static_groups",
+            ):
+                if raw.get(lkey):
+                    item[lkey] = list(raw[lkey])
+            if raw.get("eigrp_auth_key"):
+                ak = dict(raw["eigrp_auth_key"])
+                if is_asa_masked(ak.get("key")):
+                    slug = re.sub(r"[^A-Za-z0-9]+", "_", name).upper().strip("_")
+                    key_name = f"EIGRP_{slug}_AUTH_KEY"
+                    ak["key"] = f"{{{{ secret:{key_name} }}}}"
+                    secrets.append(
+                        ImportedSecret(
+                            section=self.name,
+                            path=f"interface[{name}].eigrp_auth_key.key",
+                            placeholder=f"{{{{ secret:{key_name} }}}}",
+                            env_var=f"CARVE_SECRET_{key_name}",
+                        )
+                    )
+                item["eigrp_auth_key"] = ak
             items.append(item)
-        return (items if items else None), [], []
+        return (items if items else None), secrets, []

@@ -127,6 +127,30 @@
     "swconfig": [
       "ASA 9.20 General Config: Software and Configurations",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-swconfig.html"
+    ],
+    "route_eigrp": [
+      "Cisco ASA 9.20 General Operations CLI Configuration Guide — EIGRP",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html"
+    ],
+    "route_pbr": [
+      "Cisco ASA 9.20 General Operations CLI Configuration Guide — Policy-Based Routing",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-pbr.html"
+    ],
+    "route_multicast": [
+      "Cisco ASA 9.20 General Operations CLI Configuration Guide — Multicast Routing",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-multicast.html"
+    ],
+    "route_bfd": [
+      "Cisco ASA 9.20 General Operations CLI Configuration Guide — BFD",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-bfd.html"
+    ],
+    "vpn_vti": [
+      "Cisco ASA 9.20 VPN CLI Configuration Guide — Virtual Tunnel Interfaces",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-vti.html"
+    ],
+    "qos": [
+      "Cisco ASA 9.20 Firewall CLI Configuration Guide — Quality of Service (QoS)",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-qos.html"
     ]
   },
   "pages": [
@@ -210,7 +234,7 @@
     },
     {
       "slug": "access-control",
-      "title": "Access Control & MPF",
+      "title": "Access Control, MPF & QoS",
       "intro": "Extended and standard access lists, interface/global access-group bindings, and Modular Policy Framework (class-map, policy-map, service-policy) inspection rules.",
       "recipe_links": [
         [
@@ -223,7 +247,8 @@
         "access-group",
         "class-map",
         "policy-map",
-        "service-policy"
+        "service-policy",
+        "priority-queue"
       ]
     },
     {
@@ -242,7 +267,7 @@
     },
     {
       "slug": "routing",
-      "title": "Routing (Static, OSPF & BGP)",
+      "title": "Routing (Static, IPv6, OSPF, EIGRP, BGP, Multicast & BFD)",
       "intro": "Static routes, prefix lists, route maps, OSPF routing processes, and BGP. Remember that per-interface OSPF tuning (`ospf_cost`, `ospf_network`, hello/dead timers, priority) lives on the `interface` section, not inside `router-ospf`.",
       "recipe_links": [
         [
@@ -252,10 +277,14 @@
       ],
       "sections": [
         "route",
+        "ipv6-route",
         "prefix-list",
         "route-map",
         "router-ospf",
-        "router-bgp"
+        "router-eigrp",
+        "router-bgp",
+        "multicast-routing",
+        "bfd"
       ]
     },
     {
@@ -1409,49 +1438,55 @@
       ]
     },
     "policy-map": {
-      "purpose": "Defines MPF actions (such as protocol inspections) applied to traffic classes matched by `class-map`.",
-      "layer": "`config/defaults/mpf.yaml`.",
-      "placement_note": "Top-level `policy-map:` list. Applied after `class-map` and bound via [`service-policy`](#service-policy).",
+      "purpose": "Defines MPF inspection and QoS actions (`inspect`, `priority`, `police`, `shape average`, `set connection`) applied per traffic class matched by `class-map`.",
+      "layer": "`config/defaults/mpf.yaml` (inspection) or `config/groups/<role>/qos.yaml` (QoS).",
+      "placement_note": "Top-level `policy-map:` list. Applied after `class-map` and bound globally or per-interface via [`service-policy`](#service-policy).",
       "minimal": [
         {
           "name": "global_policy",
           "classes": [
-            "inspection_default"
-          ],
-          "inspects": [
             {
-              "protocol": "dns"
+              "name": "inspection_default",
+              "inspects": [
+                "dns",
+                "icmp"
+              ]
             }
           ]
         }
       ],
       "typical": [
         {
-          "name": "global_policy",
-          "description": "Standard global inspection policy",
+          "name": "PM_QOS_OUTSIDE",
+          "description": "Voice LLQ priority and bulk output policing",
           "classes": [
-            "inspection_default"
-          ],
-          "inspects": [
             {
-              "protocol": "dns"
+              "name": "CM_VOICE",
+              "priority": true
             },
             {
-              "protocol": "icmp"
-            },
-            {
-              "protocol": "ftp"
+              "name": "CM_BULK",
+              "police": [
+                {
+                  "direction": "output",
+                  "rate": 10000000,
+                  "burst": 1875000
+                }
+              ]
             }
           ]
         }
       ],
-      "removal": "Removing a policy-map emits `no policy-map <name>`.",
-      "risks": "No special risk flags, though removing `inspect icmp` stops stateful return-ping replies.",
+      "removal": "Removing a policy-map emits `no policy-map <name>` (after unbinding its `service-policy`).",
+      "risks": "MEDIUM (`QOS`) when deleting a policy-map, as it removes inspection or QoS policing/priority actions.",
       "quirks": [
-        "Adding `inspect icmp` to `global_policy` is the standard way to allow outbound pings to receive replies without an explicit inbound ICMP ACL."
+        "ASA 9.20 omits default policing actions (`conform-action transmit exceed-action drop`) from `show running-config`; CARVE normalizes those defaults automatically so re-plans show 0 drift.",
+        "`shape average` is supported in CARVE's schema, renderer, parser, and unit tests for hardware ASA platforms, but is **not supported on ASAv 9.20** (`% Unrecognized command` in `mpf-policy-map-class` mode).",
+        "Using `priority: true` on an interface policy requires [`priority-queue`](#priority-queue) to be enabled on that interface."
       ],
       "cisco_docs": [
-        "service_policy"
+        "service_policy",
+        "qos"
       ]
     },
     "service-policy": {
@@ -2528,6 +2563,171 @@
       "cisco_docs": [
         "cmd_ref"
       ]
+    },
+    "ipv6-route": {
+      "purpose": "Configures static IPv6 routes (including `Null0` blackhole routes, administrative distance, and the `tunneled` flag).",
+      "layer": "`config/devices/<hostname>.yaml` (or shared site routing layer).",
+      "placement_note": "Top-level `ipv6-route:` list. Applied after `interface`.",
+      "minimal": [
+        {
+          "interface": "outside",
+          "prefix": "2001:db8:1::/48",
+          "next_hop": "2001:db8::1"
+        }
+      ],
+      "typical": [
+        {
+          "interface": "outside",
+          "prefix": "2001:db8:1::/48",
+          "next_hop": "2001:db8::1",
+          "distance": 10
+        },
+        {
+          "interface": "outside",
+          "prefix": "2001:db8:2::/48",
+          "next_hop": "2001:db8::2"
+        }
+      ],
+      "removal": "Removing a route entry emits `no ipv6 route <interface> <prefix> [<next_hop>] [<distance>] [tunneled]`.",
+      "risks": "HIGH (`ROUTING`) whenever an IPv6 static route is deleted, since removing a route can drop IPv6 connectivity.",
+      "quirks": [
+        "ASA 9.20 uses `show running-config ipv6` (not `show running-config ipv6 route`) to display IPv6 static routes.",
+        "Default administrative distance `1` is omitted by ASA when not explicitly set."
+      ],
+      "cisco_docs": [
+        "route_static"
+      ]
+    },
+    "router-eigrp": {
+      "purpose": "Configures Cisco ASA EIGRP routing processes (`router eigrp <as>`) including router-id, networks, passive interfaces, redistribution, administrative distance, default-metric, and static neighbors. Per-interface EIGRP tuning (`hello-interval`, `hold-time`, `split-horizon`, `summary-address`, MD5 authentication) is configured on [`interface`](interfaces.md#interface).",
+      "layer": "`config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `router-eigrp:` mapping (single AS) or list of mappings (multiple ASes). Applied after `interface`, `route-map`, and `prefix-list`.",
+      "minimal": {
+        "as_number": 100,
+        "networks": [
+          {
+            "address": "192.0.2.0",
+            "mask": "255.255.255.0"
+          }
+        ]
+      },
+      "typical": {
+        "as_number": 100,
+        "router_id": "192.0.2.1",
+        "networks": [
+          {
+            "address": "192.0.2.0",
+            "mask": "255.255.255.0"
+          }
+        ],
+        "passive_interface_default": true,
+        "no_passive_interfaces": [
+          "inside"
+        ],
+        "redistribute": [
+          {
+            "protocol": "static"
+          }
+        ]
+      },
+      "removal": "Removing an EIGRP process emits `no router eigrp <as_number>`.",
+      "risks": "HIGH (`ROUTING`) on deleting an EIGRP process or removing `network` statements, as both drop EIGRP adjacencies and routes.",
+      "quirks": [
+        "Unlike OSPF on ASA, EIGRP **does** support `passive-interface default` and per-interface `passive-interface <nameif>` / `no passive-interface <nameif>`.",
+        "ASA 9.20 hides default per-interface EIGRP timers (`hello-interval 5`, `hold-time 15`) in `show running-config`; CARVE treats those defaults as in-sync.",
+        "If per-interface EIGRP settings (such as `hello-interval eigrp 100`) still exist when running `no router eigrp 100`, ASA retains an empty `router eigrp 100` block until the interface EIGRP lines are removed."
+      ],
+      "cisco_docs": [
+        "route_eigrp"
+      ]
+    },
+    "priority-queue": {
+      "purpose": "Enables Low Latency Queueing (LLQ) hardware priority queue on a named ASA interface, required before binding a QoS `policy-map` that uses `priority`.",
+      "layer": "`config/devices/<hostname>.yaml` or `config/groups/<role>/qos.yaml`.",
+      "placement_note": "Top-level `priority-queue:` list. Applied after `interface`.",
+      "minimal": [
+        {
+          "interface": "outside"
+        }
+      ],
+      "typical": [
+        {
+          "interface": "outside",
+          "queue_limit": 1024,
+          "tx_ring_limit": 128
+        }
+      ],
+      "removal": "Removing an entry emits `no priority-queue <interface>`.",
+      "risks": "HIGH (`QOS`) when removing `priority-queue`, because it disables strict-priority scheduling on the interface.",
+      "quirks": [
+        "ASA 9.20 rejects `show running-config priority-queue` without an interface argument (`% Incomplete command`); CARVE reads priority-queue blocks from `show running-config`.",
+        "ASA 9.20 indents `priority-queue` children with two spaces and pads `queue-limit   <n>` with extra spaces; CARVE's parser handles arbitrary whitespace."
+      ],
+      "cisco_docs": [
+        "qos"
+      ]
+    },
+    "multicast-routing": {
+      "purpose": "Enables global IPv4 multicast routing (`multicast-routing`) and global PIM settings (`pim rp-address`, `pim accept-register`, `pim spt-threshold`, `pim old-register-checksum`). Per-interface PIM and IGMP settings are configured on [`interface`](interfaces.md#interface).",
+      "layer": "`config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `multicast-routing:` mapping. Applied after `interface` and `access-list`.",
+      "minimal": {
+        "enabled": true
+      },
+      "typical": {
+        "enabled": true,
+        "pim_rp_addresses": [
+          {
+            "address": "192.0.2.10"
+          }
+        ],
+        "pim_old_register_checksum": true
+      },
+      "removal": "Setting `enabled: false` emits `no multicast-routing` and removes declared global PIM settings.",
+      "risks": "HIGH (`MULTICAST`) when disabling `multicast-routing` or removing a PIM RP address.",
+      "quirks": [
+        "ASA 9.20 emits a benign `WARNING: Interfaces part of explicit zone will not participate in multicast-routing` when enabling `multicast-routing`; CARVE tolerates this warning while still failing on any `ERROR:`.",
+        "On ASA 9.20, `igmp` is interface-only (not a global command), and only IGMP versions `1` and `2` are supported (`igmp version 3` is rejected; version `2` is the hidden default).",
+        "ASA 9.20 hides the default per-interface `pim hello-interval 30` in `show running-config`."
+      ],
+      "cisco_docs": [
+        "route_multicast"
+      ]
+    },
+    "bfd": {
+      "purpose": "Configures global Bidirectional Forwarding Detection (BFD) templates (`bfd-template single-hop|multi-hop`), `bfd slow-timers`, and multi-hop `bfd map` entries. Per-interface BFD (`bfd interval`, `bfd template`, `bfd echo`) is on [`interface`](interfaces.md#interface), and BGP neighbor BFD (`fall_over_bfd`) is on [`router-bgp`](#router-bgp).",
+      "layer": "`config/groups/<role>/routing.yaml` or `config/devices/<hostname>.yaml`.",
+      "placement_note": "Top-level `bfd:` mapping.",
+      "minimal": {
+        "templates": [
+          {
+            "name": "BFD_FAST",
+            "hop": "single-hop",
+            "interval_both": 250,
+            "multiplier": 3
+          }
+        ]
+      },
+      "typical": {
+        "slow_timers": 2000,
+        "templates": [
+          {
+            "name": "BFD_FAST",
+            "hop": "single-hop",
+            "min_tx": 250,
+            "min_rx": 250,
+            "multiplier": 3
+          }
+        ]
+      },
+      "removal": "Removing a template emits `no bfd-template <hop> <name>`.",
+      "risks": "MEDIUM (`ROUTING`) when deleting a BFD template, as bound sessions may tear down.",
+      "quirks": [
+        "When configured with `interval both <ms> multiplier <n>`, ASA 9.20 stores and prints it as `interval min-tx <ms> min-rx <ms> multiplier <n>`; CARVE normalizes `interval_both` to `min_tx`/`min_rx` so re-plans show 0 drift."
+      ],
+      "cisco_docs": [
+        "route_bfd"
+      ]
     }
   },
   "tier2_field_info": {
@@ -2719,6 +2919,46 @@
       "ikev2_proposals[].state": [
         "`present` or `absent`",
         "no crypto ipsec ikev2 ipsec-proposal <name>"
+      ],
+      "profiles": [
+        "IPsec profiles for route-based VTI tunnels (`crypto ipsec profile <name>`)",
+        "crypto ipsec profile <name>"
+      ],
+      "profiles[].name": [
+        "IPsec profile name",
+        "crypto ipsec profile <name>"
+      ],
+      "profiles[].ikev1_transform_set": [
+        "IKEv1 transform sets bound to this profile",
+        "set ikev1 transform-set <ts...>"
+      ],
+      "profiles[].ikev2_ipsec_proposal": [
+        "IKEv2 IPsec proposals bound to this profile",
+        "set ikev2 ipsec-proposal <prop...>"
+      ],
+      "profiles[].pfs": [
+        "Perfect Forward Secrecy DH group (e.g. `group14`)",
+        "set pfs <group>"
+      ],
+      "profiles[].lifetime_seconds": [
+        "SA lifetime in seconds",
+        "set security-association lifetime seconds <sec>"
+      ],
+      "profiles[].lifetime_kilobytes": [
+        "SA lifetime in kilobytes",
+        "set security-association lifetime kilobytes <kb>"
+      ],
+      "profiles[].trustpoint": [
+        "PKI trustpoint used by this profile",
+        "set trustpoint <tp>"
+      ],
+      "profiles[].reverse_route": [
+        "Enable reverse route injection",
+        "set reverse-route"
+      ],
+      "profiles[].responder_only": [
+        "Restrict profile to responder-only mode",
+        "responder-only"
       ]
     },
     "crypto-map": {
@@ -3119,6 +3359,122 @@
       "ospf_priority": [
         "Per-interface OSPF DR/BDR election priority (0–255)",
         "ospf priority <n>"
+      ],
+      "tunnel_source_interface": [
+        "VTI tunnel source interface nameif",
+        "tunnel source interface <nameif>"
+      ],
+      "tunnel_destination": [
+        "VTI remote peer IPv4 address",
+        "tunnel destination <ip>"
+      ],
+      "tunnel_mode": [
+        "VTI encapsulation mode (`ipsec ipv4` or `ipsec ipv6`)",
+        "tunnel mode ipsec ipv4|ipv6"
+      ],
+      "tunnel_protection_ipsec_profile": [
+        "IPsec profile protecting this VTI (HIGH risk on removal/rebind)",
+        "tunnel protection ipsec profile <name>"
+      ],
+      "policy_route_map": [
+        "Route-map applied for Policy-Based Routing (HIGH risk on removal/change)",
+        "policy-route route-map <name>"
+      ],
+      "eigrp_hello_interval": [
+        "Per-interface EIGRP hello interval (default 5s hidden by ASA)",
+        "hello-interval eigrp <as> <sec>"
+      ],
+      "eigrp_hold_time": [
+        "Per-interface EIGRP hold time (default 15s hidden by ASA)",
+        "hold-time eigrp <as> <sec>"
+      ],
+      "eigrp_split_horizon": [
+        "Per-interface EIGRP split-horizon toggle",
+        "[no] split-horizon eigrp <as>"
+      ],
+      "eigrp_summary_addresses": [
+        "Per-interface EIGRP manual summary routes",
+        "summary-address eigrp <as> <addr> <mask> [<dist>]"
+      ],
+      "eigrp_auth_mode": [
+        "Per-interface EIGRP authentication mode (`md5`)",
+        "authentication mode eigrp <as> md5"
+      ],
+      "eigrp_auth_key": [
+        "Per-interface EIGRP MD5 key (store via `{{ secret:<KEY> }}`)",
+        "authentication key eigrp <as> <key> key-id <id>"
+      ],
+      "pim_enabled": [
+        "Set `false` to disable PIM on this interface (`no pim`)",
+        "[no] pim"
+      ],
+      "pim_dr_priority": [
+        "PIM Designated Router priority",
+        "pim dr-priority <n>"
+      ],
+      "pim_hello_interval": [
+        "PIM Hello interval in seconds (default 30s hidden by ASA)",
+        "pim hello-interval <sec>"
+      ],
+      "pim_join_prune_interval": [
+        "PIM Join/Prune interval in seconds",
+        "pim join-prune-interval <sec>"
+      ],
+      "pim_bsr_border": [
+        "Mark interface as a PIM BSR domain border",
+        "pim bsr-border"
+      ],
+      "pim_neighbor_filter": [
+        "ACL filtering PIM neighbors on this interface",
+        "pim neighbor-filter <acl>"
+      ],
+      "igmp_enabled": [
+        "Set `false` to disable IGMP on this interface (`no igmp`)",
+        "[no] igmp"
+      ],
+      "igmp_version": [
+        "IGMP protocol version (`1` or `2`; v2 is hidden default on ASA 9.20)",
+        "igmp version 1|2"
+      ],
+      "igmp_query_interval": [
+        "IGMP query interval in seconds",
+        "igmp query-interval <sec>"
+      ],
+      "igmp_query_max_response_time": [
+        "IGMP max query response time in seconds",
+        "igmp query-max-response-time <sec>"
+      ],
+      "igmp_query_timeout": [
+        "IGMP other-querier-present timeout in seconds",
+        "igmp query-timeout <sec>"
+      ],
+      "igmp_limit": [
+        "Maximum IGMP group states allowed on this interface",
+        "igmp limit <n>"
+      ],
+      "igmp_access_group": [
+        "ACL filtering IGMP group joins",
+        "igmp access-group <acl>"
+      ],
+      "igmp_join_groups": [
+        "Multicast groups this interface joins via IGMP",
+        "igmp join-group <group>"
+      ],
+      "igmp_static_groups": [
+        "Static multicast groups forwarded out this interface",
+        "igmp static-group <group>"
+      ],
+      "bfd_interval": [
+        "Inline per-interface BFD timers (`interval`, `min_rx`, `multiplier`)",
+        "bfd interval <ms> min_rx <ms> multiplier <n>"
+      ],
+      "bfd_template": [
+        "Bind a global `bfd-template` to this interface",
+        "bfd template <name>"
+      ],
+      "bfd_echo": [
+        "Enable BFD echo mode on this interface",
+        "bfd echo"
       ]
     },
     "nat": {
@@ -3277,6 +3633,10 @@
       "ipv4_unicast.synchronization": [
         "Enable/disable IGP synchronization",
         "synchronization / no synchronization"
+      ],
+      "ipv4_unicast.neighbors[].fall_over_bfd": [
+        "Enable BFD fast failover for this BGP neighbor (`true`, `single-hop`, or `multi-hop`)",
+        "neighbor <addr> fall-over bfd [single-hop|multi-hop]"
       ]
     },
     "router-ospf": {
@@ -3517,6 +3877,174 @@
       "certificate_group_maps[].tunnel_group": [
         "Target tunnel-group name",
         "... <tunnel_group>"
+      ]
+    },
+    "policy-map": {
+      "name": [
+        "Policy-map name",
+        "policy-map [type inspect ...] <name>"
+      ],
+      "type": [
+        "Optional inspection policy type (e.g. `type inspect dns`)",
+        "policy-map <type> <name>"
+      ],
+      "description": [
+        "Policy-map description",
+        "description <text>"
+      ],
+      "classes": [
+        "Ordered list of class action blocks inside the policy-map",
+        "class <name>"
+      ],
+      "classes[].name": [
+        "Class-map name (or `class-default`)",
+        "class <name>"
+      ],
+      "classes[].inspects": [
+        "Application protocol inspections to enable",
+        "inspect <protocol>"
+      ],
+      "classes[].priority": [
+        "Enable LLQ strict priority queueing for this class",
+        "priority"
+      ],
+      "classes[].police": [
+        "Input/output rate-limiting policer definitions",
+        "police input|output <rate> [<burst>]"
+      ],
+      "classes[].shape_average": [
+        "Traffic shaping (hardware ASA only; unsupported on ASAv 9.20)",
+        "shape average <mean_rate> [<burst_size>]"
+      ],
+      "classes[].set_connection": [
+        "Per-class connection limits or timeouts",
+        "set connection <args>"
+      ],
+      "state": [
+        "Desired state (`present` or `absent`)",
+        "no policy-map <name>"
+      ]
+    },
+    "router-eigrp": {
+      "as_number": [
+        "EIGRP Autonomous System number (1–65535)",
+        "router eigrp <as_number>"
+      ],
+      "router_id": [
+        "Explicit IPv4 EIGRP router ID",
+        "eigrp router-id <ip>"
+      ],
+      "auto_summary": [
+        "Enable classful auto-summarization (default `false`)",
+        "auto-summary / no auto-summary"
+      ],
+      "networks": [
+        "Networks participating in EIGRP",
+        "network <address> [<mask>]"
+      ],
+      "passive_interface_default": [
+        "Suppress EIGRP hellos on all interfaces by default",
+        "passive-interface default"
+      ],
+      "passive_interfaces": [
+        "Specific interfaces suppressed from sending EIGRP hellos",
+        "passive-interface <nameif>"
+      ],
+      "no_passive_interfaces": [
+        "Interfaces explicitly exempted when `passive_interface_default: true`",
+        "no passive-interface <nameif>"
+      ],
+      "redistribute": [
+        "Redistribute routes from static, connected, OSPF, BGP, RIP, or IS-IS",
+        "redistribute <proto> [pid] [metric ...] [route-map <rm>]"
+      ],
+      "default_metric": [
+        "Default EIGRP composite metric for redistributed routes",
+        "default-metric <bw> <delay> <rel> <load> <mtu>"
+      ],
+      "distance": [
+        "Internal and external EIGRP administrative distances",
+        "distance eigrp <internal> <external>"
+      ],
+      "neighbors": [
+        "Static unicast EIGRP neighbors",
+        "neighbor <ip> interface <nameif>"
+      ],
+      "state": [
+        "Desired state (`present` or `absent`)",
+        "no router eigrp <as_number>"
+      ]
+    },
+    "multicast-routing": {
+      "enabled": [
+        "Enable or disable global IPv4 multicast routing",
+        "multicast-routing / no multicast-routing"
+      ],
+      "pim_rp_addresses": [
+        "Static PIM Rendezvous Point (RP) mappings",
+        "pim rp-address <ip> [<acl>] [bidir]"
+      ],
+      "pim_accept_register": [
+        "ACL filtering PIM Register messages on the RP",
+        "pim accept-register list <acl>"
+      ],
+      "pim_spt_threshold_infinity": [
+        "Keep traffic on shared tree instead of switching to SPT",
+        "pim spt-threshold infinity [group-list <acl>]"
+      ],
+      "pim_spt_threshold_group_list": [
+        "Optional ACL limiting `pim spt-threshold infinity`",
+        "pim spt-threshold infinity group-list <acl>"
+      ],
+      "pim_old_register_checksum": [
+        "Generate PIM register checksums compatible with older IOS",
+        "pim old-register-checksum"
+      ]
+    },
+    "bfd": {
+      "slow_timers": [
+        "Global BFD slow-timer interval in milliseconds (1000–30000)",
+        "bfd slow-timers <ms>"
+      ],
+      "templates": [
+        "Single-hop and multi-hop BFD templates",
+        "bfd-template single-hop|multi-hop <name>"
+      ],
+      "templates[].name": [
+        "BFD template name",
+        "bfd-template <hop> <name>"
+      ],
+      "templates[].hop": [
+        "Session scope (`single-hop` or `multi-hop`)",
+        "bfd-template single-hop|multi-hop <name>"
+      ],
+      "templates[].interval_both": [
+        "Symmetric TX/RX interval (normalized to `min_tx`/`min_rx` by ASA 9.20)",
+        "interval [microseconds] both <val> multiplier <n>"
+      ],
+      "templates[].min_tx": [
+        "Minimum BFD transmit interval",
+        "interval [microseconds] min-tx <tx> min-rx <rx> multiplier <n>"
+      ],
+      "templates[].min_rx": [
+        "Minimum BFD receive interval",
+        "interval [microseconds] min-tx <tx> min-rx <rx> multiplier <n>"
+      ],
+      "templates[].multiplier": [
+        "Detection multiplier (3–50)",
+        "multiplier <n>"
+      ],
+      "templates[].echo": [
+        "Enable BFD echo mode",
+        "echo"
+      ],
+      "templates[].authentication": [
+        "BFD cryptographic authentication (`sha-1`, `md5`, etc.)",
+        "authentication <type> keychain <name>"
+      ],
+      "maps": [
+        "Multi-hop BFD prefix-to-template mappings",
+        "bfd map ipv4|ipv6 <dest> <src> <template>"
       ]
     }
   },
@@ -3897,6 +4425,154 @@
           ]
         }
       }
+    },
+    {
+      "id": "recipe-7-build-a-route-based-vpn-with-vti",
+      "title": "Recipe 7: Build a route-based VPN with VTI",
+      "summary": "Create an IKEv2 route-based site-to-site VPN using a Virtual Tunnel Interface (`Tunnel1`), an IPsec profile, and a static route over the tunnel (avoiding crypto maps).",
+      "where_to_put": "Put shared `crypto-ikev2` and `crypto-ipsec` policies/profiles in `config/groups/vpn-edge/vpn.yaml`, and put the peer-specific `tunnel-group`, `interface Tunnel1`, and `route` in `config/devices/<hostname>.yaml`.",
+      "config": {
+        "crypto-ikev2": {
+          "enable_interfaces": [
+            "outside"
+          ],
+          "policies": [
+            {
+              "priority": 10,
+              "encryption": [
+                "aes-256"
+              ],
+              "integrity": [
+                "sha256"
+              ],
+              "group": [
+                14
+              ],
+              "prf": [
+                "sha256"
+              ],
+              "lifetime": 86400
+            }
+          ]
+        },
+        "crypto-ipsec": {
+          "ikev2_proposals": [
+            {
+              "name": "PROP_VTI_AES256",
+              "protocol_esp_encryption": [
+                "aes-256"
+              ],
+              "protocol_esp_integrity": [
+                "sha-256"
+              ]
+            }
+          ],
+          "profiles": [
+            {
+              "name": "PROF_VTI_BRANCH",
+              "ikev2_ipsec_proposal": [
+                "PROP_VTI_AES256"
+              ],
+              "pfs": "group14",
+              "lifetime_seconds": 28800
+            }
+          ]
+        },
+        "tunnel-group": [
+          {
+            "name": "198.51.100.10",
+            "type": "ipsec-l2l",
+            "ikev2_local_psk": "{{ secret:VTI_BRANCH_PSK }}",
+            "ikev2_remote_psk": "{{ secret:VTI_BRANCH_PSK }}"
+          }
+        ],
+        "interface": [
+          {
+            "name": "Tunnel1",
+            "nameif": "vti-branch1",
+            "ip_address": "169.254.100.1",
+            "netmask": "255.255.255.252",
+            "tunnel_source_interface": "outside",
+            "tunnel_destination": "198.51.100.10",
+            "tunnel_mode": "ipsec ipv4",
+            "tunnel_protection_ipsec_profile": "PROF_VTI_BRANCH"
+          }
+        ],
+        "route": [
+          {
+            "interface": "vti-branch1",
+            "network": "10.20.0.0",
+            "netmask": "255.255.0.0",
+            "gateway": "169.254.100.2"
+          }
+        ]
+      },
+      "notes": [
+        "Avoid `169.254.1.0/24` on ASAv, which overlaps the internal `Internal-Data0/0` interface.",
+        "Removing `Tunnel1` or changing `tunnel_protection_ipsec_profile` triggers a `HIGH` risk flag in `carve plan`."
+      ]
+    },
+    {
+      "id": "recipe-8-configure-qos-llq-and-policing",
+      "title": "Recipe 8: Configure QoS (LLQ priority queue and output policing)",
+      "summary": "Classify DSCP EF voice traffic for strict-priority LLQ scheduling and rate-limit bulk traffic on the `outside` interface.",
+      "where_to_put": "Put reusable `class-map` and `policy-map` definitions in `config/groups/edge/qos.yaml`, and per-interface `priority-queue` and `service-policy` bindings in `config/devices/<hostname>.yaml`.",
+      "config": {
+        "priority-queue": [
+          {
+            "interface": "outside",
+            "queue_limit": 1024,
+            "tx_ring_limit": 128
+          }
+        ],
+        "class-map": [
+          {
+            "name": "CM_VOICE",
+            "match_dscp": [
+              "ef"
+            ]
+          },
+          {
+            "name": "CM_BULK",
+            "match_dscp": [
+              "af11"
+            ]
+          }
+        ],
+        "policy-map": [
+          {
+            "name": "PM_QOS_OUTSIDE",
+            "classes": [
+              {
+                "name": "CM_VOICE",
+                "priority": true
+              },
+              {
+                "name": "CM_BULK",
+                "police": [
+                  {
+                    "direction": "output",
+                    "rate": 10000000,
+                    "burst": 1875000
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "service-policy": {
+          "interface_policies": [
+            {
+              "policy_map": "PM_QOS_OUTSIDE",
+              "interface": "outside"
+            }
+          ]
+        }
+      },
+      "notes": [
+        "Enable `priority-queue` on the target interface before applying a `policy-map` that uses `priority: true`.",
+        "Removing `priority-queue` raises a `HIGH` risk flag in `carve plan`."
+      ]
     }
   ]
 }

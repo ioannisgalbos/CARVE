@@ -1,6 +1,6 @@
 # Cisco ASA Tier-1 Declarative Specs
 
-CARVE's **Tier-1 generic engine** (`carve/generic/`) drives **35 Cisco ASA configuration sections** purely from declarative YAML spec files under `carve/platforms/cisco_asa/specs/`.
+CARVE's **Tier-1 generic engine** (`carve/generic/`) drives **36 Cisco ASA configuration sections** purely from declarative YAML spec files under `carve/platforms/cisco_asa/specs/`.
 
 ## 4.1 One engine, many specs
 
@@ -22,7 +22,7 @@ Each spec is used for all of the following, so there is only one description of 
 | Mode | Shape on the ASA | Examples |
 |---|---|---|
 | `flat_lines` | Independent global command lines, optionally repeated | `ntp server ...`, `ssh ...`, `logging ...`, `route ...`, `timeout ...` |
-| `hierarchical_block` | A named parent line followed by indented sub-commands | `object network X`, `object-group ...`, `class-map ...`, `policy-map ...`, `aaa-server ...`, `crypto ca certificate map ...` |
+| `hierarchical_block` | A named parent line followed by indented sub-commands | `object network X`, `object-group ...`, `class-map ...`, `priority-queue ...`, `aaa-server ...`, `crypto ca certificate map ...` |
 
 ## Keyword Protection
 

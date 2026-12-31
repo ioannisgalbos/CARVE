@@ -51,6 +51,10 @@ object-group icmp-type GRP-ICMP-BASIC
 ip local pool VPN-POOL-1 10.10.30.1-10.10.30.254 mask 255.255.255.0
 route outside 0.0.0.0 0.0.0.0 192.0.2.1 1
 route inside 10.10.0.0 255.255.0.0 10.10.1.254 1
+ipv6 route outside 2001:db8:1::/48 2001:db8::1 10
+priority-queue outside
+ queue-limit 1024
+ tx-ring-limit 128
 ntp authenticate
 ntp trusted-key 1
 ntp authentication-key 1 sha256 *****
@@ -155,7 +159,7 @@ def test_all_35_specs_parse_asa_920_fixture_cleanly():
 
     # Every single built-in spec should parse non-empty state from ASA_920_FIXTURE
     tier1 = [p for p in reg.list("cisco_asa") if p.tier == 1]
-    assert len(tier1) == 35
+    assert len(tier1) == 36
     for plugin in tier1:
         state = plugin.fetch(session)
         has_cmds = any(bool(v) for v in state["commands"].values())

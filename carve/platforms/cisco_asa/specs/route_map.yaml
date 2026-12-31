@@ -166,3 +166,19 @@ block:
         next_hop:
           type: string
           required: true
+    - id: set_ip_default_next_hop
+      syntax: "set ip default next-hop {default_next_hop}"
+      match: '^ set ip default next-hop (?P<default_next_hop>.+)$'
+      negate: "no set ip default next-hop"
+      fields:
+        default_next_hop:
+          type: string
+          required: true
+    - id: set_interface
+      syntax: "set interface {interface}"
+      match: '^ set interface (?P<interface>.+)$'
+      negate: "no set interface"
+      fields:
+        interface:
+          type: string
+          required: true

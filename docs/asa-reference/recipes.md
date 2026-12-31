@@ -466,3 +466,171 @@ no telnet timeout 5
 ```
 
 ---
+
+## Recipe 7: Build a route-based VPN with VTI {#recipe-7-build-a-route-based-vpn-with-vti}
+
+Create an IKEv2 route-based site-to-site VPN using a Virtual Tunnel Interface (`Tunnel1`), an IPsec profile, and a static route over the tunnel (avoiding crypto maps).
+
+**Where to put it:** Put shared `crypto-ikev2` and `crypto-ipsec` policies/profiles in `config/groups/vpn-edge/vpn.yaml`, and put the peer-specific `tunnel-group`, `interface Tunnel1`, and `route` in `config/devices/<hostname>.yaml`.
+
+**Sections used (in DAG apply order):** [`crypto-ipsec`](site-to-site-vpn.md#crypto-ipsec), [`interface`](interfaces.md#interface), [`crypto-ikev2`](site-to-site-vpn.md#crypto-ikev2), [`route`](routing.md#route), [`tunnel-group`](remote-access-vpn.md#tunnel-group)
+
+### Complete YAML
+
+```yaml
+crypto-ikev2:
+  enable_interfaces:
+  - outside
+  policies:
+  - priority: 10
+    encryption:
+    - aes-256
+    integrity:
+    - sha256
+    group:
+    - 14
+    prf:
+    - sha256
+    lifetime: 86400
+crypto-ipsec:
+  ikev2_proposals:
+  - name: PROP_VTI_AES256
+    protocol_esp_encryption:
+    - aes-256
+    protocol_esp_integrity:
+    - sha-256
+  profiles:
+  - name: PROF_VTI_BRANCH
+    ikev2_ipsec_proposal:
+    - PROP_VTI_AES256
+    pfs: group14
+    lifetime_seconds: 28800
+tunnel-group:
+- name: 198.51.100.10
+  type: ipsec-l2l
+  ikev2_local_psk: '{{ secret:VTI_BRANCH_PSK }}'
+  ikev2_remote_psk: '{{ secret:VTI_BRANCH_PSK }}'
+interface:
+- name: Tunnel1
+  nameif: vti-branch1
+  ip_address: 169.254.100.1
+  netmask: 255.255.255.252
+  tunnel_source_interface: outside
+  tunnel_destination: 198.51.100.10
+  tunnel_mode: ipsec ipv4
+  tunnel_protection_ipsec_profile: PROF_VTI_BRANCH
+route:
+- interface: vti-branch1
+  network: 10.20.0.0
+  netmask: 255.255.0.0
+  gateway: 169.254.100.2
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: crypto-ipsec ---
+crypto ipsec ikev2 ipsec-proposal PROP_VTI_AES256
+ protocol esp encryption aes-256
+ protocol esp integrity sha-256
+exit
+crypto ipsec profile PROF_VTI_BRANCH
+ set ikev2 ipsec-proposal PROP_VTI_AES256
+ set pfs group14
+ set security-association lifetime seconds 28800
+exit
+! --- section: interface ---
+interface Tunnel1
+ nameif vti-branch1
+ ip address 169.254.100.1 255.255.255.252
+ tunnel source interface outside
+ tunnel destination 198.51.100.10
+ tunnel mode ipsec ipv4
+ tunnel protection ipsec profile PROF_VTI_BRANCH
+ no shutdown
+exit
+! --- section: crypto-ikev2 ---
+crypto ikev2 policy 10
+ encryption aes-256
+ integrity sha256
+ group 14
+ prf sha256
+ lifetime seconds 86400
+exit
+crypto ikev2 enable outside
+! --- section: route ---
+route vti-branch1 10.20.0.0 255.255.0.0 169.254.100.2 1
+! --- section: tunnel-group ---
+tunnel-group 198.51.100.10 type ipsec-l2l
+tunnel-group 198.51.100.10 ipsec-attributes
+ ikev2 remote-authentication pre-shared-key {{ secret:VTI_BRANCH_PSK }}
+ ikev2 local-authentication pre-shared-key {{ secret:VTI_BRANCH_PSK }}
+exit
+```
+
+---
+
+## Recipe 8: Configure QoS (LLQ priority queue and output policing) {#recipe-8-configure-qos-llq-and-policing}
+
+Classify DSCP EF voice traffic for strict-priority LLQ scheduling and rate-limit bulk traffic on the `outside` interface.
+
+**Where to put it:** Put reusable `class-map` and `policy-map` definitions in `config/groups/edge/qos.yaml`, and per-interface `priority-queue` and `service-policy` bindings in `config/devices/<hostname>.yaml`.
+
+**Sections used (in DAG apply order):** [`class-map`](access-control.md#class-map), [`policy-map`](access-control.md#policy-map), [`priority-queue`](access-control.md#priority-queue), [`service-policy`](access-control.md#service-policy)
+
+### Complete YAML
+
+```yaml
+priority-queue:
+- interface: outside
+  queue_limit: 1024
+  tx_ring_limit: 128
+class-map:
+- name: CM_VOICE
+  match_dscp:
+  - ef
+- name: CM_BULK
+  match_dscp:
+  - af11
+policy-map:
+- name: PM_QOS_OUTSIDE
+  classes:
+  - name: CM_VOICE
+    priority: true
+  - name: CM_BULK
+    police:
+    - direction: output
+      rate: 10000000
+      burst: 1875000
+service-policy:
+  interface_policies:
+  - policy_map: PM_QOS_OUTSIDE
+    interface: outside
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: class-map ---
+class-map CM_VOICE
+ match dscp ef
+class-map CM_BULK
+ match dscp af11
+! --- section: policy-map ---
+policy-map PM_QOS_OUTSIDE
+ class CM_VOICE
+  priority
+ exit
+ class CM_BULK
+  police output 10000000 1875000
+ exit
+exit
+! --- section: priority-queue ---
+priority-queue outside
+ queue-limit 1024
+ tx-ring-limit 128
+! --- section: service-policy ---
+service-policy PM_QOS_OUTSIDE interface outside
+```
+
+---

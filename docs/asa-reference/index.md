@@ -2,7 +2,7 @@
 
 # Cisco ASA Configuration Reference
 
-This reference documents all **55 Cisco ASA configuration sections** supported by CARVE (1 Tier-0 raw-CLI base layer, 35 Tier-1 declarative YAML specs, and 19 Tier-2 plugins), organised in the same order as Cisco's official ASA 9.20 CLI Configuration Guides.
+This reference documents all **60 Cisco ASA configuration sections** supported by CARVE (1 Tier-0 raw-CLI base layer, 36 Tier-1 declarative YAML specs, and 23 Tier-2 plugins), organised in the same order as Cisco's official ASA 9.20 CLI Configuration Guides.
 
 For every section you will find:
 
@@ -40,9 +40,9 @@ See [Layering & Merging](../user-guide/layering.md) and [Config Repository Layou
 | **Management Access & Monitoring** (6) | [`ssh`](management-access.md#ssh), [`http`](management-access.md#http), [`ssl`](management-access.md#ssl), [`icmp`](management-access.md#icmp), [`snmp`](management-access.md#snmp), [`logging`](management-access.md#logging) | [Management Access & Monitoring](management-access.md) |
 | **Interfaces** (3) | [`interface`](interfaces.md#interface), [`mtu`](interfaces.md#mtu), [`same-security-traffic`](interfaces.md#same-security-traffic) | [Interfaces](interfaces.md) |
 | **Objects & Object Groups** (6) | [`object-network`](objects.md#object-network), [`object-service`](objects.md#object-service), [`object-group-network`](objects.md#object-group-network), [`object-group-service`](objects.md#object-group-service), [`object-group-protocol`](objects.md#object-group-protocol), [`object-group-icmp-type`](objects.md#object-group-icmp-type) | [Objects & Object Groups](objects.md) |
-| **Access Control & MPF** (5) | [`access-list`](access-control.md#access-list), [`access-group`](access-control.md#access-group), [`class-map`](access-control.md#class-map), [`policy-map`](access-control.md#policy-map), [`service-policy`](access-control.md#service-policy) | [Access Control & MPF](access-control.md) |
+| **Access Control, MPF & QoS** (6) | [`access-list`](access-control.md#access-list), [`access-group`](access-control.md#access-group), [`class-map`](access-control.md#class-map), [`policy-map`](access-control.md#policy-map), [`service-policy`](access-control.md#service-policy), [`priority-queue`](access-control.md#priority-queue) | [Access Control, MPF & QoS](access-control.md) |
 | **Network Address Translation (NAT)** (1) | [`nat`](nat.md#nat) | [Network Address Translation (NAT)](nat.md) |
-| **Routing (Static, OSPF & BGP)** (5) | [`route`](routing.md#route), [`prefix-list`](routing.md#prefix-list), [`route-map`](routing.md#route-map), [`router-ospf`](routing.md#router-ospf), [`router-bgp`](routing.md#router-bgp) | [Routing (Static, OSPF & BGP)](routing.md) |
+| **Routing (Static, IPv6, OSPF, EIGRP, BGP, Multicast & BFD)** (9) | [`route`](routing.md#route), [`ipv6-route`](routing.md#ipv6-route), [`prefix-list`](routing.md#prefix-list), [`route-map`](routing.md#route-map), [`router-ospf`](routing.md#router-ospf), [`router-eigrp`](routing.md#router-eigrp), [`router-bgp`](routing.md#router-bgp), [`multicast-routing`](routing.md#multicast-routing), [`bfd`](routing.md#bfd) | [Routing (Static, IPv6, OSPF, EIGRP, BGP, Multicast & BFD)](routing.md) |
 | **DHCP Server & Relay** (2) | [`dhcpd`](dhcp.md#dhcpd), [`dhcprelay`](dhcp.md#dhcprelay) | [DHCP Server & Relay](dhcp.md) |
 | **Remote-Access VPN** (8) | [`ip-local-pool`](remote-access-vpn.md#ip-local-pool), [`aaa-server`](remote-access-vpn.md#aaa-server), [`ldap`](remote-access-vpn.md#ldap), [`group-policy`](remote-access-vpn.md#group-policy), [`tunnel-group`](remote-access-vpn.md#tunnel-group), [`webvpn`](remote-access-vpn.md#webvpn), [`dap`](remote-access-vpn.md#dap), [`cert-map`](remote-access-vpn.md#cert-map) | [Remote-Access VPN](remote-access-vpn.md) |
 | **Site-to-Site VPN** (4) | [`crypto-ikev1`](site-to-site-vpn.md#crypto-ikev1), [`crypto-ikev2`](site-to-site-vpn.md#crypto-ikev2), [`crypto-ipsec`](site-to-site-vpn.md#crypto-ipsec), [`crypto-map`](site-to-site-vpn.md#crypto-map) | [Site-to-Site VPN](site-to-site-vpn.md) |

@@ -99,7 +99,7 @@ def test_mcp_toolkit_readonly_tools_and_apply_guardrails(tmp_path: Path, monkeyp
 
     # 1. sections & schema
     secs = tk.carve_sections(tier=1)
-    assert len(secs) == 35
+    assert len(secs) == 36
     obj_schema = tk.carve_schema("object-network")
     assert obj_schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
 

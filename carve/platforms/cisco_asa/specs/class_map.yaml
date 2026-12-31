@@ -2,7 +2,7 @@ spec_version: 1
 section: class-map
 platform: cisco_asa
 mode: hierarchical_block
-description: Cisco ASA MPF traffic classification class-maps.
+description: Cisco ASA MPF traffic classification class-maps (inspection and QoS).
 show_command: show running-config class-map
 min_asa_version: "9.16"
 depends_on: [access-list]
@@ -62,6 +62,36 @@ block:
           values: [eq, range]
           required: true
         port:
+          type: string
+          required: true
+    - id: match_dscp
+      yaml_key: match_dscp
+      syntax: "match dscp {dscp}"
+      match: '^ match dscp (?P<dscp>.+)$'
+      identity: [dscp]
+      repeatable: true
+      negate: "no match dscp {dscp}"
+      fields:
+        dscp:
+          type: string
+          required: true
+    - id: match_precedence
+      yaml_key: match_precedence
+      syntax: "match precedence {precedence}"
+      match: '^ match precedence (?P<precedence>.+)$'
+      identity: [precedence]
+      repeatable: true
+      negate: "no match precedence {precedence}"
+      fields:
+        precedence:
+          type: string
+          required: true
+    - id: match_tunnel_group
+      syntax: "match tunnel-group {tunnel_group}"
+      match: '^ match tunnel-group (?P<tunnel_group>\S+)$'
+      negate: "no match tunnel-group {tunnel_group}"
+      fields:
+        tunnel_group:
           type: string
           required: true
     - id: match_any

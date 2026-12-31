@@ -1,0 +1,46 @@
+spec_version: 1
+section: priority-queue
+platform: cisco_asa
+mode: hierarchical_block
+description: Cisco ASA per-interface Low Latency Queueing (LLQ) priority-queue configuration.
+show_command: show running-config
+min_asa_version: "9.16"
+depends_on: [interface]
+risks:
+  - action: delete
+    code: QOS
+    severity: high
+    message: "Removing priority-queue on '{target}' disables strict-priority QoS scheduling and may disrupt latency-sensitive traffic."
+block:
+  parent:
+    id: priority_queue
+    syntax: "priority-queue {interface}"
+    match: '^priority-queue (?P<interface>\S+)$'
+    identity: [interface]
+    negate: "no priority-queue {interface}"
+  fields:
+    interface:
+      type: string
+      required: true
+      references: interface.nameif
+  children:
+    - id: queue_limit
+      syntax: "queue-limit {queue_limit}"
+      match: '^\s+queue-limit\s+(?P<queue_limit>\d+)$'
+      negate: "no queue-limit"
+      fields:
+        queue_limit:
+          type: integer
+          min: 0
+          max: 2048
+          required: true
+    - id: tx_ring_limit
+      syntax: "tx-ring-limit {tx_ring_limit}"
+      match: '^\s+tx-ring-limit\s+(?P<tx_ring_limit>\d+)$'
+      negate: "no tx-ring-limit"
+      fields:
+        tx_ring_limit:
+          type: integer
+          min: 3
+          max: 256
+          required: true

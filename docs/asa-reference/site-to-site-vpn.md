@@ -228,6 +228,17 @@ crypto ikev2 enable outside
 | `ikev2_proposals[].protocol_esp_encryption` | list[string] | No | — | ESP encryption algorithms | `protocol esp encryption <algos...>` |
 | `ikev2_proposals[].protocol_esp_integrity` | list[string] | No | — | ESP integrity algorithms | `protocol esp integrity <algos...>` |
 | `ikev2_proposals[].state` | string (`present`, `absent`) | No | — | `present` or `absent` | `no crypto ipsec ikev2 ipsec-proposal <name>` |
+| `profiles` | list[object] | No | — | IPsec profiles for route-based VTI tunnels (`crypto ipsec profile <name>`) | `crypto ipsec profile <name>` |
+| `profiles[].name` | string | Yes | — | IPsec profile name | `crypto ipsec profile <name>` |
+| `profiles[].ikev1_transform_set` | list[string] | No | — | IKEv1 transform sets bound to this profile | `set ikev1 transform-set <ts...>` |
+| `profiles[].ikev2_ipsec_proposal` | list[string] | No | — | IKEv2 IPsec proposals bound to this profile | `set ikev2 ipsec-proposal <prop...>` |
+| `profiles[].pfs` | string | No | — | Perfect Forward Secrecy DH group (e.g. `group14`) | `set pfs <group>` |
+| `profiles[].lifetime_seconds` | integer | No | — | SA lifetime in seconds | `set security-association lifetime seconds <sec>` |
+| `profiles[].lifetime_kilobytes` | integer | No | — | SA lifetime in kilobytes | `set security-association lifetime kilobytes <kb>` |
+| `profiles[].trustpoint` | string | No | — | PKI trustpoint used by this profile | `set trustpoint <tp>` |
+| `profiles[].reverse_route` | boolean | No | — | Enable reverse route injection | `set reverse-route` |
+| `profiles[].responder_only` | boolean | No | — | Restrict profile to responder-only mode | `responder-only` |
+| `profiles[].state` | string (`present`, `absent`) | No | — | Configuration field `profiles[].state` | — |
 
 ### Minimal example
 

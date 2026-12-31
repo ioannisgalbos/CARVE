@@ -28,6 +28,7 @@ SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "banner": (),
     "clock": (),
     "threat-detection": (),
+    "bfd": (),
     "interface": (),
     "object": (),
     "object-group": ("object",),
@@ -50,6 +51,8 @@ SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "snmp": ("interface",),
     "dns": ("interface",),
     "route": ("interface",),
+    "ipv6-route": ("interface",),
+    "priority-queue": ("interface",),
     "icmp": ("interface",),
     "mtu": ("interface",),
     "dhcpd": ("interface",),
@@ -70,7 +73,9 @@ SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "prefix-list": (),
     "route-map": ("prefix-list", "access-list"),
     "router-ospf": ("interface", "route-map", "prefix-list"),
-    "router-bgp": ("interface", "route-map", "prefix-list"),
+    "router-eigrp": ("interface", "route-map", "prefix-list"),
+    "router-bgp": ("interface", "route-map", "prefix-list", "bfd"),
+    "multicast-routing": ("interface", "access-list"),
 }
 
 

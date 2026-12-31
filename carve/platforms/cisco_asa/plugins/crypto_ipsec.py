@@ -31,6 +31,9 @@ _TSET_MODE_RE = re.compile(
     r"^crypto ipsec ikev1 transform-set\s+(\S+)\s+mode\s+(tunnel|transport)$"
 )
 _PROP_RE = re.compile(r"^crypto ipsec ikev2 ipsec-proposal\s+(\S+)$")
+_PROFILE_RE = re.compile(r"^crypto ipsec profile\s+(\S+)$")
+_PROF_LT_SEC_RE = re.compile(r"^set security-association lifetime seconds\s+(\d+)$")
+_PROF_LT_KB_RE = re.compile(r"^set security-association lifetime kilobytes\s+(\d+)$")
 
 
 def parse_crypto_ipsec(output: str) -> dict[str, Any]:
@@ -75,7 +78,47 @@ def parse_crypto_ipsec(output: str) -> dict[str, Any]:
                     prop["protocol_esp_integrity"] = parts[3:]
         proposals[name] = prop
 
-    return {"ikev1_transform_sets": tsets, "ikev2_proposals": proposals}
+    profiles: dict[str, dict[str, Any]] = {}
+    for header, children in parse_indented_blocks(output, "crypto ipsec profile "):
+        m = _PROFILE_RE.match(header)
+        if not m:
+            continue
+        name = m.group(1)
+        prof: dict[str, Any] = {
+            "name": name,
+            "ikev1_transform_set": [],
+            "ikev2_ipsec_proposal": [],
+            "pfs": None,
+            "lifetime_seconds": None,
+            "lifetime_kilobytes": None,
+            "trustpoint": None,
+            "reverse_route": False,
+            "responder_only": False,
+        }
+        for line in children:
+            if line.startswith("set ikev1 transform-set "):
+                prof["ikev1_transform_set"] = line[len("set ikev1 transform-set "):].split()
+            elif line.startswith("set ikev2 ipsec-proposal "):
+                prof["ikev2_ipsec_proposal"] = line[len("set ikev2 ipsec-proposal "):].split()
+            elif line.startswith("set pfs "):
+                prof["pfs"] = line[len("set pfs "):].strip()
+            elif m_sec := _PROF_LT_SEC_RE.match(line):
+                prof["lifetime_seconds"] = int(m_sec.group(1))
+            elif m_kb := _PROF_LT_KB_RE.match(line):
+                prof["lifetime_kilobytes"] = int(m_kb.group(1))
+            elif line.startswith("set trustpoint "):
+                prof["trustpoint"] = line[len("set trustpoint "):].strip()
+            elif line == "set reverse-route":
+                prof["reverse_route"] = True
+            elif line == "responder-only":
+                prof["responder_only"] = True
+        profiles[name] = prof
+
+    return {
+        "ikev1_transform_sets": tsets,
+        "ikev2_proposals": proposals,
+        "profiles": profiles,
+    }
 
 
 def _render_tset(ts: dict[str, Any]) -> list[str]:
@@ -116,6 +159,88 @@ def _render_prop_update(live: dict[str, Any], want: dict[str, Any]) -> list[str]
     if not body:
         return []
     return [f"crypto ipsec ikev2 ipsec-proposal {want['name']}", *body, "exit"]
+
+
+def _norm_profile(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": str(item["name"]),
+        "ikev1_transform_set": list(item.get("ikev1_transform_set") or []),
+        "ikev2_ipsec_proposal": list(item.get("ikev2_ipsec_proposal") or []),
+        "pfs": item.get("pfs") or None,
+        "lifetime_seconds": (
+            int(item["lifetime_seconds"]) if item.get("lifetime_seconds") is not None else None
+        ),
+        "lifetime_kilobytes": (
+            int(item["lifetime_kilobytes"]) if item.get("lifetime_kilobytes") is not None else None
+        ),
+        "trustpoint": item.get("trustpoint") or None,
+        "reverse_route": bool(item.get("reverse_route", False)),
+        "responder_only": bool(item.get("responder_only", False)),
+    }
+
+
+def _render_profile_add(p: dict[str, Any]) -> list[str]:
+    cmds = [f"crypto ipsec profile {p['name']}"]
+    if p["ikev1_transform_set"]:
+        cmds.append(f" set ikev1 transform-set {' '.join(p['ikev1_transform_set'])}")
+    if p["ikev2_ipsec_proposal"]:
+        cmds.append(f" set ikev2 ipsec-proposal {' '.join(p['ikev2_ipsec_proposal'])}")
+    if p["pfs"]:
+        cmds.append(f" set pfs {p['pfs']}")
+    if p["lifetime_seconds"] is not None:
+        cmds.append(f" set security-association lifetime seconds {p['lifetime_seconds']}")
+    if p["lifetime_kilobytes"] is not None:
+        cmds.append(f" set security-association lifetime kilobytes {p['lifetime_kilobytes']}")
+    if p["trustpoint"]:
+        cmds.append(f" set trustpoint {p['trustpoint']}")
+    if p["reverse_route"]:
+        cmds.append(" set reverse-route")
+    if p["responder_only"]:
+        cmds.append(" responder-only")
+    cmds.append("exit")
+    return cmds
+
+
+def _render_profile_update(live: dict[str, Any], want: dict[str, Any]) -> list[str]:
+    body: list[str] = []
+    if live["ikev1_transform_set"] != want["ikev1_transform_set"]:
+        if want["ikev1_transform_set"]:
+            body.append(f" set ikev1 transform-set {' '.join(want['ikev1_transform_set'])}")
+        else:
+            body.append(" no set ikev1 transform-set")
+    if live["ikev2_ipsec_proposal"] != want["ikev2_ipsec_proposal"]:
+        if want["ikev2_ipsec_proposal"]:
+            body.append(f" set ikev2 ipsec-proposal {' '.join(want['ikev2_ipsec_proposal'])}")
+        else:
+            body.append(" no set ikev2 ipsec-proposal")
+    if live["pfs"] != want["pfs"]:
+        if want["pfs"]:
+            body.append(f" set pfs {want['pfs']}")
+        else:
+            body.append(" no set pfs")
+    if live["lifetime_seconds"] != want["lifetime_seconds"]:
+        if want["lifetime_seconds"] is not None:
+            body.append(f" set security-association lifetime seconds {want['lifetime_seconds']}")
+        else:
+            body.append(" no set security-association lifetime seconds")
+    if live["lifetime_kilobytes"] != want["lifetime_kilobytes"]:
+        if want["lifetime_kilobytes"] is not None:
+            kb = want["lifetime_kilobytes"]
+            body.append(f" set security-association lifetime kilobytes {kb}")
+        else:
+            body.append(" no set security-association lifetime kilobytes")
+    if live["trustpoint"] != want["trustpoint"]:
+        if want["trustpoint"]:
+            body.append(f" set trustpoint {want['trustpoint']}")
+        else:
+            body.append(" no set trustpoint")
+    if live["reverse_route"] != want["reverse_route"]:
+        body.append(" set reverse-route" if want["reverse_route"] else " no set reverse-route")
+    if live["responder_only"] != want["responder_only"]:
+        body.append(" responder-only" if want["responder_only"] else " no responder-only")
+    if not body:
+        return []
+    return [f"crypto ipsec profile {want['name']}", *body, "exit"]
 
 
 class CryptoIpsecPlugin(AsaTier2Plugin):
@@ -162,6 +287,40 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
                                 "type": "array",
                                 "items": {"type": "string", "minLength": 1},
                             },
+                            "state": {"type": "string", "enum": ["present", "absent"]},
+                        },
+                    },
+                },
+                "profiles": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["name"],
+                        "properties": {
+                            "name": {"type": "string", "minLength": 1},
+                            "ikev1_transform_set": {
+                                "type": "array",
+                                "items": {"type": "string", "minLength": 1},
+                            },
+                            "ikev2_ipsec_proposal": {
+                                "type": "array",
+                                "items": {"type": "string", "minLength": 1},
+                            },
+                            "pfs": {"type": "string", "minLength": 1},
+                            "lifetime_seconds": {
+                                "type": "integer",
+                                "minimum": 120,
+                                "maximum": 2147483647,
+                            },
+                            "lifetime_kilobytes": {
+                                "type": "integer",
+                                "minimum": 10,
+                                "maximum": 2147483647,
+                            },
+                            "trustpoint": {"type": "string", "minLength": 1},
+                            "reverse_route": {"type": "boolean"},
+                            "responder_only": {"type": "boolean"},
                             "state": {"type": "string", "enum": ["present", "absent"]},
                         },
                     },
@@ -219,6 +378,28 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
                     )
                 )
             seen_prop.add(name)
+
+        seen_prof: set[str] = set()
+        for idx, prof in enumerate(desired.get("profiles") or []):
+            if not isinstance(prof, dict):
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"profiles[{idx}]",
+                        message="must be a mapping",
+                    )
+                )
+                continue
+            name = prof.get("name", "")
+            if name in seen_prof:
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"profiles[{idx}].name",
+                        message=f"Duplicate IPsec profile {name!r}",
+                    )
+                )
+            seen_prof.add(name)
         return issues
 
     def fetch(self, session: SessionProtocol) -> dict[str, Any]:
@@ -236,6 +417,7 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
         changes: list[Change] = []
         live_ts: dict[str, dict[str, Any]] = current.get("ikev1_transform_sets") or {}
         live_props: dict[str, dict[str, Any]] = current.get("ikev2_proposals") or {}
+        live_profs: dict[str, dict[str, Any]] = current.get("profiles") or {}
 
         # IKEv1 transform sets
         if "ikev1_transform_sets" in desired:
@@ -386,6 +568,75 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
                     )
                 )
 
+        # IPsec profiles (for VTI)
+        if "profiles" in desired:
+            want_profs: dict[str, dict[str, Any]] = {}
+            absent_profs: set[str] = set()
+            for item in desired.get("profiles") or []:
+                name = item["name"]
+                if item.get("state") == "absent":
+                    absent_profs.add(name)
+                else:
+                    want_profs[name] = _norm_profile(item)
+
+            for name in sorted(want_profs):
+                wprof = want_profs[name]
+                lprof = live_profs.get(name)
+                if lprof is None:
+                    cmds = _render_profile_add(wprof)
+                    changes.append(
+                        self.make_change(
+                            action=ChangeAction.ADD,
+                            section=self.name,
+                            target=f"crypto ipsec profile {name}",
+                            commands=cmds,
+                            before=[],
+                            after=cmds,
+                            phase="forward",
+                        )
+                    )
+                elif lprof != wprof:
+                    cmds = _render_profile_update(lprof, wprof)
+                    if cmds:
+                        changes.append(
+                            self.make_change(
+                                action=ChangeAction.UPDATE,
+                                section=self.name,
+                                target=f"crypto ipsec profile {name}",
+                                commands=cmds,
+                                before=_render_profile_add(lprof),
+                                after=_render_profile_add(wprof),
+                                phase="forward",
+                            )
+                        )
+
+            del_profs = (set(live_profs) - set(want_profs)) | (absent_profs & set(live_profs))
+            for name in sorted(del_profs):
+                cmd = f"no crypto ipsec profile {name}"
+                changes.append(
+                    self.make_change(
+                        action=ChangeAction.DELETE,
+                        section=self.name,
+                        target=f"crypto ipsec profile {name}",
+                        commands=[cmd],
+                        before=_render_profile_add(live_profs[name]),
+                        after=[],
+                        phase="reverse",
+                        risks=[
+                            RiskFlag(
+                                code="VPN_CHANGE",
+                                severity=RiskSeverity.HIGH,
+                                message=(
+                                    f"Removing IPsec profile '{name}' drops VTI "
+                                    "tunnels protected by it"
+                                ),
+                                section=self.name,
+                                commands=[cmd],
+                            )
+                        ],
+                    )
+                )
+
         return SectionPlan(section=self.name, tier=2, changes=changes)
 
     def export_state(
@@ -395,7 +646,8 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
             return None, [], []
         tsets = current.get("ikev1_transform_sets") or {}
         props = current.get("ikev2_proposals") or {}
-        if not tsets and not props:
+        profs = current.get("profiles") or {}
+        if not tsets and not props and not profs:
             return None, [], []
         out: dict[str, Any] = {}
         if tsets:
@@ -408,4 +660,27 @@ class CryptoIpsecPlugin(AsaTier2Plugin):
             out["ikev1_transform_sets"] = ts_list
         if props:
             out["ikev2_proposals"] = [props[n] for n in sorted(props)]
+        if profs:
+            prof_list = []
+            for name in sorted(profs):
+                p = profs[name]
+                rec: dict[str, Any] = {"name": p["name"]}
+                if p.get("ikev1_transform_set"):
+                    rec["ikev1_transform_set"] = list(p["ikev1_transform_set"])
+                if p.get("ikev2_ipsec_proposal"):
+                    rec["ikev2_ipsec_proposal"] = list(p["ikev2_ipsec_proposal"])
+                if p.get("pfs"):
+                    rec["pfs"] = p["pfs"]
+                if p.get("lifetime_seconds") is not None:
+                    rec["lifetime_seconds"] = p["lifetime_seconds"]
+                if p.get("lifetime_kilobytes") is not None:
+                    rec["lifetime_kilobytes"] = p["lifetime_kilobytes"]
+                if p.get("trustpoint"):
+                    rec["trustpoint"] = p["trustpoint"]
+                if p.get("reverse_route"):
+                    rec["reverse_route"] = True
+                if p.get("responder_only"):
+                    rec["responder_only"] = True
+                prof_list.append(rec)
+            out["profiles"] = prof_list
         return out, [], []
