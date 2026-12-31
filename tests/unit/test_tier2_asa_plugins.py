@@ -126,7 +126,7 @@ asdm image disk0:/asdm-7202.bin
 def test_all_tier2_plugins_registered_and_dag_valid():
     reg = default_registry()
     tier2 = [p for p in reg.list("cisco_asa") if p.tier == 2]
-    assert len(tier2) == len(TIER2_PLUGIN_CLASSES) == 19
+    assert len(tier2) == len(TIER2_PLUGIN_CLASSES) == 23
     expected_names = {
         "interface",
         "access-list",
@@ -142,7 +142,11 @@ def test_all_tier2_plugins_registered_and_dag_valid():
         "crypto-ipsec",
         "crypto-map",
         "router-ospf",
+        "policy-map",
+        "router-eigrp",
         "router-bgp",
+        "multicast-routing",
+        "bfd",
         "failover",
         "boot-image",
         "username",
@@ -162,7 +166,7 @@ def test_all_tier2_plugins_registered_and_dag_valid():
 
     # Full 47-section DAG (1 Tier-0 + 33 Tier-1 + 13 Tier-2) has zero missing deps and zero cycles
     all_plugins = reg.list("cisco_asa")
-    assert len(all_plugins) == 55
+    assert len(all_plugins) == 60
     dag = DependencyDAG.from_plugins(all_plugins, ignore_missing=False)
     fwd = dag.forward_order()
     pos = {name: i for i, name in enumerate(fwd)}

@@ -1,0 +1,37 @@
+spec_version: 1
+section: ipv6-route
+platform: cisco_asa
+mode: flat_lines
+root_type: list
+description: Cisco ASA IPv6 static routes.
+show_command: show running-config ipv6 route
+min_asa_version: "9.16"
+depends_on: [interface]
+risks:
+  - action: delete
+    code: ROUTING
+    severity: high
+    message: "Removing IPv6 static route '{target}' may interrupt IPv6 connectivity."
+commands:
+  - id: ipv6_route
+    syntax: "ipv6 route {interface} {prefix} [{next_hop}] [{distance}] [tunneled]"
+    match: '^ipv6 route (?P<interface>\S+) (?P<prefix>[0-9a-fA-F:]+/\d+)(?: (?P<next_hop>[0-9a-fA-F:]+))?(?: (?P<distance>\d+))?(?: (?P<tunneled>tunneled))?$'
+    identity: [interface, prefix, next_hop]
+    repeatable: true
+    negate: "no ipv6 route {interface} {prefix} [{next_hop}] [{distance}] [tunneled]"
+    fields:
+      interface:
+        type: string
+        required: true
+      prefix:
+        type: string
+        pattern: '^[0-9a-fA-F:]+/\d{1,3}$'
+        required: true
+      next_hop:
+        type: string
+      distance:
+        type: integer
+        min: 1
+        max: 255
+      tunneled:
+        type: boolean

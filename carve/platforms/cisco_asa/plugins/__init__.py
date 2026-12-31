@@ -6,6 +6,7 @@ from typing import Any
 
 from carve.platforms.cisco_asa.plugins.access_list import AccessGroupPlugin, AccessListPlugin
 from carve.platforms.cisco_asa.plugins.banner import BannerPlugin
+from carve.platforms.cisco_asa.plugins.bfd import BfdPlugin
 from carve.platforms.cisco_asa.plugins.boot_image import BootImagePlugin
 from carve.platforms.cisco_asa.plugins.crypto_ike import CryptoIkev1Plugin, CryptoIkev2Plugin
 from carve.platforms.cisco_asa.plugins.crypto_ipsec import CryptoIpsecPlugin
@@ -15,8 +16,11 @@ from carve.platforms.cisco_asa.plugins.dap import DapPlugin
 from carve.platforms.cisco_asa.plugins.failover import FailoverPlugin
 from carve.platforms.cisco_asa.plugins.group_policy import GroupPolicyPlugin
 from carve.platforms.cisco_asa.plugins.interface import InterfacePlugin
+from carve.platforms.cisco_asa.plugins.multicast_routing import MulticastRoutingPlugin
 from carve.platforms.cisco_asa.plugins.nat import NatPlugin
+from carve.platforms.cisco_asa.plugins.policy_map import PolicyMapPlugin
 from carve.platforms.cisco_asa.plugins.router_bgp import RouterBgpPlugin
+from carve.platforms.cisco_asa.plugins.router_eigrp import RouterEigrpPlugin
 from carve.platforms.cisco_asa.plugins.router_ospf import RouterOspfPlugin
 from carve.platforms.cisco_asa.plugins.tunnel_group import TunnelGroupPlugin
 from carve.platforms.cisco_asa.plugins.username import UsernamePlugin
@@ -27,6 +31,7 @@ TIER2_PLUGIN_CLASSES = (
     AccessListPlugin,
     AccessGroupPlugin,
     NatPlugin,
+    PolicyMapPlugin,
     GroupPolicyPlugin,
     TunnelGroupPlugin,
     DapPlugin,
@@ -37,7 +42,10 @@ TIER2_PLUGIN_CLASSES = (
     CryptoIpsecPlugin,
     CryptoMapPlugin,
     RouterOspfPlugin,
+    RouterEigrpPlugin,
     RouterBgpPlugin,
+    MulticastRoutingPlugin,
+    BfdPlugin,
     FailoverPlugin,
     BootImagePlugin,
     UsernamePlugin,
@@ -55,6 +63,7 @@ __all__ = [
     "AccessGroupPlugin",
     "AccessListPlugin",
     "BannerPlugin",
+    "BfdPlugin",
     "BootImagePlugin",
     "CryptoIkev1Plugin",
     "CryptoIkev2Plugin",
@@ -65,8 +74,11 @@ __all__ = [
     "FailoverPlugin",
     "GroupPolicyPlugin",
     "InterfacePlugin",
+    "MulticastRoutingPlugin",
     "NatPlugin",
+    "PolicyMapPlugin",
     "RouterBgpPlugin",
+    "RouterEigrpPlugin",
     "RouterOspfPlugin",
     "TIER2_PLUGIN_CLASSES",
     "TunnelGroupPlugin",

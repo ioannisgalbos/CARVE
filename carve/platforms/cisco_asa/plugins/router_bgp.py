@@ -44,6 +44,9 @@ _NBR_PASS_RE = re.compile(r"^neighbor\s+(\S+)\s+password\s+(?:[08]\s+)?(.+)$")
 _NBR_TIMERS_RE = re.compile(r"^neighbor\s+(\S+)\s+timers\s+(\d+\s+\d+(?:\s+\d+)?)$")
 _NBR_NHS_RE = re.compile(r"^neighbor\s+(\S+)\s+next-hop-self$")
 _NBR_SOFT_RE = re.compile(r"^neighbor\s+(\S+)\s+soft-reconfiguration inbound$")
+_NBR_BFD_RE = re.compile(
+    r"^neighbor\s+(\S+)\s+fall-over\s+bfd(?:\s+(single-hop|multi-hop))?$"
+)
 _BGP_NET_RE = re.compile(r"^network\s+(\S+)(?:\s+mask\s+(\S+))?(?:\s+route-map\s+(\S+))?$")
 _BGP_REDIST_RE = re.compile(r"^redistribute\s+(\S+)(?:\s+route-map\s+(\S+))?$")
 
@@ -62,6 +65,7 @@ def _new_neighbor(addr: str) -> dict[str, Any]:
         "prefix_list_out": None,
         "next_hop_self": False,
         "soft_reconfiguration_inbound": False,
+        "fall_over_bfd": None,
         "timers": None,
     }
 
@@ -169,6 +173,10 @@ def parse_router_bgp(output: str) -> dict[str, Any] | None:
             nbrs.setdefault(m.group(1), _new_neighbor(m.group(1)))[
                 "soft_reconfiguration_inbound"
             ] = True
+        elif m := _NBR_BFD_RE.match(stripped):
+            nbrs.setdefault(m.group(1), _new_neighbor(m.group(1)))["fall_over_bfd"] = (
+                m.group(2) if m.group(2) else True
+            )
         elif m := _BGP_NET_RE.match(stripped):
             rec: dict[str, Any] = {"prefix": m.group(1)}
             if m.group(2):
@@ -210,6 +218,11 @@ def _norm_bgp(desired: dict[str, Any]) -> dict[str, Any]:
             "prefix_list_out": n.get("prefix_list_out"),
             "next_hop_self": bool(n.get("next_hop_self", False)),
             "soft_reconfiguration_inbound": bool(n.get("soft_reconfiguration_inbound", False)),
+            "fall_over_bfd": (
+                n.get("fall_over_bfd")
+                if n.get("fall_over_bfd") not in (False, None)
+                else None
+            ),
             "timers": str(n["timers"]).strip() if n.get("timers") else None,
         }
 
@@ -297,6 +310,11 @@ def _render_neighbor_add(n: dict[str, Any], *, mask_secrets: bool) -> list[str]:
         cmds.append(f"  neighbor {a} next-hop-self")
     if n.get("soft_reconfiguration_inbound"):
         cmds.append(f"  neighbor {a} soft-reconfiguration inbound")
+    if n.get("fall_over_bfd"):
+        if isinstance(n["fall_over_bfd"], str):
+            cmds.append(f"  neighbor {a} fall-over bfd {n['fall_over_bfd']}")
+        else:
+            cmds.append(f"  neighbor {a} fall-over bfd")
     if n.get("route_map_in"):
         cmds.append(f"  neighbor {a} route-map {n['route_map_in']} in")
     if n.get("route_map_out"):
@@ -429,6 +447,14 @@ def _render_bgp_diff(
                 if wn.get("soft_reconfiguration_inbound")
                 else f"  no neighbor {addr} soft-reconfiguration inbound"
             )
+        if ln.get("fall_over_bfd") != wn.get("fall_over_bfd"):
+            if wn.get("fall_over_bfd"):
+                if isinstance(wn["fall_over_bfd"], str):
+                    af_cmds.append(f"  neighbor {addr} fall-over bfd {wn['fall_over_bfd']}")
+                else:
+                    af_cmds.append(f"  neighbor {addr} fall-over bfd")
+            else:
+                af_cmds.append(f"  no neighbor {addr} fall-over bfd")
         for field, cli_kw, direction in (
             ("route_map_in", "route-map", "in"),
             ("route_map_out", "route-map", "out"),
@@ -537,6 +563,13 @@ class RouterBgpPlugin(AsaTier2Plugin):
                                     "prefix_list_out": {"type": ["string", "null"]},
                                     "next_hop_self": {"type": "boolean"},
                                     "soft_reconfiguration_inbound": {"type": "boolean"},
+                                    "fall_over_bfd": {
+                                        "oneOf": [
+                                            {"type": "boolean"},
+                                            {"type": "string", "enum": ["single-hop", "multi-hop"]},
+                                            {"type": "null"},
+                                        ]
+                                    },
                                     "timers": {"type": ["string", "null"]},
                                 },
                             },
@@ -839,6 +872,8 @@ class RouterBgpPlugin(AsaTier2Plugin):
                     rec["next_hop_self"] = True
                 if n.get("soft_reconfiguration_inbound"):
                     rec["soft_reconfiguration_inbound"] = True
+                if n.get("fall_over_bfd"):
+                    rec["fall_over_bfd"] = n["fall_over_bfd"]
                 if n.get("timers"):
                     rec["timers"] = n["timers"]
                 exported_nbrs.append(rec)
