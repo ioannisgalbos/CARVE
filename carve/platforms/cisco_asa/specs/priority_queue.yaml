@@ -3,7 +3,7 @@ section: priority-queue
 platform: cisco_asa
 mode: hierarchical_block
 description: Cisco ASA per-interface Low Latency Queueing (LLQ) priority-queue configuration.
-show_command: show running-config priority-queue
+show_command: show running-config
 min_asa_version: "9.16"
 depends_on: [interface]
 risks:

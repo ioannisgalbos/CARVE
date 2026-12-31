@@ -4,7 +4,7 @@ platform: cisco_asa
 mode: flat_lines
 root_type: list
 description: Cisco ASA IPv6 static routes.
-show_command: show running-config ipv6 route
+show_command: show running-config ipv6
 min_asa_version: "9.16"
 depends_on: [interface]
 risks:
