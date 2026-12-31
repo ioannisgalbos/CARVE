@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -86,6 +87,45 @@ def load_plan_file(path: str | Path) -> Plan:
             f"Plan file {p} failed integrity check: plan_hash does not match its content"
         )
     return plan
+
+
+_MTU_LINE_RE = re.compile(r"^\s*mtu\s+(\S+)\s+(\d+)\s*$")
+
+
+def _mtu_value(lines: list[str]) -> int | None:
+    for line in lines:
+        m = _MTU_LINE_RE.match(line)
+        if m:
+            return int(m.group(2))
+    return None
+
+
+def _defer_mtu_lowering_until_vxlan_removed(computed: dict[str, SectionPlan]) -> None:
+    """Move MTU decreases into the reverse phase when the VXLAN VTEP is removed.
+
+    ASA raises the MTU of a VXLAN source interface to at least 1554 and rejects
+    lowering it again while ``nve 1`` still uses that interface (ASA 9.20 answers
+    ``ERROR: % Invalid input detected``). Forward-phase updates run before
+    reverse-phase deletes, so an MTU decrease planned together with the removal of
+    ``nve 1`` would be sent too early and rejected. Running that decrease in the
+    reverse phase, after the VXLAN deletes, lets the device accept it.
+    """
+    vxlan = computed.get("vxlan")
+    mtu = computed.get("mtu")
+    if vxlan is None or mtu is None:
+        return
+    removes_nve = any(
+        c.action == ChangeAction.DELETE and c.target.startswith("nve") for c in vxlan.changes
+    )
+    if not removes_nve:
+        return
+    for change in mtu.changes:
+        if change.action != ChangeAction.UPDATE or change.phase != "forward":
+            continue
+        before = _mtu_value(change.before)
+        after = _mtu_value(change.after)
+        if before is not None and after is not None and after < before:
+            change.phase = "reverse"
 
 
 class Engine:
@@ -355,6 +395,7 @@ class Engine:
                     if change.action == ChangeAction.DELETE:
                         change.phase = "reverse"
                 computed[name] = sp
+            _defer_mtu_lowering_until_vxlan_removed(computed)
             order = 0
             for name in scope:  # phase 1: forward adds/updates
                 sp = computed[name]
