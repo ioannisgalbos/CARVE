@@ -221,12 +221,14 @@ mtu inside 1500
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Removing an entry emits `no mtu <interface>` (restoring the 1500-byte default).
+- **Removal:** Removing a non-default entry emits `mtu <interface> 1500` (restoring the default). An unlisted interface already at 1500 needs no change and causes no drift.
 - **Risk flags:** No special risk flags, though mismatched MTU values across a link can cause silent packet drops.
 
 ### ASA quirks & gotchas
 
 - On ASA, `mtu` is configured globally by `nameif` (`mtu outside 1500`), not inside `interface GigabitEthernet0/0`.
+- ASA automatically adds `mtu <nameif> 1500` when a nameif is assigned. Only list the interfaces whose MTU you want to control. Both `mtu <interface> 1500` and `no mtu <interface>` restore the default; CARVE uses the explicit form.
+- Removing a nameif or deleting an interface also removes its MTU. CARVE then omits any separate MTU change for that name. Renaming a nameif carries its MTU over to the new name, and CARVE applies any needed MTU change to the new name.
 
 ### Related sections & dependencies
 

@@ -180,6 +180,10 @@ class CommandSpec(_StrictModel):
     group: str | None = None
     fields: dict[str, FieldSpec] = Field(default_factory=dict)
     normalize: dict[str, Any] = Field(default_factory=dict)
+    # Values the device itself writes for a line it creates automatically.
+    # An undeclared live line with these values is not drift; resetting a
+    # non-default undeclared line restores these values.
+    device_default: dict[str, Any] = Field(default_factory=dict)
     min_asa_version: str | None = None
     max_asa_version: str | None = None
     description: str | None = None
