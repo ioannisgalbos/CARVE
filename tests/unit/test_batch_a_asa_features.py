@@ -235,13 +235,14 @@ def test_vti_tunnel_and_ipsec_profile_with_high_risks():
     sp_rebind = if_plugin.plan(desired_rebind, live_vti, PlanContext())
     assert any(r.severity == RiskSeverity.HIGH for r in sp_rebind.changes[0].risks)
 
-    # Removing VTI -> HIGH risk
-    sp_del = if_plugin.plan([{"name": "Tunnel1", "state": "absent"}], live_vti, PlanContext())
-    assert sp_del.commands() == ["no interface Tunnel1"]
-    assert any(
-        r.severity == RiskSeverity.HIGH and r.code == "VTI_REMOVAL"
-        for r in sp_del.changes[0].risks
+    # Removing VTI requires confirmation and carries CRITICAL risk
+    sp_del = if_plugin.plan(
+        [{"name": "Tunnel1", "state": "absent"}],
+        live_vti,
+        PlanContext(confirm_removals={"interface": {"Tunnel1"}}),
     )
+    assert sp_del.commands() == ["no interface Tunnel1"]
+    assert any(r.severity == RiskSeverity.CRITICAL for r in sp_del.changes[0].risks)
 
 
 def test_qos_priority_queue_and_policy_map_including_shape_fixture():

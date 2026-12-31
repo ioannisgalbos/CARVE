@@ -801,7 +801,11 @@ class CryptoPkiPlugin(AsaTier2Plugin):
 
         if prune_unmanaged and "trustpoints" in desired and desired["trustpoints"] is not None:
             for name in sorted(live_tps):
-                if name in declared_tps or name in _BUILTIN_TRUSTPOINTS:
+                if (
+                    name in declared_tps
+                    or name in _BUILTIN_TRUSTPOINTS
+                    or name.startswith("_SmartCallHome_")
+                ):
                     continue
                 if any(matches_ignore_pattern(name, pat) for pat in ignore_patterns):
                     continue

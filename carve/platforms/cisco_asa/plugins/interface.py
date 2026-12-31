@@ -34,7 +34,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
-from carve.core.references import matches_ignore_pattern
+from carve.core.references import ExtractedReference, FieldReference, matches_ignore_pattern
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_asa_masked,
@@ -519,6 +519,12 @@ class InterfacePlugin(AsaTier2Plugin):
 
     name = "interface"
     depends_on: tuple[str, ...] = ()
+    field_references: tuple[FieldReference, ...] = (
+        FieldReference(
+            target_section="route-map",
+            extractor=lambda desired: InterfacePlugin._extract_route_map_refs(desired),
+        ),
+    )
 
     def __init__(self) -> None:
         self._unmasked_commands: dict[str, list[str]] = {}
@@ -706,6 +712,27 @@ class InterfacePlugin(AsaTier2Plugin):
             "title": "CARVE Cisco ASA interface section",
             "oneOf": [if_array, if_mapping],
         }
+
+    @staticmethod
+    def _extract_route_map_refs(desired: Any) -> list[ExtractedReference]:
+        if desired is None:
+            return []
+        items, _, _ = unpack_authoritative(desired, "interfaces")
+        refs: list[ExtractedReference] = []
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict) or item.get("state", "present") == "absent":
+                continue
+            rm = item.get("policy_route_map")
+            if isinstance(rm, str) and rm.strip():
+                refs.append(
+                    ExtractedReference(
+                        value=rm.strip(),
+                        item=str(item.get("name") or f"[{idx}]"),
+                        field="policy_route_map",
+                        path=f"[{idx}].policy_route_map",
+                    )
+                )
+        return refs
 
     def validate(self, desired: Any, context: ValidationContext) -> list[ValidationIssue]:
         if desired is None:

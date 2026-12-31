@@ -556,3 +556,66 @@ hostname:
     )
     assert cli_res.exit_code == 0
     assert "crypto-pki:OLD_TP" in cli_res.output
+
+
+def test_batch_a_cross_section_references_and_smartcallhome_builtin(tmp_path: Path):
+    """Batch A sections register ACL & route-map references; SmartCallHome TPs are built-in."""
+    (tmp_path / "carve.yaml").write_text("secrets:\n  backend: env\n")
+    (tmp_path / "inventory.yaml").write_text(
+        "hosts:\n  fw01:\n    platform: cisco_asa\n    environment: prod\n"
+        "    connection:\n      host: 198.51.100.1\n      username: carve\n      password: pw\n"
+    )
+    (tmp_path / "devices").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "devices" / "fw01.yaml").write_text(
+        """
+access-list:
+  - name: ACL_DECLARED
+    entries:
+      - action: permit
+        protocol: ip
+        source: any
+        destination: any
+route-map:
+  - name: RM_DECLARED
+    action: permit
+    sequence: 10
+    match_ip_address:
+      - acl: ACL_MISSING_PBR
+class-map:
+  - name: CM_TEST
+    match_access_list:
+      acl_name: ACL_MISSING_CM
+interface:
+  - name: GigabitEthernet0/1
+    nameif: inside
+    security_level: 100
+    ip_address: 198.51.100.10
+    netmask: 255.255.255.0
+    policy_route_map: RM_MISSING_IF
+router-eigrp:
+  as_number: 100
+  redistribute:
+    - protocol: static
+      route_map: RM_MISSING_EIGRP
+"""
+    )
+    engine = Engine(tmp_path)
+    res = engine.validate(host="fw01")
+    assert not res.valid
+    msgs = " ".join(i.message for i in res.issues if i.severity == "error")
+    assert "ACL_MISSING_PBR" in msgs
+    assert "ACL_MISSING_CM" in msgs
+    assert "RM_MISSING_IF" in msgs
+    assert "RM_MISSING_EIGRP" in msgs
+
+    # SmartCallHome built-in trustpoints are never pruned
+    pki_plugin = CryptoPkiPlugin()
+    live_pki = parse_crypto_pki(
+        "crypto ca trustpoint _SmartCallHome_ServerCA\n"
+        " no validation-usage\n"
+        "crypto ca trustpoint _SmartCallHome_ServerCA2\n"
+        " no validation-usage\n",
+        "",
+    )
+    sp = pki_plugin.plan({"trustpoints": []}, live_pki, PlanContext())
+    assert not sp.has_changes
