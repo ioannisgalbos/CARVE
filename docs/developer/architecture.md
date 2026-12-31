@@ -1,6 +1,6 @@
 # CARVE Architecture
 
-CARVE (**Cisco Automated Reconciliation and Verification Engine**) is a declarative, GitOps-native, AI-native Infrastructure-as-Code tool for Cisco network devices (Cisco ASA 9.16+/9.20 in `v1.0.0`, with multi-platform support for Cisco IOS/IOS-XE).
+CARVE (**Cisco Automated Reconciliation and Verification Engine**) is a declarative, GitOps-native, AI-native Infrastructure-as-Code tool for Cisco network devices (Cisco ASA 9.16–9.22, see [supported versions](../platforms/cisco-asa-versions.md) in `v1.0.0`, with multi-platform support for Cisco IOS/IOS-XE).
 
 ## Core Design Principles
 

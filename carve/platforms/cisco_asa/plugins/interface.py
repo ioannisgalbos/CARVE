@@ -35,6 +35,7 @@ from carve.core.models import (
 )
 from carve.core.plugin import PlanContext, ValidationContext
 from carve.core.references import ExtractedReference, FieldReference, matches_ignore_pattern
+from carve.generic.spec import parse_asa_version, version_in_range
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_asa_masked,
@@ -1035,6 +1036,36 @@ class InterfacePlugin(AsaTier2Plugin):
                         severity="warning",
                     )
                 )
+            version = (
+                context.device.metadata.asa_version
+                if context and context.device and context.device.metadata
+                else None
+            )
+            if (
+                version
+                and _is_subinterface(name)
+                and item.get("vlan") in (1, "1")
+                and item.get("state", "present") != "absent"
+                and version_in_range(version, min_version="9.22")[0]
+            ):
+                try:
+                    parse_asa_version(version)
+                except ValueError:
+                    known_version = False
+                else:
+                    known_version = True
+                if known_version:
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].vlan",
+                            message=(
+                                f"Subinterface {name} uses VLAN 1; ASA 9.22+ does not allow "
+                                "VLAN 1 on subinterfaces of models with built-in switches"
+                            ),
+                            severity="warning",
+                        )
+                    )
             if item.get("tunnel_destination") is not None and not is_valid_ipv4(
                 item["tunnel_destination"]
             ):

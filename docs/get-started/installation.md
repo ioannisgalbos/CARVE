@@ -4,7 +4,7 @@
 
 - **Python 3.11+** (tested on Python 3.11, 3.12, and 3.13)
 - **Git** (for version-controlled configuration repositories)
-- **SSH reachability** to managed Cisco ASA 9.16+ / 9.20 firewalls (only required for `plan`, `apply`, `verify`, `import`, and `snapshot`; `validate`, `schema`, and `sections` run completely offline)
+- **SSH reachability** to managed Cisco ASA 9.16–9.22 ([supported versions](../platforms/cisco-asa-versions.md)) firewalls (only required for `plan`, `apply`, `verify`, `import`, and `snapshot`; `validate`, `schema`, and `sections` run completely offline)
 
 ## Install CARVE
 

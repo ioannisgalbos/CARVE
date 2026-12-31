@@ -17,6 +17,18 @@ See [Roadmap & Milestones](roadmap.md) for the build milestones that led to `v1.
 
 ---
 
+## Supported Cisco ASA Versions
+
+| ASA release | Status |
+|---|---|
+| 9.20 | Live-tested on ASAv 9.20(4)54 ([Cisco release notes](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/release/notes/asarn920.html)) |
+| 9.21 | No 9.21 release is listed in Cisco's [New Features by Release](https://www.cisco.com/c/en/us/td/docs/security/asa/roadmap/asa_new_features.html); Cisco's documented releases go from 9.20 to 9.22 |
+| 9.22 | Compatible by release-note review; not live-tested ([Cisco release notes](https://www.cisco.com/c/en/us/td/docs/security/asa/asa922/release/notes/asarn922.html)) |
+
+See [Cisco ASA Supported Versions](../platforms/cisco-asa-versions.md) for the full matrix and upgrade caveats.
+
+---
+
 ## 1. Guiding Principles
 
 1. **Cover what people commonly use, not every command.** The ASA command reference spans four volumes and thousands of entries, and many of them (`show`, `debug`, `clear`, `copy`, `packet-tracer`) are operational rather than configuration. CARVE aims to manage the configuration features that most deployments use, with validation and safety checks, instead of modelling every keyword.
