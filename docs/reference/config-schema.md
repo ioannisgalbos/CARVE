@@ -1,7 +1,7 @@
 # Configuration Schema
 
 !!! tip "Looking for section-by-section ASA YAML syntax and examples?"
-    See the **[Cisco ASA Configuration Reference](../asa-reference/index.md)** for all 55 ASA sections with field tables, validated YAML examples, generated ASA CLI, and [Task Recipes](../asa-reference/recipes.md).
+    See the **[Cisco ASA Configuration Reference](../asa-reference/index.md)** for all 60 ASA sections with field tables, validated YAML examples, generated ASA CLI, and [Task Recipes](../asa-reference/recipes.md).
 
 ## Repository Configuration (`carve.yaml`)
 

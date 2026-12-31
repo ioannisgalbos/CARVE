@@ -26,7 +26,6 @@ Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-int
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
 | `name` | string | Yes | — | Physical or subinterface name (e.g. `GigabitEthernet0/1` or `GigabitEthernet0/1.10`) | `interface <name>` |
-| `state` | string (`present`, `absent`) | No | — | `present` or `absent` (subinterfaces only) | `no interface <name>` |
 | `description` | string | No | — | Interface description | `description <text>` |
 | `vlan` | integer | No | — | 802.1Q VLAN ID (subinterfaces) | `vlan <id>` |
 | `nameif` | string | No | — | Logical interface name (e.g. `outside`, `inside`, `management`) | `nameif <nameif>` |
@@ -45,6 +44,40 @@ Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-int
 | `ospf_hello_interval` | integer | No | — | Per-interface OSPF hello interval in seconds (ASA default: 10) | `ospf hello-interval <n>` |
 | `ospf_dead_interval` | integer | No | — | Per-interface OSPF dead interval in seconds (ASA default: 4 x hello) | `ospf dead-interval <n>` |
 | `ospf_priority` | integer | No | — | Per-interface OSPF DR/BDR election priority (0–255) | `ospf priority <n>` |
+| `tunnel_source_interface` | string | No | — | VTI tunnel source interface nameif | `tunnel source interface <nameif>` |
+| `tunnel_destination` | string | No | — | VTI remote peer IPv4 address | `tunnel destination <ip>` |
+| `tunnel_mode` | string (`ipsec ipv4`, `ipsec ipv6`) | No | — | VTI encapsulation mode (`ipsec ipv4` or `ipsec ipv6`) | `tunnel mode ipsec ipv4\|ipv6` |
+| `tunnel_protection_ipsec_profile` | string | No | — | IPsec profile protecting this VTI (HIGH risk on removal/rebind) | `tunnel protection ipsec profile <name>` |
+| `policy_route_map` | string | No | — | Route-map applied for Policy-Based Routing (HIGH risk on removal/change) | `policy-route route-map <name>` |
+| `eigrp_hello_interval` | object | No | — | Per-interface EIGRP hello interval (default 5s hidden by ASA) | `hello-interval eigrp <as> <sec>` |
+| `eigrp_hold_time` | object | No | — | Per-interface EIGRP hold time (default 15s hidden by ASA) | `hold-time eigrp <as> <sec>` |
+| `eigrp_split_horizon` | object | No | — | Per-interface EIGRP split-horizon toggle | `[no] split-horizon eigrp <as>` |
+| `eigrp_summary_addresses` | list[object] | No | — | Per-interface EIGRP manual summary routes | `summary-address eigrp <as> <addr> <mask> [<dist>]` |
+| `eigrp_summary_addresses[].as_number` | integer | Yes | — | Configuration field `eigrp_summary_addresses[].as_number` | — |
+| `eigrp_summary_addresses[].address` | string | Yes | — | Configuration field `eigrp_summary_addresses[].address` | — |
+| `eigrp_summary_addresses[].mask` | string | Yes | — | Configuration field `eigrp_summary_addresses[].mask` | — |
+| `eigrp_summary_addresses[].distance` | integer | No | — | Configuration field `eigrp_summary_addresses[].distance` | — |
+| `eigrp_auth_mode` | object | No | — | Per-interface EIGRP authentication mode (`md5`) | `authentication mode eigrp <as> md5` |
+| `eigrp_auth_key` | object | No | — | Per-interface EIGRP MD5 key (store via `{{ secret:<KEY> }}`) | `authentication key eigrp <as> <key> key-id <id>` |
+| `pim_enabled` | boolean | No | — | Set `false` to disable PIM on this interface (`no pim`) | `[no] pim` |
+| `pim_dr_priority` | integer | No | — | PIM Designated Router priority | `pim dr-priority <n>` |
+| `pim_hello_interval` | integer | No | — | PIM Hello interval in seconds (default 30s hidden by ASA) | `pim hello-interval <sec>` |
+| `pim_join_prune_interval` | integer | No | — | PIM Join/Prune interval in seconds | `pim join-prune-interval <sec>` |
+| `pim_bsr_border` | boolean | No | — | Mark interface as a PIM BSR domain border | `pim bsr-border` |
+| `pim_neighbor_filter` | string | No | — | ACL filtering PIM neighbors on this interface | `pim neighbor-filter <acl>` |
+| `igmp_enabled` | boolean | No | — | Set `false` to disable IGMP on this interface (`no igmp`) | `[no] igmp` |
+| `igmp_version` | integer (`1`, `2`) | No | — | IGMP protocol version (`1` or `2`; v2 is hidden default on ASA 9.20) | `igmp version 1\|2` |
+| `igmp_query_interval` | integer | No | — | IGMP query interval in seconds | `igmp query-interval <sec>` |
+| `igmp_query_max_response_time` | integer | No | — | IGMP max query response time in seconds | `igmp query-max-response-time <sec>` |
+| `igmp_query_timeout` | integer | No | — | IGMP other-querier-present timeout in seconds | `igmp query-timeout <sec>` |
+| `igmp_limit` | integer | No | — | Maximum IGMP group states allowed on this interface | `igmp limit <n>` |
+| `igmp_access_group` | string | No | — | ACL filtering IGMP group joins | `igmp access-group <acl>` |
+| `igmp_join_groups` | list[string] | No | — | Multicast groups this interface joins via IGMP | `igmp join-group <group>` |
+| `igmp_static_groups` | list[string] | No | — | Static multicast groups forwarded out this interface | `igmp static-group <group>` |
+| `bfd_interval` | object | No | — | Inline per-interface BFD timers (`interval`, `min_rx`, `multiplier`) | `bfd interval <ms> min_rx <ms> multiplier <n>` |
+| `bfd_template` | string | No | — | Bind a global `bfd-template` to this interface | `bfd template <name>` |
+| `bfd_echo` | boolean | No | — | Enable BFD echo mode on this interface | `bfd echo` |
+| `state` | string (`present`, `absent`) | No | — | `present` or `absent` (subinterfaces only) | `no interface <name>` |
 
 ### Minimal example
 
@@ -121,7 +154,7 @@ exit
 ### Related sections & dependencies
 
 - **Applies after (dependencies):** None (no prerequisite sections)
-- **Depended on by:** [`aaa-server`](remote-access-vpn.md#aaa-server), [`access-group`](access-control.md#access-group), [`access-list`](access-control.md#access-list), [`crypto-ikev1`](site-to-site-vpn.md#crypto-ikev1), [`crypto-ikev2`](site-to-site-vpn.md#crypto-ikev2), [`crypto-map`](site-to-site-vpn.md#crypto-map), [`crypto-pki`](pki.md#crypto-pki), [`dhcpd`](dhcp.md#dhcpd), [`dhcprelay`](dhcp.md#dhcprelay), [`dns`](system-day0.md#dns), [`failover`](high-availability.md#failover), [`fragment`](system-day0.md#fragment), [`http`](management-access.md#http), [`icmp`](management-access.md#icmp), [`logging`](management-access.md#logging), [`mtu`](interfaces.md#mtu), [`nat`](nat.md#nat), [`ntp`](system-day0.md#ntp), [`route`](routing.md#route), [`router-bgp`](routing.md#router-bgp), [`router-ospf`](routing.md#router-ospf), [`service-policy`](access-control.md#service-policy), [`snmp`](management-access.md#snmp), [`ssh`](management-access.md#ssh), [`sysopt`](system-day0.md#sysopt), [`webvpn`](remote-access-vpn.md#webvpn)
+- **Depended on by:** [`aaa-server`](remote-access-vpn.md#aaa-server), [`access-group`](access-control.md#access-group), [`access-list`](access-control.md#access-list), [`crypto-ikev1`](site-to-site-vpn.md#crypto-ikev1), [`crypto-ikev2`](site-to-site-vpn.md#crypto-ikev2), [`crypto-map`](site-to-site-vpn.md#crypto-map), [`crypto-pki`](pki.md#crypto-pki), [`dhcpd`](dhcp.md#dhcpd), [`dhcprelay`](dhcp.md#dhcprelay), [`dns`](system-day0.md#dns), [`failover`](high-availability.md#failover), [`fragment`](system-day0.md#fragment), [`http`](management-access.md#http), [`icmp`](management-access.md#icmp), [`ipv6-route`](routing.md#ipv6-route), [`logging`](management-access.md#logging), [`mtu`](interfaces.md#mtu), [`multicast-routing`](routing.md#multicast-routing), [`nat`](nat.md#nat), [`ntp`](system-day0.md#ntp), [`priority-queue`](access-control.md#priority-queue), [`route`](routing.md#route), [`router-bgp`](routing.md#router-bgp), [`router-eigrp`](routing.md#router-eigrp), [`router-ospf`](routing.md#router-ospf), [`service-policy`](access-control.md#service-policy), [`snmp`](management-access.md#snmp), [`ssh`](management-access.md#ssh), [`sysopt`](system-day0.md#sysopt), [`webvpn`](remote-access-vpn.md#webvpn)
 
 ### Official Cisco documentation
 

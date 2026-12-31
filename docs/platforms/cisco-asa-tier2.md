@@ -12,11 +12,11 @@ Some ASA behaviour cannot be derived from CLI syntax alone:
 
 These sections get dedicated Tier-2 plugins that still implement the same `SectionPlugin` interface and export JSON Schemas.
 
-## Built-In Safety Rails (19 Tier-2 Plugins)
+## Built-In Safety Rails (23 Tier-2 Plugins)
 
 | Plugin | Why Tier 2? | Key Safety Rails |
 |---|---|---|
-| `interface` | Physical/sub-interface state, `nameif`, `security-level`, IPv4/IPv6, interface OSPF tuning | Protects `Management0/0` from accidental shutdown or deletion; warns on `security-level` or IP changes |
+| `interface` | Physical/sub-interface/VTI `Tunnel` state, `nameif`, `security-level`, IPv4/IPv6, PBR (`policy-route`), and per-interface OSPF/EIGRP/PIM/IGMP/BFD tuning | Protects `Management0/0` from accidental shutdown or deletion; warns on `security-level` or IP changes |
 | `access-list` | Ordered rule tables where insertion position changes security semantics | Computes exact line-numbered additions/removals and preserves order |
 | `access-group` | Binds ACLs to interfaces/directions | Enforces DAG dependency on `interface` and `access-list`; unbinds first during Phase 2 removals |
 | `nat` | Manual/twice NAT and auto-NAT precedence rules | Tracks section order (before/after-auto) and references to network/service objects |
@@ -34,6 +34,10 @@ These sections get dedicated Tier-2 plugins that still implement the same `Secti
 | `crypto-ipsec` | IKEv1 transform sets and IKEv2 IPsec proposals | Manages both flat transform sets and hierarchical ESP proposals in one section |
 | `crypto-map` | Ordered site-to-site crypto map sequences and interface bindings | Applies map entries in `(name, sequence)` order before interface binding; unbinds before deleting entries; flags interface unbind/rebind or entry deletion as HIGH risk (`VPN_CRYPTO_MAP_UNBIND`, `VPN_CRYPTO_MAP_DELETE`) |
 | `router-ospf` | OSPF routing processes (`router ospf N`) | Supports single-process or multi-process YAML; flags process deletion or network removal as HIGH risk (`ROUTING`) |
+| `policy-map` | Nested per-class MPF inspection and QoS (`priority`, `police`, `shape average`) | Normalizes ASA default police actions; raises `MEDIUM` (`QOS`) risk on deletion |
+| `router-eigrp` | EIGRP processes (`router eigrp`), networks, passive-interface, redistribution, distance | Raises `HIGH` (`ROUTING`) risk on process deletion or network removal |
+| `multicast-routing` | Global `multicast-routing` and PIM RP/register/SPT settings | Raises `HIGH` (`MULTICAST`) risk on disabling multicast or removing an RP; tolerates ASA explicit-zone warning |
+| `bfd` | Global `bfd-template` (single-hop/multi-hop), `bfd slow-timers`, and `bfd map` | Normalizes `interval both` to `min-tx`/`min-rx` to match ASA 9.20 output |
 | `router-bgp` | BGP routing process (`router bgp ASN`) with `address-family ipv4 unicast` | Emits `neighbor remote-as` before neighbor attributes; masks BGP MD5 passwords against ASA `*****`; flags process deletion, ASN change, or neighbor removal as HIGH risk (`ROUTING`) |
 
 ## Public CA & SAML IdP Certificate Installation (`crypto-pki`)

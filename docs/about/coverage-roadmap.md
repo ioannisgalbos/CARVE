@@ -1,6 +1,6 @@
 # Coverage Roadmap: Common Features First, Then More Platforms
 
-CARVE `v1.0.0` manages **55 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 35 declarative Tier-1 specs, and 19 Tier-2 plugins (Phases 1, 2 and 3 complete). That covers bringing a fresh ASA to a working baseline and running a firewall and remote-access VPN day to day, while leaving rarely used or specialised areas for later phases.
+CARVE `v1.0.0` manages **60 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 36 declarative Tier-1 specs, and 23 Tier-2 plugins (Phases 1, 2 and 3 complete). That covers bringing a fresh ASA to a working baseline and running a firewall and remote-access VPN day to day, while leaving rarely used or specialised areas for later phases.
 
 This page sets out how CARVE grows from here:
 
@@ -33,8 +33,8 @@ See [Roadmap & Milestones](roadmap.md) for the build milestones that led to `v1.
 | Layer | What it handles | Status |
 |---|---|---|
 | **Base layer: generic raw CLI** (Tier 0) | Parses `show running-config` into a generic tree of parent lines and indented child lines. Sections without a spec or plugin can be declared as raw CLI blocks in YAML (`raw`). CARVE diffs the tree, enforces ownership rules against Tier-1/Tier-2 sections, and removes lines with their `no` form plus platform overrides. Safety guards flag any management-access change as high-severity `MGMT_ACCESS`. | **Done** ([Raw-CLI base layer](../platforms/raw-cli.md)) |
-| **Spec engine** (Tier 1) | Regular sections described by YAML spec files: rendering, validation, JSON Schema, version checks, secret masking, negation rules and reverse import. | **Done** for 35 ASA sections ([Tier-1 specs](../platforms/cisco-asa-tier1.md)) |
-| **Plugins** (Tier 2) | Sections where order matters (ACLs, NAT), references lock deletions, or state lives outside `running-config` (DAP XML, certificates, AnyConnect files). | **Done** for 19 ASA sections ([Tier-2 plugins](../platforms/cisco-asa-tier2.md)) |
+| **Spec engine** (Tier 1) | Regular sections described by YAML spec files: rendering, validation, JSON Schema, version checks, secret masking, negation rules and reverse import. | **Done** for 36 ASA sections ([Tier-1 specs](../platforms/cisco-asa-tier1.md)) |
+| **Plugins** (Tier 2) | Sections where order matters (ACLs, NAT), references lock deletions, or state lives outside `running-config` (DAP XML, certificates, AnyConnect files). | **Done** for 23 ASA sections ([Tier-2 plugins](../platforms/cisco-asa-tier2.md)) |
 
 The base layer and the spec engine are platform-neutral. That is what makes support for IOS/IOS-XE and other vendors realistic: the raw-CLI layer gives basic coverage of a new CLI-based platform quickly, and specs and plugins are then added for the common features.
 
@@ -120,6 +120,13 @@ The matrix lists each feature with its status, CARVE section (linked to the full
 | Route maps | Done | [`route-map`](../asa-reference/routing.md#route-map) (Tier 1) | [Route Maps](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-maps.html) |
 | OSPF | Done | [`router-ospf`](../asa-reference/routing.md#router-ospf) (Tier 2) | [OSPF](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-ospf.html) |
 | BGP | Done | [`router-bgp`](../asa-reference/routing.md#router-bgp) (Tier 2) | [BGP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-bgp.html) |
+| Static IPv6 routes | **Done** | Tier 1 ([ipv6-route](../asa-reference/routing.md#ipv6-route)) | [Static and Default Routes](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-static.html) |
+| EIGRP (process & per-interface) | **Done** | Tier 2 ([router-eigrp](../asa-reference/routing.md#router-eigrp) + [interface](../asa-reference/interfaces.md#interface)) | [EIGRP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html) |
+| Policy-based routing (PBR) | **Done** | Tier 1 + Tier 2 ([route-map](../asa-reference/routing.md#route-map) + [interface](../asa-reference/interfaces.md#interface)) | [Policy-Based Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-pbr.html) |
+| Virtual Tunnel Interfaces (VTI & IPsec profiles) | **Done** | Tier 2 ([crypto-ipsec](../asa-reference/site-to-site-vpn.md#crypto-ipsec) + [interface](../asa-reference/interfaces.md#interface)) | [Virtual Tunnel Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-vti.html) |
+| QoS (priority-queue, LLQ priority & policing; shaping fixture-tested) | **Done** (shaping not live-testable on ASAv) | Tier 1 + Tier 2 ([priority-queue](../asa-reference/access-control.md#priority-queue), [class-map](../asa-reference/access-control.md#class-map), [policy-map](../asa-reference/access-control.md#policy-map)) | [Quality of Service (QoS)](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-qos.html) |
+| Multicast routing (global, PIM & per-interface IGMP) | **Done** | Tier 2 ([multicast-routing](../asa-reference/routing.md#multicast-routing) + [interface](../asa-reference/interfaces.md#interface)) | [Multicast Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-multicast.html) |
+| BFD (templates, per-interface & BGP fall-over) | **Done** | Tier 2 ([bfd](../asa-reference/routing.md#bfd), [interface](../asa-reference/interfaces.md#interface), [router-bgp](../asa-reference/routing.md#router-bgp)) | [BFD](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-bfd.html) |
 | Static IPv6 routes | Later | – | [Static and Default Routes](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-static.html) |
 | EIGRP | Later | – | [EIGRP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html) |
 | Policy-based routing | Later | – | [Policy Based Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-policy-based.html) |
@@ -625,11 +632,11 @@ This is a short, factual comparison of how each tool approaches network configur
 
 | Area | Ansible | Salt | CARVE |
 |---|---|---|---|
-| **Cisco ASA** | The `cisco.asa` collection provides `asa_config` (manages configuration sections given as CLI lines), `asa_acls`, `asa_ogs`, `asa_facts` and `asa_command`. Its documentation says the collection "has been deprecated and will be removed from Ansible 12", and the current collection index says it "has been removed from Ansible 12" (it can still be installed manually from Galaxy). | No ASA-specific module. ASA can be reached through SSH-based proxy minions and configuration templates. | 55 ASA sections (35 Tier-1 specs + 19 Tier-2 plugins with structured YAML, validation and JSON Schema, plus Tier-0 `raw` base layer for any remaining CLI line). |
+| **Cisco ASA** | The `cisco.asa` collection provides `asa_config` (manages configuration sections given as CLI lines), `asa_acls`, `asa_ogs`, `asa_facts` and `asa_command`. Its documentation says the collection "has been deprecated and will be removed from Ansible 12", and the current collection index says it "has been removed from Ansible 12" (it can still be installed manually from Galaxy). | No ASA-specific module. ASA can be reached through SSH-based proxy minions and configuration templates. | 60 ASA sections (36 Tier-1 specs + 23 Tier-2 plugins with structured YAML, validation and JSON Schema, plus Tier-0 `raw` base layer for any remaining CLI line). |
 | **Cisco IOS / IOS-XE** | The `cisco.ios` collection has resource modules for many common features (interfaces, VLANs, ACLs, static routes, OSPF, BGP, NTP, SNMP, logging, users, route maps, prefix lists and more), plus `ios_config` for CLI lines. | Through NAPALM (IOS driver) or Netmiko. | Not implemented yet; placeholder platform (Phase 4). |
 | **Model** | Resource modules support `merged`, `replaced`, `overridden` and other states, and can report or apply the difference. `ios_config` and `asa_config` work with CLI lines. | `netconfig.managed` loads configuration from templates (Jinja) and can merge or replace; `test=True` gives a dry run. | Desired state per section in YAML. `plan` shows the exact CLI diff, `apply` executes a reviewed, hash-locked plan, and `verify` reports drift. |
 | **Safety** | Check mode and diff mode; the resource module documentation warns that `overridden` can remove management access. | Dry run with `test=True`; commit confirmed on platforms that support it. | Pre-deploy snapshot on the device, risk flags (`MGMT_INTERFACE`, `ACL_REORDER`, `NAT_REORDER`, `REQUIRES_RELOAD`, `FAILOVER_CHANGE`, ...), two-phase dependency order, verified `write memory`. |
-| **Brownfield import** | `*_facts` modules can gather structured facts for resources that have resource modules. | Not a built-in onboarding workflow. | `carve import` turns live configuration into schema-valid YAML for all 55 ASA sections (capturing unmodelled lines in `raw`). |
+| **Brownfield import** | `*_facts` modules can gather structured facts for resources that have resource modules. | Not a built-in onboarding workflow. | `carve import` turns live configuration into schema-valid YAML for all 60 ASA sections (capturing unmodelled lines in `raw`). |
 | **Secrets** | Ansible Vault. | Pillar and GPG renderers. | `{{ secret:<KEY> }}` from `env`, `sops`, `vault` or `gpg`, with automatic redaction. |
 | **AI / GitOps** | Through external tooling. | Through external tooling. | Optional MCP server with read-only tools, plan-hash approval for apply, and opt-in GitOps tools for pull requests and deploys. |
 
@@ -703,11 +710,11 @@ These areas are uncommon or specialised, or hard to test in the current lab. The
 
 - **Multiple context mode** and **clustering**.
 - **Rare inspection engines** such as GTP, Diameter, SCTP, M3UA and MGCP, and custom inspection policy maps.
-- **EIGRP**, **IS-IS**, **RIP**, **multicast routing**, **BFD** and **policy-based routing**.
-- **Virtual tunnel interfaces**, **L2TP over IPsec**, **VPN load balancing** and **IKEv2 remote-access**.
-- **QoS** (priority queue, policing, shaping).
+- **IS-IS** and **RIP** (EIGRP, multicast routing, BFD, and policy-based routing are now **Done**).
+- **L2TP over IPsec**, **VPN load balancing** and **IKEv2 remote-access** (Virtual Tunnel Interfaces are now **Done**).
+- **Hardware-only QoS traffic shaping** (`shape average` is implemented in `policy-map` from Cisco ASA docs with unit/fixture tests, but is not supported on ASAv 9.20; `priority-queue`, `priority`, and `police` are **Done** and live-tested).
 - **Transparent firewall mode**, **EtherChannel**, **VXLAN**, **traffic zones**.
-- **Static IPv6 routes** and IPv6 routing protocols.
+- **IPv6 dynamic routing protocols** (static IPv6 routes via `ipv6-route` are now **Done**).
 - **Platform-specific hardware features** (switch ports on Firepower 1010, alarms on ISA 3000, and similar).
 - **Other vendors** beyond Huawei, Juniper and Palo Alto, except through raw-CLI coverage.
 
