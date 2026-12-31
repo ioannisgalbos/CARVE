@@ -1,0 +1,19 @@
+spec_version: 1
+section: lacp
+platform: cisco_asa
+mode: flat_lines
+description: Cisco ASA global LACP system priority for EtherChannel negotiation (hardware ASA / Firepower only; not supported on ASAv).
+show_command: show running-config lacp
+min_asa_version: "9.16"
+commands:
+  - id: lacp_system_priority
+    yaml_key: system_priority
+    syntax: "lacp system-priority {priority}"
+    match: '^lacp system-priority (?P<priority>\d+)$'
+    negate: "no lacp system-priority"
+    fields:
+      priority:
+        type: integer
+        min: 1
+        max: 65535
+        required: true

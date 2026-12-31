@@ -247,6 +247,7 @@ class DeviceMetadata(_Strict):
     username: str | None = None
     password: str | None = None
     enable_password: str | None = None
+    context: str | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -259,7 +260,7 @@ class DeviceMetadata(_Strict):
         if isinstance(conn, dict):
             if "host" in conn and "ip" not in data:
                 data["ip"] = conn["host"]
-            for key in ("port", "username", "password", "enable_password"):
+            for key in ("port", "username", "password", "enable_password", "context"):
                 if key in conn and key not in data:
                     data[key] = conn[key]
         if "env" in data and "environment" not in data:

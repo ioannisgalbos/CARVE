@@ -118,6 +118,7 @@ crypto ca certificate map VPN-CERT-MAP 10
  issuer-name co Example-CA
  subject-name attr cn eq vpn-client
 hostname fw-edge-01
+lacp system-priority 32768
 domain-name corp.example.com
 clock timezone CET 1
 clock summer-time CEST recurring last Sun Mar 2:00 last Sun Oct 3:00

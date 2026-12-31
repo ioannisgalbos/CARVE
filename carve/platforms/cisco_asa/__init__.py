@@ -76,6 +76,11 @@ SECTION_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "router-eigrp": ("interface", "route-map", "prefix-list"),
     "router-bgp": ("interface", "route-map", "prefix-list", "bfd"),
     "multicast-routing": ("interface", "access-list"),
+    "device-mode": (),
+    "lacp": (),
+    "vxlan": ("interface",),
+    "cluster": ("interface", "vxlan"),
+    "multi-context": ("interface",),
 }
 
 

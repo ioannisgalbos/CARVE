@@ -128,6 +128,7 @@
       "ASA 9.20 General Config: Software and Configurations",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-swconfig.html"
     ],
+<<<<<<< HEAD
     "route_eigrp": [
       "Cisco ASA 9.20 General Operations CLI Configuration Guide — EIGRP",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html"
@@ -151,6 +152,35 @@
     "qos": [
       "Cisco ASA 9.20 Firewall CLI Configuration Guide — Quality of Service (QoS)",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-qos.html"
+=======
+    "asav_gsg": [
+      "ASA Virtual 9.20 Getting Started Guide: Guidelines & Unsupported Features",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/asav/getting-started/asa-virtual-920-gsg/asav_intro.html"
+    ],
+    "firewall_mode": [
+      "ASA 9.20 General Config: Transparent or Routed Firewall Mode",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/intro-fw.html"
+    ],
+    "multi_context": [
+      "ASA 9.20 General Config: Multiple Context Mode",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-contexts.html"
+    ],
+    "cluster": [
+      "ASA 9.20 General Config: ASA Cluster",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-cluster.html"
+    ],
+    "cluster_asav": [
+      "Deploy a Cluster for the ASA Virtual for the Private Cloud",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/special/cluster-asav/asav-cluster.html"
+    ],
+    "etherchannel": [
+      "ASA 9.20 General Config: EtherChannel Interfaces",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-echannel.html"
+    ],
+    "vxlan": [
+      "ASA 9.20 General Config: VXLAN Interfaces",
+      "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-vxlan.html"
+>>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
     ]
   },
   "pages": [
@@ -200,7 +230,7 @@
     {
       "slug": "interfaces",
       "title": "Interfaces",
-      "intro": "Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-interface OSPF tuning, interface MTU, and same-security-traffic rules.",
+      "intro": "Physical interfaces, VLAN subinterfaces, Bridge Virtual Interfaces (BVI) and bridge groups for transparent mode, EtherChannel Port-channels and LACP, VXLAN VTEP/VNI overlays, per-interface OSPF tuning, MTU, and same-security-traffic rules.",
       "recipe_links": [
         [
           "Add an interface and run OSPF on it",
@@ -210,7 +240,9 @@
       "sections": [
         "interface",
         "mtu",
-        "same-security-traffic"
+        "same-security-traffic",
+        "lacp",
+        "vxlan"
       ]
     },
     {
@@ -346,11 +378,14 @@
     },
     {
       "slug": "high-availability",
-      "title": "High Availability (Failover)",
-      "intro": "Active/Standby LAN failover configuration. Protected by plan-only mode by default so failover changes require an explicit opt-in.",
+      "title": "High Availability, Modes & Contexts",
+      "intro": "Active/Standby LAN failover, ASA clustering, firewall/context mode verification and guarded mode switches, and system-context multiple context management. Destructive and HA-critical sections are verify-only or plan-only by default.",
       "recipe_links": [],
       "sections": [
-        "failover"
+        "failover",
+        "cluster",
+        "device-mode",
+        "multi-context"
       ]
     },
     {
@@ -2565,6 +2600,7 @@
         "cmd_ref"
       ]
     },
+<<<<<<< HEAD
     "ipv6-route": {
       "purpose": "Configures static IPv6 routes (including `Null0` blackhole routes, administrative distance, and the `tunneled` flag).",
       "layer": "`config/devices/<hostname>.yaml` (or shared site routing layer).",
@@ -2728,6 +2764,210 @@
       ],
       "cisco_docs": [
         "route_bfd"
+=======
+    "device-mode": {
+      "purpose": "Declares and verifies the ASA firewall mode (`routed` or `transparent`) and security context mode (`single` or `multiple`).",
+      "layer": "`config/devices/<hostname>.yaml` (device-level operating mode).",
+      "placement_note": "Top-level `device-mode:` mapping. **Verify-only by default:** if the live device mode differs from YAML, `carve plan` raises a `CRITICAL` `MODE_MISMATCH` risk flag and `carve apply` refuses to run unless `allow_mode_switch: true` is explicitly set. See [Modes, Contexts, Clustering & Overlays](../platforms/cisco-asa-modes-ha.md).",
+      "minimal": {
+        "firewall_mode": "routed",
+        "context_mode": "single"
+      },
+      "typical": {
+        "firewall_mode": "transparent",
+        "context_mode": "single",
+        "allow_mode_switch": false
+      },
+      "removal": "Omitting `device-mode` leaves the device mode unmanaged and unverified.",
+      "risks": "Raises **`MODE_MISMATCH` (critical)** when live mode differs and `allow_mode_switch` is false. With `allow_mode_switch: true`, raises **`DESTRUCTIVE_MODE_SWITCH` (critical)** for `firewall transparent` / `no firewall transparent` (wipes running-config immediately, drops SSH) and **`REQUIRES_RELOAD` (critical)** for `mode multiple` / `mode single` (converts config and reloads).",
+      "quirks": [
+        "**Destructive operations:** `firewall transparent` clears the entire running configuration immediately with no confirmation prompt and disconnects SSH/ASDM. `mode multiple` converts running-config into system + `admin.cfg` (discarding original startup-config), reloads immediately, and requires regenerating the RSA key pair from console before SSH works again.",
+        "**ASA Virtual (ASAv) support:** `firewall_mode: transparent` is supported on ASAv 100M/1G/2G entitlements on ESXi/KVM/Hyper-V with non-SR-IOV NICs (`virtio`, `e1000`, `vmxnet3`), and is **not** supported on 10G/20G entitlements or SR-IOV `ixgbe-vf`. `context_mode: multiple` is **not supported** on ASAv."
+      ],
+      "cisco_docs": [
+        "firewall_mode",
+        "multi_context",
+        "asav_gsg"
+      ]
+    },
+    "multi-context": {
+      "purpose": "Manages the system execution space on a multiple-context ASA: `admin-context`, resource `class` limits, and `context` definitions (`allocate-interface`, `config-url`, `member`, `join-failover-group`).",
+      "layer": "`config/devices/<hostname>-system.yaml` with `metadata.context: system`. Manage each individual security context as its own CARVE device file with `metadata.context: <context_name>` (triggers `changeto context <name>`).",
+      "placement_note": "Top-level `multi-context:` mapping. Undeclared contexts and classes on the device are never auto-deleted. Deleting a context requires `state: absent` on the context AND `allow_delete: true` on the section.",
+      "minimal": {
+        "admin_context": "admin",
+        "contexts": [
+          {
+            "name": "admin",
+            "allocate_interfaces": [
+              {
+                "physical": "Management0/0"
+              }
+            ],
+            "config_url": "disk0:/admin.cfg"
+          }
+        ]
+      },
+      "typical": {
+        "admin_context": "admin",
+        "allow_delete": false,
+        "classes": [
+          {
+            "name": "silver",
+            "limits": {
+              "All": 0,
+              "Conns": "15%",
+              "Mac-addresses": 65535
+            }
+          }
+        ],
+        "contexts": [
+          {
+            "name": "admin",
+            "allocate_interfaces": [
+              {
+                "physical": "Management0/0"
+              }
+            ],
+            "config_url": "disk0:/admin.cfg"
+          },
+          {
+            "name": "tenant-a",
+            "description": "Tenant A production firewall",
+            "member": "silver",
+            "allocate_interfaces": [
+              {
+                "physical": "GigabitEthernet0/1",
+                "mapped": "inside",
+                "visibility": "visible"
+              },
+              {
+                "physical": "GigabitEthernet0/2",
+                "mapped": "outside"
+              }
+            ],
+            "config_url": "disk0:/tenant-a.cfg",
+            "join_failover_group": 1
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on a context (plus `allow_delete: true`) to plan `no context <name>`, or `state: absent` on a class to plan `no class <name>`.",
+      "risks": "Raises **`CONTEXT_REMOVAL` (critical)** when deleting a context, **`ADMIN_CONTEXT_CHANGE` (critical)** when changing `admin-context`, and **`INTERFACE_DEALLOCATION` (high)** when removing an `allocate-interface` from a context.",
+      "quirks": [
+        "**ASA Virtual (ASAv) support:** Multiple context mode is **not supported on ASAv** (any hypervisor or entitlement). Hardware ASA / Firepower appliances only.",
+        "Per-context configs reuse all existing CARVE sections by setting `metadata.context: <name>` on each context's device YAML; CARVE executes `changeto context <name>` automatically upon SSH connect."
+      ],
+      "cisco_docs": [
+        "multi_context",
+        "asav_gsg"
+      ]
+    },
+    "cluster": {
+      "purpose": "Configures Cisco ASA clustering (`cluster group <name>`): local unit name, cluster control link (`cluster-interface`), election priority, site ID, health-check holdtime, shared key, and enable state.",
+      "layer": "`config/devices/<hostname>.yaml` (per-node bootstrap identity and CCL IP).",
+      "placement_note": "Top-level `cluster:` mapping. **Plan-only by default:** every cluster change raises a `CRITICAL` risk flag and `carve apply` refuses to run unless `allow_apply: true` is explicitly set.",
+      "minimal": {
+        "group": "pod1",
+        "local_unit": "node1",
+        "priority": 10
+      },
+      "typical": {
+        "group": "pod1",
+        "local_unit": "node1",
+        "cluster_interface": {
+          "interface": "Port-channel2",
+          "ip": "203.0.113.1",
+          "netmask": "255.255.255.0"
+        },
+        "priority": 10,
+        "site_id": 1,
+        "health_check_holdtime": 3,
+        "key": "{{ secret:CLUSTER_KEY }}",
+        "enabled": true,
+        "allow_apply": false
+      },
+      "removal": "Set `state: absent` (with `allow_apply: true`) to emit `no cluster group <name>`, or `enabled: false` to emit `no enable`.",
+      "risks": "Raises **`CLUSTER_CHANGE` (critical)** on any cluster edit and **`CLUSTER_DISRUPTION` (critical)** when changing `cluster-interface`, `local-unit`, `key`, `enabled`, or deleting the cluster group. Refuses to apply unless `allow_apply: true`.",
+      "quirks": [
+        "**Destructive / disruptive behavior:** Configuring `cluster-interface` immediately clears any non-cluster configuration on that interface. Enabling clustering on a data node overwrites its local config with the control node's synced config.",
+        "**ASA Virtual (ASAv) support:** Supported on ASAv on **KVM (ASA 9.17+)**, **VMware ESXi (ASA 9.17+)**, and **AWS** in routed firewall mode with Layer 3 Individual Interfaces and a VXLAN cluster control link. Not supported on Hyper-V or other ASAv platforms.",
+        "Management interfaces and subinterfaces are rejected for `cluster_interface` by both ASA and `carve validate`."
+      ],
+      "cisco_docs": [
+        "cluster",
+        "cluster_asav",
+        "asav_gsg"
+      ]
+    },
+    "lacp": {
+      "purpose": "Configures the global LACP system priority used when negotiating EtherChannel bundles with upstream switches.",
+      "layer": "`config/devices/<hostname>.yaml` or `config/groups/<group>.yaml`.",
+      "placement_note": "Top-level `lacp:` mapping. Per-member `channel_group` / `lacp_port_priority` and per-Port-channel `lacp_max_bundle` / `port_channel_min_bundle` / `port_channel_load_balance` live on each entry under `interface:`.",
+      "minimal": {
+        "system_priority": {
+          "priority": 32768
+        }
+      },
+      "typical": {
+        "system_priority": {
+          "priority": 12345
+        }
+      },
+      "removal": "Setting `system_priority: null` or omitting the command negates `no lacp system-priority` (restoring the ASA default of 32768).",
+      "risks": "Changing LACP system priority can trigger EtherChannel re-negotiation and brief link flaps.",
+      "quirks": [
+        "**ASA Virtual (ASAv) support:** EtherChannels and LACP are **not supported on ASAv** (any hypervisor or entitlement). Hardware ASA / Firepower appliances only."
+      ],
+      "cisco_docs": [
+        "etherchannel",
+        "asav_gsg"
+      ]
+    },
+    "vxlan": {
+      "purpose": "Configures VXLAN overlay networking on the ASA: global UDP port (`vxlan port`), VTEP NVE instance (`nve 1`), and VNI interfaces (`interface vni<N>`).",
+      "layer": "`config/devices/<hostname>.yaml` (VTEP source interface, peer/multicast, and VNI segments).",
+      "placement_note": "Top-level `vxlan:` mapping. CARVE's DAG always applies `interface` before `vxlan` (so the `source_interface` nameif exists) and `vxlan` before `cluster` (so VXLAN cluster control links exist). `InterfacePlugin` skips `vni*` interfaces so there is zero overlap.",
+      "minimal": {
+        "nve": {
+          "id": 1,
+          "encapsulation": "vxlan",
+          "source_interface": "outside"
+        }
+      },
+      "typical": {
+        "port": 5678,
+        "nve": {
+          "id": 1,
+          "encapsulation": "vxlan",
+          "source_interface": "outside",
+          "peer_ip": "198.51.100.20",
+          "mcast_group": "239.1.1.1"
+        },
+        "vni_interfaces": [
+          {
+            "id": 1,
+            "description": "Tenant A VXLAN segment",
+            "segment_id": 10000,
+            "vtep_nve": 1,
+            "nameif": "vxlan-tenant-a",
+            "security_level": 50,
+            "ip_address": "192.0.2.1",
+            "netmask": "255.255.255.0",
+            "shutdown": false
+          }
+        ]
+      },
+      "removal": "Set `state: absent` on `nve` (`no nve 1`) or on a `vni_interfaces` entry (`no interface vni<N>`), or `port: null` (`no vxlan port`).",
+      "risks": "Raises **`VXLAN_DISRUPTION` (high)** when changing `vxlan port`, deleting `nve 1`, or deleting an `interface vni<N>`.",
+      "quirks": [
+        "**ASA Virtual (ASAv) support:** Fully supported on ASAv (KVM, VMware ESXi, AWS, Azure, Hyper-V), including as the required cluster control link on ASAv private-cloud clusters.",
+        "ASA automatically raises the VTEP source interface MTU to at least 1554 bytes (IPv4) or 1574 bytes (IPv6); larger overlay MTUs on ASAv require jumbo frame reservation."
+      ],
+      "cisco_docs": [
+        "vxlan",
+        "cluster_asav",
+        "asav_gsg"
+>>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
       ]
     }
   },
@@ -3373,6 +3613,7 @@
         "Per-interface OSPF DR/BDR election priority (0–255)",
         "ospf priority <n>"
       ],
+<<<<<<< HEAD
       "tunnel_source_interface": [
         "VTI tunnel source interface nameif",
         "tunnel source interface <nameif>"
@@ -3488,6 +3729,27 @@
       "bfd_echo": [
         "Enable BFD echo mode on this interface",
         "bfd echo"
+=======
+      "bridge_group": [
+        "Bridge group ID (1–250) for transparent firewall mode or routed IRB; cannot be set on Management or BVI interfaces",
+        "bridge-group <1-250>"
+      ],
+      "lacp_port_priority": [
+        "LACP port priority (1–65535) on an EtherChannel member interface",
+        "lacp port-priority <1-65535>"
+      ],
+      "lacp_max_bundle": [
+        "Maximum active member interfaces (1–16) on a Port-channel interface",
+        "lacp max-bundle <1-16>"
+      ],
+      "port_channel_min_bundle": [
+        "Minimum active member interfaces (1–16) required to keep a Port-channel up",
+        "port-channel min-bundle <1-16>"
+      ],
+      "port_channel_load_balance": [
+        "Hash algorithm used to distribute traffic across Port-channel members",
+        "port-channel load-balance <method>"
+>>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
       ]
     },
     "nat": {
@@ -3892,6 +4154,7 @@
         "... <tunnel_group>"
       ]
     },
+<<<<<<< HEAD
     "policy-map": {
       "name": [
         "Policy-map name",
@@ -4058,6 +4321,230 @@
       "maps": [
         "Multi-hop BFD prefix-to-template mappings",
         "bfd map ipv4|ipv6 <dest> <src> <template>"
+=======
+    "device-mode": {
+      "firewall_mode": [
+        "Expected firewall mode (`routed` or `transparent`)",
+        "firewall transparent / no firewall transparent"
+      ],
+      "context_mode": [
+        "Expected security context mode (`single` or `multiple`)",
+        "mode multiple / mode single"
+      ],
+      "allow_mode_switch": [
+        "Explicit dangerous opt-in (`true`) required to execute destructive mode-switch commands; defaults to `false` (verify-only)",
+        "(CARVE safety gate)"
+      ]
+    },
+    "multi-context": {
+      "admin_context": [
+        "Name of the administrative security context",
+        "admin-context <name>"
+      ],
+      "allow_delete": [
+        "Explicit safety opt-in (`true`) required to delete security contexts",
+        "(CARVE safety gate)"
+      ],
+      "classes": [
+        "Resource management classes limiting per-context connections, MACs, and rates",
+        "class <name>"
+      ],
+      "classes[].name": [
+        "Resource class name",
+        "class <name>"
+      ],
+      "classes[].state": [
+        "`present` (default) or `absent` (`no class <name>`)",
+        "no class <name>"
+      ],
+      "classes[].limits": [
+        "Map of resource name to limit value (e.g. `All: 0`, `Conns: 15%`)",
+        "limit-resource <resource> <value>"
+      ],
+      "contexts": [
+        "Security context definitions in the system execution space",
+        "context <name>"
+      ],
+      "contexts[].name": [
+        "Security context name",
+        "context <name>"
+      ],
+      "contexts[].state": [
+        "`present` (default) or `absent` (`no context <name>`, requires `allow_delete: true`)",
+        "no context <name>"
+      ],
+      "contexts[].description": [
+        "Human-readable context description",
+        "description <text>"
+      ],
+      "contexts[].member": [
+        "Resource class assigned to this context",
+        "member <class>"
+      ],
+      "contexts[].allocate_interfaces": [
+        "Physical or subinterfaces allocated to this context",
+        "allocate-interface <physical> [<mapped>] [visible|invisible]"
+      ],
+      "contexts[].allocate_interfaces[].physical": [
+        "Physical or subinterface name in system context",
+        "allocate-interface <physical> ..."
+      ],
+      "contexts[].allocate_interfaces[].mapped": [
+        "Optional mapped interface name seen inside the context",
+        "... <mapped>"
+      ],
+      "contexts[].allocate_interfaces[].visibility": [
+        "Optional `visible` or `invisible` physical-name visibility",
+        "... visible|invisible"
+      ],
+      "contexts[].config_url": [
+        "URL where the context configuration file is stored (e.g. `disk0:/tenant-a.cfg`)",
+        "config-url <url>"
+      ],
+      "contexts[].join_failover_group": [
+        "Active/Active failover group number (`1` or `2`)",
+        "join-failover-group 1|2"
+      ]
+    },
+    "cluster": {
+      "group": [
+        "Cluster group name (1–38 chars, identical on all units)",
+        "cluster group <name>"
+      ],
+      "state": [
+        "`present` (default) or `absent` (`no cluster group <name>`)",
+        "no cluster group <name>"
+      ],
+      "local_unit": [
+        "Unique name for this cluster member (1–38 chars)",
+        "local-unit <name>"
+      ],
+      "cluster_interface": [
+        "Cluster control link (CCL) interface and IPv4 address (cannot be Management or subinterface)",
+        "cluster-interface <iface> ip <ip> <mask>"
+      ],
+      "cluster_interface.interface": [
+        "Dedicated physical, Port-channel, or VNI interface for the CCL",
+        "cluster-interface <iface> ..."
+      ],
+      "cluster_interface.ip": [
+        "Unique IPv4 address for this node on the CCL subnet",
+        "... ip <ip> ..."
+      ],
+      "cluster_interface.netmask": [
+        "IPv4 subnet mask for the CCL subnet",
+        "... <mask>"
+      ],
+      "priority": [
+        "Control-node election priority (1–100; lower wins)",
+        "priority <1-100>"
+      ],
+      "key": [
+        "Shared cluster encryption key (`{{ secret:... }}`)",
+        "key <secret>"
+      ],
+      "site_id": [
+        "Inter-site clustering site ID (1–8)",
+        "site-id <1-8>"
+      ],
+      "health_check_holdtime": [
+        "Cluster health-check holdtime in seconds (0.3–45.0)",
+        "health-check holdtime <seconds>"
+      ],
+      "enabled": [
+        "Enable or disable clustering on this unit",
+        "enable / no enable"
+      ],
+      "allow_apply": [
+        "Explicit safety opt-in (`true`) required to push cluster changes",
+        "(CARVE safety gate)"
+      ]
+    },
+    "vxlan": {
+      "port": [
+        "Global VXLAN UDP destination port (1024–65535; default 4789)",
+        "vxlan port <port>"
+      ],
+      "nve": [
+        "VTEP NVE instance configuration (`nve 1`)",
+        "nve 1"
+      ],
+      "nve.id": [
+        "NVE instance ID (ASA supports only `1`)",
+        "nve 1"
+      ],
+      "nve.state": [
+        "`present` (default) or `absent` (`no nve 1`)",
+        "no nve 1"
+      ],
+      "nve.encapsulation": [
+        "Tunnel encapsulation protocol (`vxlan`)",
+        "encapsulation vxlan"
+      ],
+      "nve.source_interface": [
+        "Nameif of the underlay source interface for VTEP traffic",
+        "source-interface <nameif>"
+      ],
+      "nve.peer_ip": [
+        "Static peer VTEP IPv4 address",
+        "peer ip <ipv4>"
+      ],
+      "nve.mcast_group": [
+        "Multicast group IPv4 address for BUM traffic",
+        "mcast-group <ipv4>"
+      ],
+      "vni_interfaces": [
+        "VNI logical interfaces (`interface vni<N>`)",
+        "interface vni<N>"
+      ],
+      "vni_interfaces[].id": [
+        "Internal VNI interface ID (1–10000)",
+        "interface vni<id>"
+      ],
+      "vni_interfaces[].state": [
+        "`present` (default) or `absent` (`no interface vni<id>`)",
+        "no interface vni<id>"
+      ],
+      "vni_interfaces[].description": [
+        "Interface description",
+        "description <text>"
+      ],
+      "vni_interfaces[].segment_id": [
+        "24-bit VXLAN Network Identifier (1–16777215)",
+        "segment-id <id>"
+      ],
+      "vni_interfaces[].vtep_nve": [
+        "Associated VTEP NVE instance (`1`)",
+        "vtep-nve 1"
+      ],
+      "vni_interfaces[].nameif": [
+        "Logical interface nameif",
+        "nameif <name>"
+      ],
+      "vni_interfaces[].security_level": [
+        "Security level (0–100)",
+        "security-level <0-100>"
+      ],
+      "vni_interfaces[].ip_address": [
+        "IPv4 address for routed VNI interface",
+        "ip address <ip> <mask>"
+      ],
+      "vni_interfaces[].netmask": [
+        "IPv4 subnet mask",
+        "ip address <ip> <mask>"
+      ],
+      "vni_interfaces[].standby_ip": [
+        "Standby IPv4 address for HA failover",
+        "... standby <ip>"
+      ],
+      "vni_interfaces[].bridge_group": [
+        "Bridge group ID (1–250) for transparent VXLAN gateway",
+        "bridge-group <1-250>"
+      ],
+      "vni_interfaces[].shutdown": [
+        "Administrative shutdown state (`false` = `no shutdown`)",
+        "shutdown / no shutdown"
+>>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
       ]
     }
   },

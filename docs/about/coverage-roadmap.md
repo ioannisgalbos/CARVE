@@ -1,6 +1,6 @@
 # Coverage Roadmap: Common Features First, Then More Platforms
 
-CARVE `v1.0.0` manages **60 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 36 declarative Tier-1 specs, and 23 Tier-2 plugins (Phases 1, 2 and 3 complete). That covers bringing a fresh ASA to a working baseline and running a firewall and remote-access VPN day to day, while leaving rarely used or specialised areas for later phases.
+CARVE `v1.0.0` manages **65 Cisco ASA sections**: the Tier-0 raw-CLI base layer (`raw`), 37 declarative Tier-1 specs, and 27 Tier-2 plugins (Phases 1–3 plus Routing/VTI/QoS and Modes/HA/EtherChannel/VXLAN). That covers bringing a fresh ASA to a working baseline and running a firewall, dynamic routing, VPN, clustering, and VXLAN day to day, while leaving rarely used or specialised areas for later phases.
 
 This page sets out how CARVE grows from here:
 
@@ -131,13 +131,15 @@ The matrix lists each feature with its status, CARVE section (linked to the full
 | EIGRP | Later | – | [EIGRP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html) |
 | Policy-based routing | Later | – | [Policy Based Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-policy-based.html) |
 | Virtual tunnel interfaces | Later | – | [Virtual Tunnel Interface](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/vpn/asa-920-vpn-config/vpn-vti.html) |
-| Multiple context mode | Later | – | [Multiple Context Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-contexts.html) |
-| Clustering | Later | – | [ASA Cluster for the ASA Virtual](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-cluster-asav.html) |
+| Multiple context mode | Done | [`device-mode`](../asa-reference/high-availability.md#device-mode), [`multi-context`](../asa-reference/high-availability.md#multi-context) (Tier 2) + `metadata.context` | [Multiple Context Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-contexts.html) |
+| Clustering | Done | [`cluster`](../asa-reference/high-availability.md#cluster) (Tier 2, plan-only default) | [ASA Cluster](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/ha-cluster.html) |
 | Rare inspection engines (GTP, Diameter, SCTP, M3UA, ...) | Later | – | [Inspection for Mobile Networks](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/inspect-mobile.html) |
 | QoS (priority queue, policing, shaping) | Later | – | [Quality of Service](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-qos.html) |
 | Multicast routing | Later | – | [Multicast Routing](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-multicast.html) |
-| Transparent firewall mode | Later | – | [Transparent or Routed Firewall Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/intro-fw.html) |
-| EtherChannel, VXLAN, BFD | Later | – | [EtherChannel Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-echannel.html) |
+| Transparent firewall mode | Done | [`device-mode`](../asa-reference/high-availability.md#device-mode), [`interface`](../asa-reference/interfaces.md#interface) (`BVI`, `bridge_group`) | [Transparent or Routed Firewall Mode](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/intro-fw.html) |
+| EtherChannel & LACP | Done | [`interface`](../asa-reference/interfaces.md#interface) (`Port-channel`), [`lacp`](../asa-reference/interfaces.md#lacp) (Tier 1) | [EtherChannel Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-echannel.html) |
+| VXLAN (`nve`, `vni`) | Done | [`vxlan`](../asa-reference/interfaces.md#vxlan) (Tier 2) | [VXLAN Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-vxlan.html) |
+| BFD | Later | – | [BFD](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-ospf.html) |
 
 ### 4.2 YAML Examples: Features Available Today
 

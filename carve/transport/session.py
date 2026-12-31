@@ -91,6 +91,8 @@ class SessionProtocol(Protocol):
         self, command: str, read_timeout: float = 30.0, check: bool = False
     ) -> str: ...
 
+    def changeto_context(self, context: str) -> str: ...
+
     def config_mode(self) -> str: ...
 
     def exit_config_mode(self) -> str: ...
@@ -125,6 +127,7 @@ class NetmikoSession:
         device_type: str = "cisco_asa",
         filesystem: str = "disk0:",
         timeout: float = 30.0,
+        context: str | None = None,
         **extra: Any,
     ) -> None:
         self.host = host
@@ -135,6 +138,8 @@ class NetmikoSession:
         self.device_type = device_type
         self.filesystem = filesystem
         self.timeout = timeout
+        self.context = context
+        self.current_context: str | None = None
         self.extra = extra
         self._conn: Any = None
         self.connect_count = 0
@@ -166,6 +171,8 @@ class NetmikoSession:
                 self._conn.enable()
             # Disable the pager once per session.
             self._conn.send_command("terminal pager 0")
+            if self.context:
+                self.changeto_context(self.context)
         except Exception as exc:
             self._conn = None
             raise TransportError(
@@ -206,6 +213,19 @@ class NetmikoSession:
     ) -> str:
         output = self._require().send_command_timing(command, read_timeout=read_timeout)
         return check_asa_response(output, command) if check else output
+
+    def changeto_context(self, context: str) -> str:
+        """Switch a multi-context ASA session to 'system' or a named security context."""
+        target = context.strip()
+        if not target or any(ch.isspace() for ch in target):
+            raise TransportError(f"Invalid ASA context name: {context!r}")
+        cmd = "changeto system" if target.lower() == "system" else f"changeto context {target}"
+        conn = self._require()
+        output = conn.send_command(cmd, expect_string=r"[>#]\s*$")
+        check_asa_response(output, cmd)
+        conn.find_prompt()
+        self.current_context = target
+        return output
 
     def config_mode(self) -> str:
         return str(self._require().config_mode())

@@ -151,6 +151,10 @@ def test_all_tier2_plugins_registered_and_dag_valid():
         "boot-image",
         "username",
         "banner",
+        "cluster",
+        "device-mode",
+        "multi-context",
+        "vxlan",
     }
     assert {p.name for p in tier2} == expected_names
 
