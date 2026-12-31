@@ -27,7 +27,7 @@ All notable changes to CARVE are summarized below.
   - Extended `interface` Tier-2 plugin with transparent-mode `bridge_group` and `BVI` lifecycle, plus EtherChannel `Port-channel` attributes (`lacp_max_bundle`, `port_channel_min_bundle`, `port_channel_load_balance`) and member `lacp_port_priority`; added `lacp` Tier-1 spec (`lacp system-priority`).
   - Added `cluster` Tier-2 plugin (`cluster group`, plan-only by default behind `allow_apply: true`, masked secret key, `CRITICAL` disruption flags).
   - Added `vxlan` Tier-2 plugin (`vxlan port`, `nve 1`, `interface vni<N>`) with acyclic DAG ordering (`interface` -> `vxlan` -> `cluster`) and raw-CLI ownership rules.
-  - Added design & operator runbook (`docs/platforms/cisco-asa-modes-ha.md`) and updated the generated ASA Configuration Reference to 60 sections.
+  - Added design & operator runbook (`docs/platforms/cisco-asa-modes-ha.md`) and updated the generated ASA Configuration Reference to 65 sections (60 → 65 after Batch A). Live-tested `device-mode` (verify-only), `vxlan`, and `interface` BVI + `bridge_group` on ASA 9.20(4)54 (`asav-staging`) with 0-drift re-plan and import round-trip; fixed 4 ASA 9.20 live quirks (`lacp` `show running-config` on ASAv, hidden default `vxlan port 4789`, BVI rejecting `shutdown`/`no shutdown`, and `bridge-group` requiring `no nameif` before changing and ordering before `nameif`).
 
 ## `v1.0.0` — Cisco ASA Complete MVP
 

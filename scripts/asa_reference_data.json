@@ -128,7 +128,6 @@
       "ASA 9.20 General Config: Software and Configurations",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-swconfig.html"
     ],
-<<<<<<< HEAD
     "route_eigrp": [
       "Cisco ASA 9.20 General Operations CLI Configuration Guide — EIGRP",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/route-eigrp.html"
@@ -152,7 +151,7 @@
     "qos": [
       "Cisco ASA 9.20 Firewall CLI Configuration Guide — Quality of Service (QoS)",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-qos.html"
-=======
+    ],
     "asav_gsg": [
       "ASA Virtual 9.20 Getting Started Guide: Guidelines & Unsupported Features",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/asav/getting-started/asa-virtual-920-gsg/asav_intro.html"
@@ -180,7 +179,6 @@
     "vxlan": [
       "ASA 9.20 General Config: VXLAN Interfaces",
       "https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-vxlan.html"
->>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
     ]
   },
   "pages": [
@@ -230,7 +228,7 @@
     {
       "slug": "interfaces",
       "title": "Interfaces",
-      "intro": "Physical interfaces, VLAN subinterfaces, Bridge Virtual Interfaces (BVI) and bridge groups for transparent mode, EtherChannel Port-channels and LACP, VXLAN VTEP/VNI overlays, per-interface OSPF tuning, MTU, and same-security-traffic rules.",
+      "intro": "Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-interface OSPF tuning, interface MTU, and same-security-traffic rules.",
       "recipe_links": [
         [
           "Add an interface and run OSPF on it",
@@ -378,8 +376,8 @@
     },
     {
       "slug": "high-availability",
-      "title": "High Availability, Modes & Contexts",
-      "intro": "Active/Standby LAN failover, ASA clustering, firewall/context mode verification and guarded mode switches, and system-context multiple context management. Destructive and HA-critical sections are verify-only or plan-only by default.",
+      "title": "High Availability (Failover)",
+      "intro": "Active/Standby LAN failover configuration. Protected by plan-only mode by default so failover changes require an explicit opt-in.",
       "recipe_links": [],
       "sections": [
         "failover",
@@ -2600,7 +2598,6 @@
         "cmd_ref"
       ]
     },
-<<<<<<< HEAD
     "ipv6-route": {
       "purpose": "Configures static IPv6 routes (including `Null0` blackhole routes, administrative distance, and the `tunneled` flag).",
       "layer": "`config/devices/<hostname>.yaml` (or shared site routing layer).",
@@ -2764,7 +2761,8 @@
       ],
       "cisco_docs": [
         "route_bfd"
-=======
+      ]
+    },
     "device-mode": {
       "purpose": "Declares and verifies the ASA firewall mode (`routed` or `transparent`) and security context mode (`single` or `multiple`).",
       "layer": "`config/devices/<hostname>.yaml` (device-level operating mode).",
@@ -2967,7 +2965,6 @@
         "vxlan",
         "cluster_asav",
         "asav_gsg"
->>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
       ]
     }
   },
@@ -3613,7 +3610,6 @@
         "Per-interface OSPF DR/BDR election priority (0–255)",
         "ospf priority <n>"
       ],
-<<<<<<< HEAD
       "tunnel_source_interface": [
         "VTI tunnel source interface nameif",
         "tunnel source interface <nameif>"
@@ -3729,7 +3725,7 @@
       "bfd_echo": [
         "Enable BFD echo mode on this interface",
         "bfd echo"
-=======
+      ],
       "bridge_group": [
         "Bridge group ID (1–250) for transparent firewall mode or routed IRB; cannot be set on Management or BVI interfaces",
         "bridge-group <1-250>"
@@ -3749,7 +3745,6 @@
       "port_channel_load_balance": [
         "Hash algorithm used to distribute traffic across Port-channel members",
         "port-channel load-balance <method>"
->>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
       ]
     },
     "nat": {
@@ -4154,7 +4149,6 @@
         "... <tunnel_group>"
       ]
     },
-<<<<<<< HEAD
     "policy-map": {
       "name": [
         "Policy-map name",
@@ -4321,7 +4315,8 @@
       "maps": [
         "Multi-hop BFD prefix-to-template mappings",
         "bfd map ipv4|ipv6 <dest> <src> <template>"
-=======
+      ]
+    },
     "device-mode": {
       "firewall_mode": [
         "Expected firewall mode (`routed` or `transparent`)",
@@ -4544,7 +4539,6 @@
       "vni_interfaces[].shutdown": [
         "Administrative shutdown state (`false` = `no shutdown`)",
         "shutdown / no shutdown"
->>>>>>> b2631b7 (feat(asa): add modes, multi-context, clustering, EtherChannel, and VXLAN (Batch B))
       ]
     }
   },

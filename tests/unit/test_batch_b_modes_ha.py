@@ -513,7 +513,7 @@ def test_raw_cli_rejects_lines_owned_by_batch_b_sections():
 
 
 def test_asa920_live_quirks_vxlan_default_port_and_lacp_show_cmd():
-    # Quirk 1: lacp spec uses 'show running-config' so ASAv does not reject 'show running-config lacp'.
+    # Quirk 1: lacp uses 'show running-config' so ASAv doesn't reject 'show running-config lacp'.
     specs = {s.section: s for s in load_builtin_specs()}
     assert specs["lacp"].show_command == "show running-config"
 
@@ -541,7 +541,14 @@ def test_asa920_live_quirks_bvi_no_shutdown_and_bridge_group_nameif_order():
 
     # Quirk 3: BVI interfaces reject shutdown / no shutdown on ASA 9.20.
     issues = iface_plugin.validate(
-        [{"name": "BVI1", "ip_address": "192.0.2.10", "netmask": "255.255.255.0", "shutdown": True}],
+        [
+            {
+                "name": "BVI1",
+                "ip_address": "192.0.2.10",
+                "netmask": "255.255.255.0",
+                "shutdown": True,
+            }
+        ],
         ValidationContext(),
     )
     assert any("shutdown" in i.message for i in issues)
@@ -602,7 +609,7 @@ def test_asa920_live_quirks_bvi_no_shutdown_and_bridge_group_nameif_order():
     rem_cmds = rem_bg.commands()
     assert rem_cmds.index(" no nameif") < rem_cmds.index(" no bridge-group 1")
 
-    # Changing bridge-group while keeping nameif removes nameif, updates bridge-group, then re-applies nameif.
+    # Changing bridge-group with nameif set removes nameif, updates bridge-group, re-applies nameif.
     chg_bg = iface_plugin.plan(
         [
             {
@@ -617,4 +624,8 @@ def test_asa920_live_quirks_bvi_no_shutdown_and_bridge_group_nameif_order():
         PlanContext(),
     )
     chg_cmds = chg_bg.commands()
-    assert chg_cmds.index(" no nameif") < chg_cmds.index(" bridge-group 2") < chg_cmds.index(" nameif br-member")
+    assert (
+        chg_cmds.index(" no nameif")
+        < chg_cmds.index(" bridge-group 2")
+        < chg_cmds.index(" nameif br-member")
+    )

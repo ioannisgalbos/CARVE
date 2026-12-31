@@ -27,7 +27,7 @@ edit YAML  -->  carve validate  -->  carve plan --out plan.json  -->  human appr
 
 - **Read-only by default:** `validate`, `plan`, `verify`, `import`, `schema`, and `sections` never mutate a device.
 - **Two-phase Dependency DAG:** Additions run dependencies-first; removals run dependants-first so ASA reference locks unwind cleanly.
-- **60 Cisco ASA sections in `v1.0.0`:** Tier-0 raw-CLI base layer (`raw`) + 35 declarative Tier-1 YAML specs + 19 specialized Tier-2 Python plugins.
+- **65 Cisco ASA sections in `v1.0.0`:** Tier-0 raw-CLI base layer (`raw`) + 37 declarative Tier-1 YAML specs + 27 specialized Tier-2 Python plugins.
 - **AI-Native guardrails:** Deterministic `--json` contracts, `plan_hash` locking, automatic `<REDACTED>` secret scrubbing, and 12 MCP tools (7 core + 5 opt-in GitOps).
 
 ---
@@ -36,7 +36,7 @@ edit YAML  -->  carve validate  -->  carve plan --out plan.json  -->  human appr
 
 1. **[Get Started](get-started/overview.md)** — Core philosophy, Dependency DAG overview, installation, and your first `validate -> plan -> apply -> verify` loop.
 2. **[User Guide](user-guide/repo-layout.md)** — Config repo structure, 4-layer YAML merging, pluggable secret backends, daily reconciliation workflow, brownfield `carve import`, and operator reporting.
-3. **[Configuration Reference (Cisco ASA)](asa-reference/index.md)** — Complete syntax, field tables, validated YAML examples, generated ASA CLI, ASA 9.20 quirks, and [Task Recipes](asa-reference/recipes.md) for all 60 ASA sections.
+3. **[Configuration Reference (Cisco ASA)](asa-reference/index.md)** — Complete syntax, field tables, validated YAML examples, generated ASA CLI, ASA 9.20 quirks, and [Task Recipes](asa-reference/recipes.md) for all 65 ASA sections.
 4. **[Platforms & Sections](platforms/raw-cli.md)** — Tier-0 raw-CLI base layer (`raw`), Cisco ASA Tier-1 declarative specs (35 sections), Tier-2 specialized plugins (19 sections), and Cisco IOS / IOS-XE roadmap.
 5. **[GitOps & MCP](gitops-mcp/deployment-models.md)** — Deployment models, GitHub Actions / GitLab / Jenkins PR gates, MCP server (`stdio` & HTTP/SSE), 12 MCP tools, forced-command deploy RPC, and JSON contracts.
 6. **[Integrations & Extras](extras/index.md)** — GPG, SOPS, and HashiCorp Vault KV v2 secret workflows, VS Code JSON Schema validation, companion autodocumentation & network-map recipes, and full GitHub Actions / GitLab CI / Jenkins helpers.
