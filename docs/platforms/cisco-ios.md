@@ -1,6 +1,6 @@
 # Cisco IOS / IOS-XE Status & Multi-Platform Architecture
 
-CARVE is **multi-platform by design**. Cisco ASA 9.16+ / 9.20 is the first complete platform (`v1.0.0`, 65 sections), and the package structure already includes `carve/platforms/cisco_ios/` for the upcoming **Milestone 5: Cisco IOS / IOS-XE Pilot**.
+CARVE is **multi-platform by design**. [Cisco ASA 9.16–9.22](cisco-asa-versions.md) is the first complete platform (`v1.0.0`, 65 sections), and the package structure already includes `carve/platforms/cisco_ios/` for the upcoming **Milestone 5: Cisco IOS / IOS-XE Pilot**.
 
 ## What Is Shared vs. Platform-Specific
 

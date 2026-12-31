@@ -555,7 +555,8 @@
       "removal": "Removing an entry emits `no aaa authentication|authorization|accounting ...`.",
       "risks": "Every change raises **`MGMT_ACCESS` (high)** because a broken AAA rule can lock out SSH and ASDM administration.",
       "quirks": [
-        "Always keep `LOCAL` as a fallback method (for example `TACACS_GRP LOCAL`) so break-glass access still works if the AAA server is unreachable."
+        "Always keep `LOCAL` as a fallback method (for example `TACACS_GRP LOCAL`) so break-glass access still works if the AAA server is unreachable.",
+        "**SSH X.509 authorization:** On ASA 9.20(4) and 9.22(3), set `authorization_ssh_x509: LOCAL auto-enable` to manage `aaa authorization exec ssh-x509` separately from normal EXEC authorization. See [Cisco ASA Supported Versions](../platforms/cisco-asa-versions.md)."
       ],
       "cisco_docs": [
         "aaa_local"

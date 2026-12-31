@@ -280,6 +280,7 @@ def _persisted_tp_lines(lines: list[str]) -> list[str]:
 
 _BUILTIN_TRUSTPOINTS = frozenset({"_LOCAL_CA_SERVER", "LOCAL-CA-SERVER"})
 _SSL_TP_REF_RE = re.compile(r"^ssl\s+trust-point\s+(\S+)\s+(\S+)$")
+_SSH_TP_REF_RE = re.compile(r"^ssh\s+trustpoint\s+sign\s+(\S+)$")
 _SAML_TP_REF_RE = re.compile(r"^trustpoint\s+(idp|sp)\s+(\S+)$")
 _IKE_TP_REF_RE = re.compile(r"\btrustpoint\s+(\S+)\b")
 _IKEV2_CERT_REF_RE = re.compile(r"\bikev2\s+local-authentication\s+certificate\s+(\S+)\b")
@@ -304,6 +305,10 @@ def find_trustpoint_references(
         if not raw[0].isspace():
             current_parent = stripped
             if stripped.startswith("crypto ca trustpoint "):
+                continue
+            m_ssh = _SSH_TP_REF_RE.match(stripped)
+            if m_ssh and m_ssh.group(1) in tp_names:
+                refs.setdefault(m_ssh.group(1), []).append(("ssh-trustpoint", stripped, None))
                 continue
             m_ssl = _SSL_TP_REF_RE.match(stripped)
             if m_ssl and m_ssl.group(1) in tp_names:
@@ -820,7 +825,7 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                 "Refusing to delete PKI trustpoint(s) still referenced on the device "
                 "(blocked even with confirmation):\n"
                 + "\n".join(lines)
-                + "\nRemove the referencing ssl trust-point / SAML IdP / tunnel-group first."
+                + "\nRemove the referencing SSL, SSH, SAML IdP, or tunnel-group binding first."
             )
         if unconfirmed:
             raise ConfigError(format_guarded_error([], unconfirmed))

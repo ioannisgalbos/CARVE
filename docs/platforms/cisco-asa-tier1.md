@@ -1,5 +1,7 @@
 # Cisco ASA Tier-1 Declarative Specs
 
+See [Cisco ASA Supported Versions](cisco-asa-versions.md) for tested and reviewed ASA releases.
+
 CARVE's **Tier-1 generic engine** (`carve/generic/`) drives **36 Cisco ASA configuration sections** purely from declarative YAML spec files under `carve/platforms/cisco_asa/specs/`.
 
 ## 4.1 One engine, many specs

@@ -4,6 +4,8 @@ This guide documents how CARVE models Cisco ASA 9.20 operating modes, multiple c
 
 ---
 
+This guide records the ASAv 9.20 baseline. For later releases, see [Cisco ASA Supported Versions](cisco-asa-versions.md).
+
 ## 1. ASA Virtual (ASAv 9.20) Support Matrix
 
 All facts below are verified against Cisco's official ASA 9.20 documentation and the [ASA Virtual 9.20 Getting Started Guide](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/asav/getting-started/asa-virtual-920-gsg/asav_intro.html).

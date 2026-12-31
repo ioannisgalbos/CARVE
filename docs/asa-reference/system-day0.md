@@ -299,6 +299,7 @@ username readonly password ******** privilege 5
 | `authorization` | list[object] | No | — | Maps to `aaa authorization {target} {method}` | `aaa authorization {target} {method}` |
 | `authorization[].target` | string (`command`, `exec`) | Yes | — | Parameter `target` in `aaa authorization {target} {method}` | `aaa authorization {target} {method}` |
 | `authorization[].method` | string | Yes | — | Parameter `method` in `aaa authorization {target} {method}` | `aaa authorization {target} {method}` |
+| `authorization_ssh_x509` | string | No | — | Maps to `aaa authorization exec ssh-x509 {method}` | `aaa authorization exec ssh-x509 {method}` |
 | `accounting` | list[object] | No | — | Maps to `aaa accounting {target} console {server_group}` | `aaa accounting {target} console {server_group}` |
 | `accounting[].target` | string (`ssh`, `http`, `enable`, `serial`, `telnet`) | Yes | — | Parameter `target` in `aaa accounting {target} console {server_group}` | `aaa accounting {target} console {server_group}` |
 | `accounting[].server_group` | string | Yes | — | Parameter `server_group` in `aaa accounting {target} console {server_group}` | `aaa accounting {target} console {server_group}` |
@@ -350,6 +351,7 @@ aaa accounting ssh console TACACS_GRP
 ### ASA quirks & gotchas
 
 - Always keep `LOCAL` as a fallback method (for example `TACACS_GRP LOCAL`) so break-glass access still works if the AAA server is unreachable.
+- **SSH X.509 authorization:** On ASA 9.20(4) and 9.22(3), set `authorization_ssh_x509: LOCAL auto-enable` to manage `aaa authorization exec ssh-x509` separately from normal EXEC authorization. See [Cisco ASA Supported Versions](../platforms/cisco-asa-versions.md).
 
 ### Related sections & dependencies
 

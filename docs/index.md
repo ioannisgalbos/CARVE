@@ -2,7 +2,7 @@
 
 **Declarative, GitOps-native, AI-native Infrastructure-as-Code for Cisco network devices.**
 
-CARVE manages Cisco ASA 9.16+ / 9.20 firewalls (with multi-platform architecture ready for Cisco IOS / IOS-XE) from layered YAML configuration files in Git. It computes deterministic CLI diffs against live running-config, applies changes safely in two-phase dependency order with automatic ASA snapshots and verified `write memory`, and exposes the exact same guardrails to humans, CI pipelines, and AI assistants over MCP.
+CARVE manages [Cisco ASA 9.16–9.22](platforms/cisco-asa-versions.md) firewalls (with multi-platform architecture ready for Cisco IOS / IOS-XE) from layered YAML configuration files in Git. It computes deterministic CLI diffs against live running-config, applies changes safely in two-phase dependency order with automatic ASA snapshots and verified `write memory`, and exposes the exact same guardrails to humans, CI pipelines, and AI assistants over MCP.
 
 ---
 

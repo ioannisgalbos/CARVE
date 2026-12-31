@@ -30,7 +30,7 @@ commands:
   - id: aaa_authorization
     yaml_key: authorization
     syntax: "aaa authorization {target} {method}"
-    match: '^aaa authorization (?P<target>command|exec) (?P<method>.+)$'
+    match: '^(?!aaa authorization exec ssh-x509(?:\s|$))aaa authorization (?P<target>command|exec) (?P<method>.+)$'
     identity: [target]
     repeatable: true
     negate: "no aaa authorization {target} {method}"
@@ -42,6 +42,19 @@ commands:
       method:
         type: string
         required: true
+  - id: aaa_authorization_ssh_x509
+    yaml_key: authorization_ssh_x509
+    description: >-
+      Authorization server group or LOCAL, optionally followed by auto-enable,
+      for SSH users authenticated with X.509 certificates (ASA 9.20(4) and 9.22(3)).
+    syntax: "aaa authorization exec ssh-x509 {method}"
+    match: '^aaa authorization exec ssh-x509 (?P<method>\S+(?: auto-enable)?)$'
+    negate: "no aaa authorization exec ssh-x509 {method}"
+    fields:
+      method:
+        type: string
+        required: true
+        pattern: '^\S+(?: auto-enable)?$'
   - id: aaa_accounting
     yaml_key: accounting
     syntax: "aaa accounting {target} console {server_group}"
