@@ -21,6 +21,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import ConfigError
 from carve.core.models import (
     ChangeAction,
     ImportedSecret,
@@ -106,6 +112,7 @@ class DeviceModePlugin(AsaTier2Plugin):
                     "type": "boolean",
                     "default": False,
                 },
+                "confirm_remove": {"type": "array", "items": {"type": "string"}},
             },
         }
 
@@ -165,8 +172,11 @@ class DeviceModePlugin(AsaTier2Plugin):
         if desired is None:
             return self.empty_plan(self.name)
 
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
         self._allow_mode_switch = bool(desired.get("allow_mode_switch", False))
         self._mismatches = []
+        unconfirmed: list[GuardedOperation] = []
 
         commands: list[str] = []
         before: list[str] = []
@@ -186,6 +196,18 @@ class DeviceModePlugin(AsaTier2Plugin):
             after.append(f"firewall_mode: {desired_fw}")
             self._mismatches.append(f"firewall_mode is {live_fw!r}, expected {desired_fw!r}")
             if self._allow_mode_switch:
+                if not check_confirmation(confirmations, self.name, "firewall_mode", matched):
+                    unconfirmed.append(
+                        GuardedOperation(
+                            section=self.name,
+                            item="firewall_mode",
+                            reason=(
+                                f"Switching firewall mode from {live_fw!r} to {desired_fw!r} "
+                                "wipes the entire running configuration immediately."
+                            ),
+                            commands=(cmd,),
+                        )
+                    )
                 risks.append(
                     RiskFlag(
                         code="DESTRUCTIVE_MODE_SWITCH",
@@ -223,6 +245,18 @@ class DeviceModePlugin(AsaTier2Plugin):
             after.append(f"context_mode: {desired_cm}")
             self._mismatches.append(f"context_mode is {live_cm!r}, expected {desired_cm!r}")
             if self._allow_mode_switch:
+                if not check_confirmation(confirmations, self.name, "context_mode", matched):
+                    unconfirmed.append(
+                        GuardedOperation(
+                            section=self.name,
+                            item="context_mode",
+                            reason=(
+                                f"Switching context mode from {live_cm!r} to {desired_cm!r} "
+                                "converts config and triggers an immediate reload."
+                            ),
+                            commands=(cmd,),
+                        )
+                    )
                 risks.append(
                     RiskFlag(
                         code="REQUIRES_RELOAD",
@@ -250,6 +284,9 @@ class DeviceModePlugin(AsaTier2Plugin):
                         commands=[cmd],
                     )
                 )
+
+        if unconfirmed:
+            raise ConfigError(format_guarded_error([], unconfirmed))
 
         if not commands:
             return self.empty_plan(self.name)

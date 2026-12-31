@@ -24,6 +24,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import ConfigError
 from carve.core.models import (
     Change,
     ChangeAction,
@@ -35,6 +41,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_indented_blocks
 from carve.transport.session import SessionProtocol
 
@@ -125,6 +132,37 @@ class MultiContextPlugin(AsaTier2Plugin):
 
     name = "multi-context"
     depends_on: tuple[str, ...] = ("interface",)
+    field_references: tuple[FieldReference, ...] = (
+        FieldReference(
+            target_section="interface",
+            target_field="name",
+            extractor=lambda desired: MultiContextPlugin._extract_allocated_interface_refs(desired),
+        ),
+    )
+
+    @staticmethod
+    def _extract_allocated_interface_refs(desired: Any) -> list[ExtractedReference]:
+        if not isinstance(desired, dict):
+            return []
+        refs: list[ExtractedReference] = []
+        for c_idx, ctx in enumerate(desired.get("contexts") or []):
+            if not isinstance(ctx, dict) or ctx.get("state", "present") == "absent":
+                continue
+            ctx_name = str(ctx.get("name") or f"contexts[{c_idx}]")
+            for a_idx, alloc in enumerate(ctx.get("allocate_interfaces") or []):
+                if not isinstance(alloc, dict):
+                    continue
+                phys = alloc.get("physical")
+                if isinstance(phys, str) and phys:
+                    refs.append(
+                        ExtractedReference(
+                            value=phys,
+                            item=ctx_name,
+                            field="allocate_interfaces",
+                            path=f"contexts[{c_idx}].allocate_interfaces[{a_idx}].physical",
+                        )
+                    )
+        return refs
 
     def __init__(self) -> None:
         super().__init__()
@@ -179,6 +217,7 @@ class MultiContextPlugin(AsaTier2Plugin):
                 "allow_delete": {"type": "boolean", "default": False},
                 "classes": {"type": "array", "items": class_schema},
                 "contexts": {"type": "array", "items": context_schema},
+                "confirm_remove": {"type": "array", "items": {"type": "string"}},
             },
         }
 
@@ -261,9 +300,12 @@ class MultiContextPlugin(AsaTier2Plugin):
         if desired is None:
             return self.empty_plan(self.name)
 
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
         self._allow_delete = bool(desired.get("allow_delete", False))
         self._pending_deletes = []
         changes: list[Change] = []
+        unconfirmed: list[GuardedOperation] = []
 
         live_classes: dict[str, dict[str, Any]] = current.get("classes") or {}
         live_contexts: dict[str, dict[str, Any]] = current.get("contexts") or {}
@@ -276,6 +318,18 @@ class MultiContextPlugin(AsaTier2Plugin):
             if state == "absent":
                 if live is not None:
                     cmd = f"no class {name}"
+                    if not check_confirmation(confirmations, self.name, name, matched):
+                        unconfirmed.append(
+                            GuardedOperation(
+                                section=self.name,
+                                item=name,
+                                reason=(
+                                    f"Removing resource class {name!r} resets resource limits "
+                                    "for member contexts."
+                                ),
+                                commands=(cmd,),
+                            )
+                        )
                     changes.append(
                         self.make_change(
                             action=ChangeAction.DELETE,
@@ -321,6 +375,18 @@ class MultiContextPlugin(AsaTier2Plugin):
             if state == "absent":
                 if live is not None:
                     cmd = f"no context {name}"
+                    if not check_confirmation(confirmations, self.name, name, matched):
+                        unconfirmed.append(
+                            GuardedOperation(
+                                section=self.name,
+                                item=name,
+                                reason=(
+                                    f"Deleting security context {name!r} terminates all traffic "
+                                    "and sessions in that context."
+                                ),
+                                commands=(cmd,),
+                            )
+                        )
                     self._pending_deletes.append(name)
                     note = "" if self._allow_delete else " (blocked until allow_delete: true)"
                     changes.append(
@@ -450,6 +516,9 @@ class MultiContextPlugin(AsaTier2Plugin):
 
         if not changes:
             return self.empty_plan(self.name)
+        if unconfirmed:
+            raise ConfigError(format_guarded_error([], unconfirmed))
+
         return SectionPlan(section=self.name, tier=2, changes=changes)
 
     def apply(self, plan: SectionPlan, session: SessionProtocol) -> SectionApplyResult:

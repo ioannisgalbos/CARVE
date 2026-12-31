@@ -126,6 +126,7 @@ failover
 | `health_check_holdtime` | number | No | — | Cluster health-check holdtime in seconds (0.3–45.0) | `health-check holdtime <seconds>` |
 | `enabled` | boolean | No | — | Enable or disable clustering on this unit | `enable / no enable` |
 | `allow_apply` | boolean | No | `False` | Explicit safety opt-in (`true`) required to push cluster changes | `(CARVE safety gate)` |
+| `confirm_remove` | list[string] | No | — | Configuration field `confirm_remove` | — |
 
 ### Minimal example
 
@@ -211,6 +212,7 @@ exit
 | `firewall_mode` | string (`routed`, `transparent`) | No | — | Expected firewall mode (`routed` or `transparent`) | `firewall transparent / no firewall transparent` |
 | `context_mode` | string (`single`, `multiple`) | No | — | Expected security context mode (`single` or `multiple`) | `mode multiple / mode single` |
 | `allow_mode_switch` | boolean | No | `False` | Explicit dangerous opt-in (`true`) required to execute destructive mode-switch commands; defaults to `false` (verify-only) | `(CARVE safety gate)` |
+| `confirm_remove` | list[string] | No | — | Configuration field `confirm_remove` | — |
 
 ### Minimal example
 
@@ -292,6 +294,7 @@ mode single
 | `contexts[].allocate_interfaces[].visibility` | string (`visible`, `invisible`) | No | — | Optional `visible` or `invisible` physical-name visibility | `... visible\|invisible` |
 | `contexts[].config_url` | string | No | — | URL where the context configuration file is stored (e.g. `disk0:/tenant-a.cfg`) | `config-url <url>` |
 | `contexts[].join_failover_group` | integer (`1`, `2`) | No | — | Active/Active failover group number (`1` or `2`) | `join-failover-group 1\|2` |
+| `confirm_remove` | list[string] | No | — | Configuration field `confirm_remove` | — |
 
 ### Minimal example
 

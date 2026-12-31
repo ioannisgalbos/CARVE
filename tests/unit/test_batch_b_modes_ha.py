@@ -14,12 +14,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from carve.core.dag import DependencyDAG
 from carve.core.engine import Engine
+from carve.core.errors import ConfigError
 from carve.core.models import REDACTED, DeviceMetadata, RiskSeverity
 from carve.core.plugin import PlanContext, ValidationContext, default_registry
+from carve.core.references import validate_cross_references
 from carve.platforms.cisco_asa import load_builtin_specs
 from carve.platforms.cisco_asa.plugins.cluster import ClusterPlugin, parse_cluster
 from carve.platforms.cisco_asa.plugins.device_mode import DeviceModePlugin, parse_device_mode
@@ -181,6 +184,16 @@ def test_device_mode_explicit_switch_and_export():
     assert exported == {"firewall_mode": "transparent", "context_mode": "single"}
     assert secrets == [] and warnings == []
 
+    with pytest.raises(ConfigError, match="confirm_removals"):
+        plugin.plan(
+            {
+                "firewall_mode": "routed",
+                "context_mode": "multiple",
+                "allow_mode_switch": True,
+            },
+            current,
+            PlanContext(),
+        )
     plan = plugin.plan(
         {
             "firewall_mode": "routed",
@@ -188,7 +201,7 @@ def test_device_mode_explicit_switch_and_export():
             "allow_mode_switch": True,
         },
         current,
-        PlanContext(),
+        PlanContext(confirm_removals={"device-mode": {"firewall_mode", "context_mode"}}),
     )
     assert plan.commands() == ["no firewall transparent", "mode multiple"]
     codes = {r.code for c in plan.changes for r in c.risks}
@@ -220,10 +233,16 @@ def test_multi_context_parse_plan_delete_guard_and_roundtrip():
     replan = plugin.plan(exported, current, PlanContext())
     assert not replan.has_changes
 
+    with pytest.raises(ConfigError, match="tenant-a"):
+        plugin.plan(
+            {"contexts": [{"name": "tenant-a", "state": "absent"}]},
+            current,
+            PlanContext(),
+        )
     del_plan = plugin.plan(
         {"contexts": [{"name": "tenant-a", "state": "absent"}]},
         current,
-        PlanContext(),
+        PlanContext(confirm_removals={"multi-context": {"tenant-a"}}),
     )
     assert del_plan.commands() == ["no context tenant-a"]
     assert del_plan.changes[0].risks[0].code == "CONTEXT_REMOVAL"
@@ -338,10 +357,16 @@ def test_transparent_mode_bvi_and_bridge_group():
     )
     assert len(issues) >= 3
 
+    with pytest.raises(ConfigError, match="BVI1"):
+        plugin.plan(
+            {"prune_unmanaged": False, "interfaces": [{"name": "BVI1", "state": "absent"}]},
+            current,
+            PlanContext(),
+        )
     del_plan = plugin.plan(
-        [{"name": "BVI1", "state": "absent"}],
+        {"prune_unmanaged": False, "interfaces": [{"name": "BVI1", "state": "absent"}]},
         current,
-        PlanContext(),
+        PlanContext(confirm_removals={"interface": {"BVI1"}}),
     )
     assert del_plan.commands() == ["no interface BVI1"]
 
@@ -446,10 +471,19 @@ def test_etherchannel_port_channel_and_lacp():
     )
     assert len(issues) == 2
 
+    with pytest.raises(ConfigError, match="Port-channel1"):
+        iface_plugin.plan(
+            {
+                "prune_unmanaged": False,
+                "interfaces": [{"name": "Port-channel1", "state": "absent"}],
+            },
+            current,
+            PlanContext(),
+        )
     del_plan = iface_plugin.plan(
-        [{"name": "Port-channel1", "state": "absent"}],
+        {"prune_unmanaged": False, "interfaces": [{"name": "Port-channel1", "state": "absent"}]},
         current,
-        PlanContext(),
+        PlanContext(confirm_removals={"interface": {"Port-channel1"}}),
     )
     assert del_plan.commands() == ["no interface Port-channel1"]
 
@@ -532,7 +566,11 @@ def test_asa920_live_quirks_vxlan_default_port_and_lacp_show_cmd():
     assert plan_custom.commands() == ["vxlan port 8472"]
     # Resetting non-default port back to default emits 'no vxlan port'.
     live_custom = parse_vxlan("vxlan port 8472\n")
-    plan_reset = vxlan_plugin.plan({"port": None}, live_custom, PlanContext())
+    with pytest.raises(ConfigError, match="vxlan:port"):
+        vxlan_plugin.plan({"port": None}, live_custom, PlanContext())
+    plan_reset = vxlan_plugin.plan(
+        {"port": None}, live_custom, PlanContext(confirm_removals={"vxlan": {"port"}})
+    )
     assert plan_reset.commands() == ["no vxlan port"]
 
 
@@ -629,3 +667,103 @@ def test_asa920_live_quirks_bvi_no_shutdown_and_bridge_group_nameif_order():
         < chg_cmds.index(" bridge-group 2")
         < chg_cmds.index(" nameif br-member")
     )
+
+
+def test_batch_b_confirmations_and_cross_section_references():
+    # 1. VXLAN vni1 & nve1 removals require confirmation
+    vxlan_plugin = VxlanPlugin()
+    live_vxlan = parse_vxlan(VXLAN_FIXTURE)
+    del_vxlan_cfg = {
+        "nve": {"id": 1, "state": "absent"},
+        "vni_interfaces": [{"id": 1, "state": "absent"}],
+    }
+    with pytest.raises(ConfigError, match="vni1"):
+        vxlan_plugin.plan(del_vxlan_cfg, live_vxlan, PlanContext())
+    ok_vxlan = vxlan_plugin.plan(
+        del_vxlan_cfg,
+        live_vxlan,
+        PlanContext(confirm_removals={"vxlan": {"nve1", "vni1"}}),
+    )
+    assert "no nve 1" in ok_vxlan.commands()
+    assert "no interface vni1" in ok_vxlan.commands()
+
+    # 2. Cluster removal & disable require confirmation
+    cluster_plugin = ClusterPlugin()
+    live_cluster = parse_cluster(CLUSTER_FIXTURE)
+    with pytest.raises(ConfigError, match="pod1"):
+        cluster_plugin.plan({"group": "pod1", "state": "absent"}, live_cluster, PlanContext())
+    ok_del_cluster = cluster_plugin.plan(
+        {"group": "pod1", "state": "absent"},
+        live_cluster,
+        PlanContext(confirm_removals={"cluster": {"pod1"}}),
+    )
+    assert ok_del_cluster.commands() == ["no cluster group pod1"]
+    with pytest.raises(ConfigError, match="pod1"):
+        cluster_plugin.plan({"group": "pod1", "enabled": False}, live_cluster, PlanContext())
+
+    # 3. Multi-context context & class removals require confirmation
+    mc_plugin = MultiContextPlugin()
+    live_mc = parse_multi_context(
+        "class gold\n limit-resource conns 10000\n"
+        "context tenant-a\n member gold\n config-url disk0:/tenant-a.cfg\n"
+    )
+    del_mc_cfg = {
+        "allow_delete": True,
+        "classes": [{"name": "gold", "state": "absent"}],
+        "contexts": [{"name": "tenant-a", "state": "absent"}],
+    }
+    with pytest.raises(ConfigError, match="tenant-a"):
+        mc_plugin.plan(del_mc_cfg, live_mc, PlanContext())
+    ok_mc = mc_plugin.plan(
+        del_mc_cfg,
+        live_mc,
+        PlanContext(confirm_removals={"multi-context": {"gold", "tenant-a"}}),
+    )
+    assert "no context tenant-a" in ok_mc.commands()
+    assert "no class gold" in ok_mc.commands()
+
+    # 4. Cross-section interface references caught offline by validate_cross_references
+    reg = default_registry()
+    plugins = reg.list("cisco_asa")
+    sections_broken = {
+        "interface": [
+            {
+                "name": "GigabitEthernet0/0",
+                "nameif": "outside",
+                "security_level": 0,
+                "ip_address": "198.51.100.2",
+                "netmask": "255.255.255.0",
+            },
+            {
+                "name": "GigabitEthernet0/2",
+                "nameif": "br-member",
+                "security_level": 50,
+                "bridge_group": 1,
+            },
+        ],
+        "cluster": {
+            "group": "pod1",
+            "cluster_interface": {
+                "interface": "Port-channel99",
+                "ip": "198.51.100.1",
+                "netmask": "255.255.255.248",
+            },
+        },
+        "vxlan": {
+            "nve": {"id": 1, "encapsulation": "vxlan", "source_interface": "missing-nameif"},
+        },
+        "multi-context": {
+            "contexts": [
+                {
+                    "name": "tenant-a",
+                    "allocate_interfaces": [{"physical": "GigabitEthernet0/9"}],
+                }
+            ]
+        },
+    }
+    ref_issues = validate_cross_references(plugins, sections_broken)
+    msgs = " | ".join(i.message for i in ref_issues)
+    assert "BVI1" in msgs
+    assert "Port-channel99" in msgs
+    assert "missing-nameif" in msgs
+    assert "GigabitEthernet0/9" in msgs

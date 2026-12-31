@@ -606,6 +606,11 @@ class InterfacePlugin(AsaTier2Plugin):
             target_section="route-map",
             extractor=lambda desired: InterfacePlugin._extract_route_map_refs(desired),
         ),
+        FieldReference(
+            target_section="interface",
+            target_field="name",
+            extractor=lambda desired: InterfacePlugin._extract_bridge_group_bvi_refs(desired),
+        ),
     )
 
     def __init__(self) -> None:
@@ -810,6 +815,25 @@ class InterfacePlugin(AsaTier2Plugin):
             "title": "CARVE Cisco ASA interface section",
             "oneOf": [if_array, if_mapping],
         }
+
+    @staticmethod
+    def _extract_bridge_group_bvi_refs(desired: Any) -> list[ExtractedReference]:
+        refs: list[ExtractedReference] = []
+        items, _, _ = unpack_authoritative(desired, "interfaces")
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict) or item.get("state", "present") == "absent":
+                continue
+            bg = item.get("bridge_group")
+            if isinstance(bg, int) and not isinstance(bg, bool):
+                refs.append(
+                    ExtractedReference(
+                        value=f"BVI{bg}",
+                        item=str(item.get("name") or f"interface[{idx}]"),
+                        field="bridge_group",
+                        path=f"[{idx}].bridge_group",
+                    )
+                )
+        return refs
 
     @staticmethod
     def _extract_route_map_refs(desired: Any) -> list[ExtractedReference]:

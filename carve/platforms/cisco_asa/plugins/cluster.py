@@ -16,6 +16,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import ConfigError
 from carve.core.models import (
     REDACTED,
     ChangeAction,
@@ -29,6 +35,7 @@ from carve.core.models import (
     secret_placeholder,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_valid_ipv4,
@@ -92,6 +99,32 @@ class ClusterPlugin(AsaTier2Plugin):
 
     name = "cluster"
     depends_on: tuple[str, ...] = ("interface", "vxlan")
+    field_references: tuple[FieldReference, ...] = (
+        FieldReference(
+            target_section="interface",
+            target_field="name",
+            extractor=lambda desired: ClusterPlugin._extract_interface_refs(desired),
+        ),
+    )
+
+    @staticmethod
+    def _extract_interface_refs(desired: Any) -> list[ExtractedReference]:
+        if not isinstance(desired, dict) or desired.get("state", "present") == "absent":
+            return []
+        ccl = desired.get("cluster_interface")
+        if not isinstance(ccl, dict):
+            return []
+        iface = ccl.get("interface")
+        if isinstance(iface, str) and iface:
+            return [
+                ExtractedReference(
+                    value=iface,
+                    item=str(desired.get("group") or "cluster"),
+                    field="cluster_interface.interface",
+                    path="cluster_interface.interface",
+                )
+            ]
+        return []
 
     def __init__(self) -> None:
         super().__init__()
@@ -129,6 +162,7 @@ class ClusterPlugin(AsaTier2Plugin):
                 },
                 "enabled": {"type": "boolean"},
                 "allow_apply": {"type": "boolean", "default": False},
+                "confirm_remove": {"type": "array", "items": {"type": "string"}},
             },
         }
 
@@ -201,10 +235,30 @@ class ClusterPlugin(AsaTier2Plugin):
         group = desired["group"]
         live_group = current.get("group")
 
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
+
         if desired.get("state") == "absent":
             if live_group != group:
                 return self.empty_plan(self.name)
             cmd = f"no cluster group {group}"
+            if not check_confirmation(confirmations, self.name, group, matched):
+                raise ConfigError(
+                    format_guarded_error(
+                        [],
+                        [
+                            GuardedOperation(
+                                section=self.name,
+                                item=group,
+                                reason=(
+                                    f"Removing cluster group {group!r} ejects this unit from "
+                                    "the ASA cluster."
+                                ),
+                                commands=(cmd,),
+                            )
+                        ],
+                    )
+                )
             self._unmasked_commands = [cmd]
             change = self.make_change(
                 action=ChangeAction.DELETE,
@@ -286,6 +340,24 @@ class ClusterPlugin(AsaTier2Plugin):
                 disruptive = True
 
         if "enabled" in desired and bool(desired["enabled"]) != bool(current.get("enabled")):
+            if not desired["enabled"] and current.get("enabled"):
+                if not check_confirmation(confirmations, self.name, group, matched):
+                    raise ConfigError(
+                        format_guarded_error(
+                            [],
+                            [
+                                GuardedOperation(
+                                    section=self.name,
+                                    item=group,
+                                    reason=(
+                                        f"Disabling cluster group {group!r} ejects this unit "
+                                        "from the active ASA cluster."
+                                    ),
+                                    commands=(f"cluster group {group}", " no enable", "exit"),
+                                )
+                            ],
+                        )
+                    )
             cmd = " enable" if desired["enabled"] else " no enable"
             raw_sub.append(cmd)
             masked_sub.append(cmd)

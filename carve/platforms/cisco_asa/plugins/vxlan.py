@@ -15,6 +15,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import ConfigError
 from carve.core.models import (
     Change,
     ChangeAction,
@@ -25,6 +31,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_valid_ipv4,
@@ -131,6 +138,57 @@ class VxlanPlugin(AsaTier2Plugin):
 
     name = "vxlan"
     depends_on: tuple[str, ...] = ("interface",)
+    field_references: tuple[FieldReference, ...] = (
+        FieldReference(
+            target_section="interface",
+            target_field="nameif",
+            extractor=lambda desired: VxlanPlugin._extract_source_interface_refs(desired),
+        ),
+        FieldReference(
+            target_section="interface",
+            target_field="name",
+            extractor=lambda desired: VxlanPlugin._extract_vni_bvi_refs(desired),
+        ),
+    )
+
+    @staticmethod
+    def _extract_source_interface_refs(desired: Any) -> list[ExtractedReference]:
+        if not isinstance(desired, dict):
+            return []
+        nve = desired.get("nve")
+        if not isinstance(nve, dict) or nve.get("state", "present") == "absent":
+            return []
+        src = nve.get("source_interface")
+        if isinstance(src, str) and src:
+            return [
+                ExtractedReference(
+                    value=src,
+                    item=f"nve {nve.get('id', 1)}",
+                    field="source_interface",
+                    path="nve.source_interface",
+                )
+            ]
+        return []
+
+    @staticmethod
+    def _extract_vni_bvi_refs(desired: Any) -> list[ExtractedReference]:
+        if not isinstance(desired, dict):
+            return []
+        refs: list[ExtractedReference] = []
+        for idx, item in enumerate(desired.get("vni_interfaces") or []):
+            if not isinstance(item, dict) or item.get("state", "present") == "absent":
+                continue
+            bg = item.get("bridge_group")
+            if isinstance(bg, int) and not isinstance(bg, bool):
+                refs.append(
+                    ExtractedReference(
+                        value=f"BVI{bg}",
+                        item=f"vni{item.get('id', idx)}",
+                        field="bridge_group",
+                        path=f"vni_interfaces[{idx}].bridge_group",
+                    )
+                )
+        return refs
 
     def schema(self) -> dict[str, Any]:
         nve_schema = {
@@ -173,6 +231,7 @@ class VxlanPlugin(AsaTier2Plugin):
                 "port": {"type": ["integer", "null"], "minimum": 1024, "maximum": 65535},
                 "nve": nve_schema,
                 "vni_interfaces": {"type": "array", "items": vni_schema},
+                "confirm_remove": {"type": "array", "items": {"type": "string"}},
             },
         }
 
@@ -263,7 +322,10 @@ class VxlanPlugin(AsaTier2Plugin):
         if desired is None:
             return self.empty_plan(self.name)
 
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
         changes: list[Change] = []
+        unconfirmed: list[GuardedOperation] = []
 
         # 1. Global vxlan port
         # ASA 9.20 hides the default UDP port (4789) from 'show running-config'.
@@ -302,6 +364,18 @@ class VxlanPlugin(AsaTier2Plugin):
                 )
             elif desired_port is None and live_port not in (None, default_vxlan_port):
                 cmd = "no vxlan port"
+                if not check_confirmation(confirmations, self.name, "port", matched):
+                    unconfirmed.append(
+                        GuardedOperation(
+                            section=self.name,
+                            item="port",
+                            reason=(
+                                "Resetting global vxlan port to default interrupts active "
+                                "VXLAN tunnels."
+                            ),
+                            commands=(cmd,),
+                        )
+                    )
                 changes.append(
                     self.make_change(
                         action=ChangeAction.DELETE,
@@ -334,6 +408,19 @@ class VxlanPlugin(AsaTier2Plugin):
             if des_nve.get("state") == "absent":
                 if live_nve is not None:
                     cmd = f"no nve {nve_id}"
+                    nve_item = f"nve{nve_id}"
+                    if not check_confirmation(confirmations, self.name, nve_item, matched):
+                        unconfirmed.append(
+                            GuardedOperation(
+                                section=self.name,
+                                item=nve_item,
+                                reason=(
+                                    f"Deleting nve {nve_id} tears down the VXLAN VTEP "
+                                    "and drops all VXLAN tunnels."
+                                ),
+                                commands=(cmd,),
+                            )
+                        )
                     changes.append(
                         self.make_change(
                             action=ChangeAction.DELETE,
@@ -403,6 +490,18 @@ class VxlanPlugin(AsaTier2Plugin):
             if item.get("state") == "absent":
                 if live is not None:
                     cmd = f"no interface vni{vid}"
+                    vni_item = f"vni{vid}"
+                    if not check_confirmation(confirmations, self.name, vni_item, matched):
+                        unconfirmed.append(
+                            GuardedOperation(
+                                section=self.name,
+                                item=vni_item,
+                                reason=(
+                                    f"Deleting interface vni{vid} drops VXLAN segment traffic."
+                                ),
+                                commands=(cmd,),
+                            )
+                        )
                     changes.append(
                         self.make_change(
                             action=ChangeAction.DELETE,
@@ -492,6 +591,9 @@ class VxlanPlugin(AsaTier2Plugin):
 
         if not changes:
             return self.empty_plan(self.name)
+        if unconfirmed:
+            raise ConfigError(format_guarded_error([], unconfirmed))
+
         return SectionPlan(section=self.name, tier=2, changes=changes)
 
     def export_state(
