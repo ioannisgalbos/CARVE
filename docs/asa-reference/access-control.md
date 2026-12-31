@@ -101,11 +101,14 @@ access-list OUTSIDE_IN extended deny ip any any log
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `access_list` | string | Yes | — | Name of the ACL to bind | `access-group <access_list> ...` |
-| `direction` | string (`in`, `out`) | No | — | Traffic direction (`in` or `out`) for interface bindings | `access-group <acl> in\|out interface <if>` |
-| `interface` | string | No | — | Interface `nameif` to bind the ACL to | `access-group <acl> <dir> interface <interface>` |
-| `global` | boolean | No | — | Bind the ACL globally instead of per-interface | `access-group <acl> global` |
-| `state` | string (`present`, `absent`) | No | — | Desired presence (`present` or `absent`) | `no access-group ...` |
+| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
+| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
+| `bindings` | list[object] | No | — | Configuration field `bindings` | — |
+| `bindings[].access_list` | string | Yes | — | Configuration field `bindings[].access_list` | — |
+| `bindings[].direction` | string (`in`, `out`) | No | — | Configuration field `bindings[].direction` | — |
+| `bindings[].interface` | string | No | — | Configuration field `bindings[].interface` | — |
+| `bindings[].global` | boolean | No | — | Configuration field `bindings[].global` | — |
+| `bindings[].state` | string (`present`, `absent`) | No | — | Configuration field `bindings[].state` | — |
 
 ### Minimal example
 
@@ -136,7 +139,7 @@ access-group GLOBAL_POLICY_ACL global
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` on a binding to emit `no access-group <acl> ...`.
+- **Removal:** Authoritative by default: any live `access-group` binding not declared in YAML is planned for removal (`no access-group <acl> <dir> interface <if>`). Opt out with the mapping form (`prune_unmanaged: false` or `ignore: ['PATTERN*']` with `bindings: [...]`).
 - **Risk flags:** Raises **`ACL_UNBIND` (high)** when unbinding an ACL from an interface or global scope.
 
 ### ASA quirks & gotchas

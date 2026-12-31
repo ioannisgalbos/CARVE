@@ -25,59 +25,63 @@ Physical interfaces, VLAN subinterfaces, IP addressing, security levels, per-int
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `name` | string | Yes | — | Physical or subinterface name (e.g. `GigabitEthernet0/1` or `GigabitEthernet0/1.10`) | `interface <name>` |
-| `description` | string | No | — | Interface description | `description <text>` |
-| `vlan` | integer | No | — | 802.1Q VLAN ID (subinterfaces) | `vlan <id>` |
-| `nameif` | string | No | — | Logical interface name (e.g. `outside`, `inside`, `management`) | `nameif <nameif>` |
-| `security_level` | integer | No | — | Security level (0–100) | `security-level <n>` |
-| `ip_address` | string | No | — | IPv4 address | `ip address <ip> <netmask> [standby <standby>]` |
-| `netmask` | string | No | — | IPv4 subnet mask | `ip address <ip> <netmask>` |
-| `standby_ip` | string | No | — | HA standby IPv4 address | `ip address <ip> <netmask> standby <standby_ip>` |
-| `dhcp` | boolean | No | — | Obtain IPv4 address via DHCP | `ip address dhcp [setroute]` |
-| `dhcp_setroute` | boolean | No | — | Install default route learned via DHCP | `ip address dhcp setroute` |
-| `ipv6_addresses` | list[string] | No | — | IPv6 addresses (prefix notation) | `ipv6 address <addr/prefix>` |
-| `management_only` | boolean | No | — | Restrict interface to management traffic only | `management-only` |
-| `shutdown` | boolean | No | — | Administrative shutdown state (`false` = `no shutdown`) | `shutdown / no shutdown` |
-| `channel_group` | string | No | — | EtherChannel group membership | `channel-group <spec>` |
-| `ospf_cost` | integer | No | — | Per-interface OSPF link cost (1–65535) | `ospf cost <n>` |
-| `ospf_network` | string (`point-to-point non-broadcast`) | No | — | Per-interface OSPF network type (ASA only accepts `point-to-point non-broadcast`) | `ospf network point-to-point non-broadcast` |
-| `ospf_hello_interval` | integer | No | — | Per-interface OSPF hello interval in seconds (ASA default: 10) | `ospf hello-interval <n>` |
-| `ospf_dead_interval` | integer | No | — | Per-interface OSPF dead interval in seconds (ASA default: 4 x hello) | `ospf dead-interval <n>` |
-| `ospf_priority` | integer | No | — | Per-interface OSPF DR/BDR election priority (0–255) | `ospf priority <n>` |
-| `tunnel_source_interface` | string | No | — | VTI tunnel source interface nameif | `tunnel source interface <nameif>` |
-| `tunnel_destination` | string | No | — | VTI remote peer IPv4 address | `tunnel destination <ip>` |
-| `tunnel_mode` | string (`ipsec ipv4`, `ipsec ipv6`) | No | — | VTI encapsulation mode (`ipsec ipv4` or `ipsec ipv6`) | `tunnel mode ipsec ipv4\|ipv6` |
-| `tunnel_protection_ipsec_profile` | string | No | — | IPsec profile protecting this VTI (HIGH risk on removal/rebind) | `tunnel protection ipsec profile <name>` |
-| `policy_route_map` | string | No | — | Route-map applied for Policy-Based Routing (HIGH risk on removal/change) | `policy-route route-map <name>` |
-| `eigrp_hello_interval` | object | No | — | Per-interface EIGRP hello interval (default 5s hidden by ASA) | `hello-interval eigrp <as> <sec>` |
-| `eigrp_hold_time` | object | No | — | Per-interface EIGRP hold time (default 15s hidden by ASA) | `hold-time eigrp <as> <sec>` |
-| `eigrp_split_horizon` | object | No | — | Per-interface EIGRP split-horizon toggle | `[no] split-horizon eigrp <as>` |
-| `eigrp_summary_addresses` | list[object] | No | — | Per-interface EIGRP manual summary routes | `summary-address eigrp <as> <addr> <mask> [<dist>]` |
-| `eigrp_summary_addresses[].as_number` | integer | Yes | — | Configuration field `eigrp_summary_addresses[].as_number` | — |
-| `eigrp_summary_addresses[].address` | string | Yes | — | Configuration field `eigrp_summary_addresses[].address` | — |
-| `eigrp_summary_addresses[].mask` | string | Yes | — | Configuration field `eigrp_summary_addresses[].mask` | — |
-| `eigrp_summary_addresses[].distance` | integer | No | — | Configuration field `eigrp_summary_addresses[].distance` | — |
-| `eigrp_auth_mode` | object | No | — | Per-interface EIGRP authentication mode (`md5`) | `authentication mode eigrp <as> md5` |
-| `eigrp_auth_key` | object | No | — | Per-interface EIGRP MD5 key (store via `{{ secret:<KEY> }}`) | `authentication key eigrp <as> <key> key-id <id>` |
-| `pim_enabled` | boolean | No | — | Set `false` to disable PIM on this interface (`no pim`) | `[no] pim` |
-| `pim_dr_priority` | integer | No | — | PIM Designated Router priority | `pim dr-priority <n>` |
-| `pim_hello_interval` | integer | No | — | PIM Hello interval in seconds (default 30s hidden by ASA) | `pim hello-interval <sec>` |
-| `pim_join_prune_interval` | integer | No | — | PIM Join/Prune interval in seconds | `pim join-prune-interval <sec>` |
-| `pim_bsr_border` | boolean | No | — | Mark interface as a PIM BSR domain border | `pim bsr-border` |
-| `pim_neighbor_filter` | string | No | — | ACL filtering PIM neighbors on this interface | `pim neighbor-filter <acl>` |
-| `igmp_enabled` | boolean | No | — | Set `false` to disable IGMP on this interface (`no igmp`) | `[no] igmp` |
-| `igmp_version` | integer (`1`, `2`) | No | — | IGMP protocol version (`1` or `2`; v2 is hidden default on ASA 9.20) | `igmp version 1\|2` |
-| `igmp_query_interval` | integer | No | — | IGMP query interval in seconds | `igmp query-interval <sec>` |
-| `igmp_query_max_response_time` | integer | No | — | IGMP max query response time in seconds | `igmp query-max-response-time <sec>` |
-| `igmp_query_timeout` | integer | No | — | IGMP other-querier-present timeout in seconds | `igmp query-timeout <sec>` |
-| `igmp_limit` | integer | No | — | Maximum IGMP group states allowed on this interface | `igmp limit <n>` |
-| `igmp_access_group` | string | No | — | ACL filtering IGMP group joins | `igmp access-group <acl>` |
-| `igmp_join_groups` | list[string] | No | — | Multicast groups this interface joins via IGMP | `igmp join-group <group>` |
-| `igmp_static_groups` | list[string] | No | — | Static multicast groups forwarded out this interface | `igmp static-group <group>` |
-| `bfd_interval` | object | No | — | Inline per-interface BFD timers (`interval`, `min_rx`, `multiplier`) | `bfd interval <ms> min_rx <ms> multiplier <n>` |
-| `bfd_template` | string | No | — | Bind a global `bfd-template` to this interface | `bfd template <name>` |
-| `bfd_echo` | boolean | No | — | Enable BFD echo mode on this interface | `bfd echo` |
-| `state` | string (`present`, `absent`) | No | — | `present` or `absent` (subinterfaces only) | `no interface <name>` |
+| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
+| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
+| `confirm_remove` | list[string] | No | — | Configuration field `confirm_remove` | — |
+| `interfaces` | list[object] | No | — | Configuration field `interfaces` | — |
+| `interfaces[].name` | string | Yes | — | Configuration field `interfaces[].name` | — |
+| `interfaces[].description` | string | No | — | Configuration field `interfaces[].description` | — |
+| `interfaces[].vlan` | integer | No | — | Configuration field `interfaces[].vlan` | — |
+| `interfaces[].nameif` | string | No | — | Configuration field `interfaces[].nameif` | — |
+| `interfaces[].security_level` | integer | No | — | Configuration field `interfaces[].security_level` | — |
+| `interfaces[].ip_address` | string | No | — | Configuration field `interfaces[].ip_address` | — |
+| `interfaces[].netmask` | string | No | — | Configuration field `interfaces[].netmask` | — |
+| `interfaces[].standby_ip` | string | No | — | Configuration field `interfaces[].standby_ip` | — |
+| `interfaces[].dhcp` | boolean | No | — | Configuration field `interfaces[].dhcp` | — |
+| `interfaces[].dhcp_setroute` | boolean | No | — | Configuration field `interfaces[].dhcp_setroute` | — |
+| `interfaces[].ipv6_addresses` | list[string] | No | — | Configuration field `interfaces[].ipv6_addresses` | — |
+| `interfaces[].management_only` | boolean | No | — | Configuration field `interfaces[].management_only` | — |
+| `interfaces[].shutdown` | boolean | No | — | Configuration field `interfaces[].shutdown` | — |
+| `interfaces[].channel_group` | string | No | — | Configuration field `interfaces[].channel_group` | — |
+| `interfaces[].ospf_cost` | integer | No | — | Configuration field `interfaces[].ospf_cost` | — |
+| `interfaces[].ospf_network` | string (`point-to-point non-broadcast`) | No | — | Configuration field `interfaces[].ospf_network` | — |
+| `interfaces[].ospf_hello_interval` | integer | No | — | Configuration field `interfaces[].ospf_hello_interval` | — |
+| `interfaces[].ospf_dead_interval` | integer | No | — | Configuration field `interfaces[].ospf_dead_interval` | — |
+| `interfaces[].ospf_priority` | integer | No | — | Configuration field `interfaces[].ospf_priority` | — |
+| `interfaces[].tunnel_source_interface` | string | No | — | Configuration field `interfaces[].tunnel_source_interface` | — |
+| `interfaces[].tunnel_destination` | string | No | — | Configuration field `interfaces[].tunnel_destination` | — |
+| `interfaces[].tunnel_mode` | string (`ipsec ipv4`, `ipsec ipv6`) | No | — | Configuration field `interfaces[].tunnel_mode` | — |
+| `interfaces[].tunnel_protection_ipsec_profile` | string | No | — | Configuration field `interfaces[].tunnel_protection_ipsec_profile` | — |
+| `interfaces[].policy_route_map` | string | No | — | Configuration field `interfaces[].policy_route_map` | — |
+| `interfaces[].eigrp_hello_interval` | object | No | — | Configuration field `interfaces[].eigrp_hello_interval` | — |
+| `interfaces[].eigrp_hold_time` | object | No | — | Configuration field `interfaces[].eigrp_hold_time` | — |
+| `interfaces[].eigrp_split_horizon` | object | No | — | Configuration field `interfaces[].eigrp_split_horizon` | — |
+| `interfaces[].eigrp_summary_addresses` | list[object] | No | — | Configuration field `interfaces[].eigrp_summary_addresses` | — |
+| `interfaces[].eigrp_summary_addresses[].as_number` | integer | Yes | — | Configuration field `interfaces[].eigrp_summary_addresses[].as_number` | — |
+| `interfaces[].eigrp_summary_addresses[].address` | string | Yes | — | Configuration field `interfaces[].eigrp_summary_addresses[].address` | — |
+| `interfaces[].eigrp_summary_addresses[].mask` | string | Yes | — | Configuration field `interfaces[].eigrp_summary_addresses[].mask` | — |
+| `interfaces[].eigrp_summary_addresses[].distance` | integer | No | — | Configuration field `interfaces[].eigrp_summary_addresses[].distance` | — |
+| `interfaces[].eigrp_auth_mode` | object | No | — | Configuration field `interfaces[].eigrp_auth_mode` | — |
+| `interfaces[].eigrp_auth_key` | object | No | — | Configuration field `interfaces[].eigrp_auth_key` | — |
+| `interfaces[].pim_enabled` | boolean | No | — | Configuration field `interfaces[].pim_enabled` | — |
+| `interfaces[].pim_dr_priority` | integer | No | — | Configuration field `interfaces[].pim_dr_priority` | — |
+| `interfaces[].pim_hello_interval` | integer | No | — | Configuration field `interfaces[].pim_hello_interval` | — |
+| `interfaces[].pim_join_prune_interval` | integer | No | — | Configuration field `interfaces[].pim_join_prune_interval` | — |
+| `interfaces[].pim_bsr_border` | boolean | No | — | Configuration field `interfaces[].pim_bsr_border` | — |
+| `interfaces[].pim_neighbor_filter` | string | No | — | Configuration field `interfaces[].pim_neighbor_filter` | — |
+| `interfaces[].igmp_enabled` | boolean | No | — | Configuration field `interfaces[].igmp_enabled` | — |
+| `interfaces[].igmp_version` | integer (`1`, `2`) | No | — | Configuration field `interfaces[].igmp_version` | — |
+| `interfaces[].igmp_query_interval` | integer | No | — | Configuration field `interfaces[].igmp_query_interval` | — |
+| `interfaces[].igmp_query_max_response_time` | integer | No | — | Configuration field `interfaces[].igmp_query_max_response_time` | — |
+| `interfaces[].igmp_query_timeout` | integer | No | — | Configuration field `interfaces[].igmp_query_timeout` | — |
+| `interfaces[].igmp_limit` | integer | No | — | Configuration field `interfaces[].igmp_limit` | — |
+| `interfaces[].igmp_access_group` | string | No | — | Configuration field `interfaces[].igmp_access_group` | — |
+| `interfaces[].igmp_join_groups` | list[string] | No | — | Configuration field `interfaces[].igmp_join_groups` | — |
+| `interfaces[].igmp_static_groups` | list[string] | No | — | Configuration field `interfaces[].igmp_static_groups` | — |
+| `interfaces[].bfd_interval` | object | No | — | Configuration field `interfaces[].bfd_interval` | — |
+| `interfaces[].bfd_template` | string | No | — | Configuration field `interfaces[].bfd_template` | — |
+| `interfaces[].bfd_echo` | boolean | No | — | Configuration field `interfaces[].bfd_echo` | — |
+| `interfaces[].state` | string (`present`, `absent`) | No | — | Configuration field `interfaces[].state` | — |
 
 ### Minimal example
 
@@ -142,7 +146,7 @@ exit
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Setting `state: absent` on a subinterface removes it (`no interface <name>`). Physical interfaces cannot be deleted on an ASA; set `shutdown: true` instead.
+- **Removal:** Confirmation-guarded full lifecycle: undeclared configured interfaces require explicit confirmation (`confirm_removals.interface`, per-section `confirm_remove`, or `--confirm interface:<name>`). Confirmed physical interfaces are defaulted (`clear configure interface <name>`); subinterfaces and VLANs are deleted (`no interface <name>`). The management interface and any interface carrying CARVE's SSH session are **hard-blocked** even with confirmation. Opt out with `prune_unmanaged: false` or `ignore: [...]`.
 - **Risk flags:** Raises **`MGMT_INTERFACE` (high)** on management-only interface changes, **`INTERFACE_SHUTDOWN` (high)** when shutting down an interface, and **`INTERFACE_CHANGE` (medium)** when changing IP or `nameif`.
 
 ### ASA quirks & gotchas

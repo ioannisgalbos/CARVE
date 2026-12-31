@@ -22,6 +22,9 @@ PKI trustpoints, public CA/identity certificate installation, and interface SSL 
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
+| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
+| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
+| `confirm_remove` | list[string] | No | — | Configuration field `confirm_remove` | — |
 | `trustpoints` | list[object] | No | — | PKI trustpoint definitions | `crypto ca trustpoint <name>` |
 | `trustpoints[].name` | string | Yes | — | Trustpoint name | `crypto ca trustpoint <name>` |
 | `trustpoints[].state` | string (`present`, `absent`) | No | — | `present` or `absent` | `no crypto ca trustpoint <name>` |
@@ -83,7 +86,7 @@ ssl trust-point TP_EDGE_TLS outside
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` on a trustpoint or `ssl_trustpoints` binding to emit `no crypto ca trustpoint <name>` / `no ssl trust-point ...`.
+- **Removal:** Confirmation-guarded full lifecycle for trustpoints: removing an undeclared or `state: absent` trustpoint requires confirmation (`confirm_removals.crypto-pki`, `confirm_remove`, or `--confirm crypto-pki:<name>`) and emits `no crypto ca trustpoint <name> noconfirm` with a `CRITICAL` risk flag. Removing a trustpoint still referenced by `ssl trust-point`, a SAML IdP, or a `tunnel-group` is **hard-blocked** even with confirmation unless the reference is also removed. Built-ins `_LOCAL_CA_SERVER` and `ASDM_Launcher_Cert` are never pruned.
 - **Risk flags:** Raises **`CRYPTO_CHANGE` (high)** when removing trustpoints or changing interface SSL bindings.
 
 ### ASA quirks & gotchas

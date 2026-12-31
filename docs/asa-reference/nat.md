@@ -71,7 +71,7 @@ exit
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` on an `object_nat` entry to remove its `nat (...)` line. Removing a manual rule from `before_auto`/`after_auto` removes that line.
+- **Removal:** Manual NAT (`manual_nat`) is authoritative by sequence. Object NAT (`object_nat`) supports confirmation-guarded removal of undeclared auto-NAT rules (`confirm_removals.nat`, `confirm_remove`, or `--confirm nat:<object_name>`), emitting `no nat ...` with a `CRITICAL` risk flag. Add/update requires no confirmation.
 - **Risk flags:** Raises **`NAT_CHANGE` (high)** on NAT modifications, **`NAT_REORDER` (high)** when manual NAT order changes, and **`REMOVAL` (medium)** when deleting rules.
 
 ### ASA quirks & gotchas

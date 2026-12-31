@@ -48,7 +48,11 @@ from carve.core.references import (
     FieldReference,
     matches_ignore_pattern,
 )
-from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin
+from carve.platforms.cisco_asa.plugins._common import (
+    AsaTier2Plugin,
+    unpack_authoritative,
+    validate_authoritative_mapping,
+)
 from carve.transport.session import SessionProtocol
 
 _ACL_LINE_RE = re.compile(r"^access-list\s+(\S+)\s+(.+)$")
@@ -412,20 +416,33 @@ def _reference_removed_in_plan(ref: AclReference, context: PlanContext | None) -
     if sec_cfg is None:
         return False
 
-    if ref.kind == "access-group" and isinstance(sec_cfg, list):
+    if ref.kind == "access-group" and isinstance(sec_cfg, (list, Mapping)):
+        ag_items, ag_prune, ag_ignore = unpack_authoritative(sec_cfg, "bindings")
         want_key = (
             ("global",)
             if ref.detail.get("global")
             else ("interface", ref.detail.get("interface"), ref.detail.get("direction"))
         )
-        for item in sec_cfg:
+        matched_item = None
+        for item in ag_items:
             if not isinstance(item, Mapping):
                 continue
             if _binding_key(dict(item)) == want_key:
-                if item.get("state", "present") == "absent":
-                    return True
-                if item.get("access_list") and item.get("access_list") != ref.acl_name:
-                    return True
+                matched_item = item
+                break
+        if matched_item is not None:
+            if matched_item.get("state", "present") == "absent":
+                return True
+            if matched_item.get("access_list") and matched_item.get("access_list") != ref.acl_name:
+                return True
+            return False
+        if ag_prune:
+            if any(
+                matches_ignore_pattern(ref.acl_name, p) or matches_ignore_pattern(ref.line, p)
+                for p in ag_ignore
+            ):
+                return False
+            return True
         return False
 
     if ref.kind == "class-map" and isinstance(sec_cfg, list):
@@ -1262,10 +1279,12 @@ def _binding_key(binding: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def _extract_access_group_acl_refs(desired: Any) -> list[ExtractedReference]:
-    if not isinstance(desired, list):
+    items, _, _ = unpack_authoritative(desired, "bindings")
+    if not isinstance(desired, (list, Mapping)):
         return []
+    pfx = "bindings" if isinstance(desired, Mapping) else ""
     out: list[ExtractedReference] = []
-    for idx, item in enumerate(desired):
+    for idx, item in enumerate(items):
         if not isinstance(item, Mapping):
             continue
         if item.get("state", "present") == "absent":
@@ -1283,7 +1302,7 @@ def _extract_access_group_acl_refs(desired: Any) -> list[ExtractedReference]:
                 value=acl,
                 item=item_lbl or f"[{idx}]",
                 field="access_list",
-                path=f"[{idx}].access_list",
+                path=f"{pfx}[{idx}].access_list" if pfx else f"[{idx}].access_list",
             )
         )
     return out
@@ -1302,35 +1321,43 @@ class AccessGroupPlugin(AsaTier2Plugin):
     )
 
     def schema(self) -> dict[str, Any]:
+        binding_item = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["access_list"],
+            "properties": {
+                "access_list": {"type": "string", "minLength": 1},
+                "direction": {"type": "string", "enum": ["in", "out"]},
+                "interface": {"type": "string", "minLength": 1},
+                "global": {"type": "boolean"},
+                "state": {"type": "string", "enum": ["present", "absent"]},
+            },
+        }
+        binding_array = {"type": "array", "items": binding_item}
+        binding_mapping = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "prune_unmanaged": {"type": "boolean", "default": True},
+                "ignore": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "bindings": binding_array,
+            },
+        }
         return {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "title": "CARVE Cisco ASA access-group section",
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["access_list"],
-                "properties": {
-                    "access_list": {"type": "string", "minLength": 1},
-                    "direction": {"type": "string", "enum": ["in", "out"]},
-                    "interface": {"type": "string", "minLength": 1},
-                    "global": {"type": "boolean"},
-                    "state": {"type": "string", "enum": ["present", "absent"]},
-                },
-            },
+            "oneOf": [binding_array, binding_mapping],
         }
 
     def validate(self, desired: Any, context: ValidationContext) -> list[ValidationIssue]:
-        issues: list[ValidationIssue] = []
         if desired is None:
+            return []
+        items, _pfx, issues = validate_authoritative_mapping(self.name, desired, "bindings")
+        if items is None:
             return issues
-        if not isinstance(desired, list):
-            return [
-                ValidationIssue(section=self.name, message="access-group section must be a list")
-            ]
 
         seen_keys: set[tuple[Any, ...]] = set()
-        for idx, item in enumerate(desired):
+        for idx, item in enumerate(items):
             if not isinstance(item, dict):
                 issues.append(
                     ValidationIssue(section=self.name, path=f"[{idx}]", message="must be a mapping")
@@ -1383,10 +1410,13 @@ class AccessGroupPlugin(AsaTier2Plugin):
         if desired is None:
             return self.empty_plan(self.name)
 
+        items, prune_unmanaged, ignore_patterns = unpack_authoritative(desired, "bindings")
         live_by_key = {_binding_key(b): b for b in current}
         changes: list[Change] = []
+        declared_keys: set[tuple[Any, ...]] = set()
 
-        for item in desired:
+        for item in items:
+            declared_keys.add(_binding_key(item))
             key = _binding_key(item)
             state = item.get("state", "present")
             live = live_by_key.get(key)
@@ -1459,6 +1489,60 @@ class AccessGroupPlugin(AsaTier2Plugin):
                                 section=self.name,
                                 commands=[want_line],
                             )
+                        ],
+                    )
+                )
+
+        if prune_unmanaged:
+            for key, live in sorted(
+                live_by_key.items(), key=lambda kv: _render_access_group(kv[1])
+            ):
+                if key in declared_keys:
+                    continue
+                rendered = _render_access_group(live)
+                target = (
+                    "access-group global"
+                    if live.get("global")
+                    else f"access-group {live.get('direction')} interface {live.get('interface')}"
+                )
+                if any(
+                    matches_ignore_pattern(live["access_list"], pat)
+                    or matches_ignore_pattern(target, pat)
+                    or matches_ignore_pattern(rendered, pat)
+                    for pat in ignore_patterns
+                ):
+                    continue
+                cmd = f"no {rendered}"
+                changes.append(
+                    self.make_change(
+                        action=ChangeAction.DELETE,
+                        section=self.name,
+                        target=target,
+                        commands=[cmd],
+                        before=[rendered],
+                        after=[],
+                        phase="reverse",
+                        risks=[
+                            RiskFlag(
+                                code="ACL_UNBIND",
+                                severity=RiskSeverity.HIGH,
+                                message=(
+                                    f"Unbinding undeclared access-list {live['access_list']} "
+                                    f"from {target}"
+                                ),
+                                section=self.name,
+                                commands=[cmd],
+                            ),
+                            RiskFlag(
+                                code="TRAFFIC",
+                                severity=RiskSeverity.HIGH,
+                                message=(
+                                f"Removing {rendered} alters live "
+                                "interface traffic filtering"
+                            ),
+                                section=self.name,
+                                commands=[cmd],
+                            ),
                         ],
                     )
                 )

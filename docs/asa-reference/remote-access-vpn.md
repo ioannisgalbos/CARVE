@@ -278,22 +278,25 @@ ldap attribute-map AD_ATTR_MAP
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `name` | string | Yes | — | Group-policy name | `group-policy <name> internal\|external` |
-| `type` | string (`internal`, `external`) | No | — | `internal` (default) or `external` | `group-policy <name> <type>` |
-| `state` | string (`present`, `absent`) | No | — | `present` or `absent` | `no group-policy <name>` |
-| `dns_servers` | list[string] | No | — | DNS server IPv4 addresses pushed to VPN clients | `dns-server value <ips...>` |
-| `wins_servers` | list[string] | No | — | WINS server IPv4 addresses | `wins-server value <ips...>` |
-| `vpn_tunnel_protocol` | string or list[string] | No | — | Allowed VPN protocols (`ssl-client`, `ikev2`, `ikev1`, etc.) | `vpn-tunnel-protocol <protos...>` |
-| `split_tunnel_policy` | string (`tunnelall`, `tunnelspecified`, `excludespecified`) | No | — | `tunnelall`, `tunnelspecified`, or `excludespecified` | `split-tunnel-policy <policy>` |
-| `split_tunnel_network_list` | string | No | — | Standard ACL name defining split-tunnel networks | `split-tunnel-network-list value <acl>` |
-| `default_domain` | string | No | — | Default DNS domain suffix for VPN clients | `default-domain value <domain>` |
-| `address_pools` | list[string] | No | — | Local IP pool names | `address-pools value <pools...>` |
-| `vpn_filter` | string | No | — | Extended ACL name applied to VPN sessions | `vpn-filter value <acl>` |
-| `vpn_idle_timeout` | integer | No | — | Idle timeout in minutes | `vpn-idle-timeout <minutes>` |
-| `vpn_session_timeout` | integer | No | — | Maximum session duration in minutes | `vpn-session-timeout <minutes>` |
-| `banner` | string | No | — | VPN login banner string | `banner value <text>` |
-| `extra_attributes` | list[string] | No | — | Additional raw `group-policy <name> attributes` lines | `<raw line>` |
-| `webvpn` | list[string] | No | — | Raw lines inside the `webvpn` sub-block of the group-policy | `webvpn / <line>` |
+| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
+| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
+| `policies` | list[object] | No | — | Configuration field `policies` | — |
+| `policies[].name` | string | Yes | — | Configuration field `policies[].name` | — |
+| `policies[].type` | string (`internal`, `external`) | No | — | Configuration field `policies[].type` | — |
+| `policies[].state` | string (`present`, `absent`) | No | — | Configuration field `policies[].state` | — |
+| `policies[].dns_servers` | list[string] | No | — | Configuration field `policies[].dns_servers` | — |
+| `policies[].wins_servers` | list[string] | No | — | Configuration field `policies[].wins_servers` | — |
+| `policies[].vpn_tunnel_protocol` | string or list[string] | No | — | Configuration field `policies[].vpn_tunnel_protocol` | — |
+| `policies[].split_tunnel_policy` | string (`tunnelall`, `tunnelspecified`, `excludespecified`) | No | — | Configuration field `policies[].split_tunnel_policy` | — |
+| `policies[].split_tunnel_network_list` | string | No | — | Configuration field `policies[].split_tunnel_network_list` | — |
+| `policies[].default_domain` | string | No | — | Configuration field `policies[].default_domain` | — |
+| `policies[].address_pools` | list[string] | No | — | Configuration field `policies[].address_pools` | — |
+| `policies[].vpn_filter` | string | No | — | Configuration field `policies[].vpn_filter` | — |
+| `policies[].vpn_idle_timeout` | integer | No | — | Configuration field `policies[].vpn_idle_timeout` | — |
+| `policies[].vpn_session_timeout` | integer | No | — | Configuration field `policies[].vpn_session_timeout` | — |
+| `policies[].banner` | string | No | — | Configuration field `policies[].banner` | — |
+| `policies[].extra_attributes` | list[string] | No | — | Configuration field `policies[].extra_attributes` | — |
+| `policies[].webvpn` | list[string] | No | — | Configuration field `policies[].webvpn` | — |
 
 ### Minimal example
 
@@ -345,7 +348,7 @@ exit
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` to emit `no group-policy <name>`.
+- **Removal:** Authoritative by default: undeclared live group-policies are planned for removal (`clear configure group-policy <name>`). Built-in `DfltGrpPolicy` is never pruned. Deletion is blocked if referenced by any `tunnel-group` or `webvpn` config unless the reference is also removed. Opt out with `{prune_unmanaged: false, ignore: [...], policies: [...]}`.
 - **Risk flags:** Raises **`REMOVAL` (medium)** when deleting a group policy.
 
 ### ASA quirks & gotchas
@@ -379,23 +382,26 @@ exit
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `name` | string | Yes | — | Connection profile name (RA) or peer IPv4 address (L2L) | `tunnel-group <name> type <type>` |
-| `type` | string (`remote-access`, `ipsec-l2l`) | No | — | `remote-access` or `ipsec-l2l` | `tunnel-group <name> type remote-access\|ipsec-l2l` |
-| `state` | string (`present`, `absent`) | No | — | `present` or `absent` | `clear configure tunnel-group <name>` |
-| `address_pool` | string | No | — | Local IP pool name (RA) | `address-pool <pool>` |
-| `authentication_server_group` | string | No | — | AAA authentication server group tag | `authentication-server-group <tag>` |
-| `authorization_server_group` | string | No | — | AAA authorization server group tag | `authorization-server-group <tag>` |
-| `accounting_server_group` | string | No | — | AAA accounting server group tag | `accounting-server-group <tag>` |
-| `default_group_policy` | string | No | — | Default `group-policy` name | `default-group-policy <name>` |
-| `group_aliases` | list[string] | No | — | WebVPN drop-down aliases (e.g. `Corp-VPN enable`) | `group-alias <alias> enable` |
-| `group_urls` | list[string] | No | — | WebVPN group URLs | `group-url <url> enable` |
-| `ikev2_remote_psk` | string | No | — | Site-to-site IKEv2 remote pre-shared key (`{{ secret:... }}`) | `ikev2 remote-authentication pre-shared-key <secret>` |
-| `ikev2_local_psk` | string | No | — | Site-to-site IKEv2 local pre-shared key (`{{ secret:... }}`) | `ikev2 local-authentication pre-shared-key <secret>` |
-| `ikev1_psk` | string | No | — | Site-to-site IKEv1 pre-shared key (`{{ secret:... }}`) | `ikev1 pre-shared-key <secret>` |
-| `pre_shared_key` | string | No | — | Alias for `ikev1_psk` (`{{ secret:... }}`) | `ikev1 pre-shared-key <secret>` |
-| `general_attributes` | list[string] | No | — | Additional raw `general-attributes` lines | `<raw line>` |
-| `webvpn_attributes` | list[string] | No | — | Additional raw `webvpn-attributes` lines | `<raw line>` |
-| `ipsec_attributes` | list[string] | No | — | Additional raw `ipsec-attributes` lines | `<raw line>` |
+| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
+| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
+| `groups` | list[object] | No | — | Configuration field `groups` | — |
+| `groups[].name` | string | Yes | — | Configuration field `groups[].name` | — |
+| `groups[].type` | string (`remote-access`, `ipsec-l2l`) | No | — | Configuration field `groups[].type` | — |
+| `groups[].state` | string (`present`, `absent`) | No | — | Configuration field `groups[].state` | — |
+| `groups[].address_pool` | string | No | — | Configuration field `groups[].address_pool` | — |
+| `groups[].authentication_server_group` | string | No | — | Configuration field `groups[].authentication_server_group` | — |
+| `groups[].authorization_server_group` | string | No | — | Configuration field `groups[].authorization_server_group` | — |
+| `groups[].accounting_server_group` | string | No | — | Configuration field `groups[].accounting_server_group` | — |
+| `groups[].default_group_policy` | string | No | — | Configuration field `groups[].default_group_policy` | — |
+| `groups[].group_aliases` | list[string] | No | — | Configuration field `groups[].group_aliases` | — |
+| `groups[].group_urls` | list[string] | No | — | Configuration field `groups[].group_urls` | — |
+| `groups[].ikev2_remote_psk` | string | No | — | Configuration field `groups[].ikev2_remote_psk` | — |
+| `groups[].ikev2_local_psk` | string | No | — | Configuration field `groups[].ikev2_local_psk` | — |
+| `groups[].ikev1_psk` | string | No | — | Configuration field `groups[].ikev1_psk` | — |
+| `groups[].pre_shared_key` | string | No | — | Configuration field `groups[].pre_shared_key` | — |
+| `groups[].general_attributes` | list[string] | No | — | Configuration field `groups[].general_attributes` | — |
+| `groups[].webvpn_attributes` | list[string] | No | — | Configuration field `groups[].webvpn_attributes` | — |
+| `groups[].ipsec_attributes` | list[string] | No | — | Configuration field `groups[].ipsec_attributes` | — |
 
 ### Minimal example
 
@@ -445,7 +451,7 @@ exit
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` to emit `clear configure tunnel-group <name>`.
+- **Removal:** Authoritative by default: undeclared live tunnel-groups are planned for removal (`clear configure tunnel-group <name>`). Built-ins `DefaultL2LGroup`, `DefaultRAGroup`, and `DefaultWEBVPNGroup` are never pruned. Deletion is blocked if referenced by `webvpn` unless the reference is also removed. Opt out with `{prune_unmanaged: false, ignore: [...], groups: [...]}`.
 - **Risk flags:** Raises **`REMOVAL` (high)** when deleting a tunnel group, as it drops active VPN profiles or site-to-site peers.
 
 ### ASA quirks & gotchas
@@ -575,6 +581,8 @@ exit
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
+| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
+| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
 | `dap_xml_file` | string | No | — | Local path to `dap.xml` to SCP to `disk0:/dap.xml` | `SCP -> disk0:/dap.xml` |
 | `dap_xml_content` | string | No | — | Inline XML content for `disk0:/dap.xml` | `SCP -> disk0:/dap.xml` |
 | `records` | list[object] | No | — | CLI Dynamic Access Policy records | `dynamic-access-policy-record <name>` |
@@ -625,7 +633,7 @@ exit
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` on a record to emit `no dynamic-access-policy-record <name>`.
+- **Removal:** Authoritative by default for `dynamic-access-policy-record` blocks: undeclared live records are planned for removal (`no dynamic-access-policy-record <name>`). Built-in `DfltAccessPolicy` is never pruned. Opt out with `prune_unmanaged: false` or `ignore: [...]`.
 - **Risk flags:** Raises **`REMOVAL` (medium)** when deleting records and **`SCP_TRANSFER` (medium)** when uploading `dap_xml_file`.
 
 ### ASA quirks & gotchas

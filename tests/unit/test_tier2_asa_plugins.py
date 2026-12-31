@@ -208,34 +208,40 @@ def test_interface_plugin_parse_mgmt_protection_and_no_shutdown():
     assert parsed["GigabitEthernet0/2"]["shutdown"] is True
     assert parsed["Management0/0"]["management_only"] is True
 
-    # Declaring ONLY GigabitEthernet0/0 never touches Management0/0 or GigabitEthernet0/1
-    desired_exact = [
-        {
-            "name": "GigabitEthernet0/0",
-            "description": "Outside uplink",
-            "nameif": "outside",
-            "security_level": 0,
-            "ip_address": "198.51.100.2",
-            "netmask": "255.255.255.0",
-            "shutdown": False,
-        }
-    ]
+    # With prune_unmanaged: false, declaring ONLY GigabitEthernet0/0 leaves others untouched
+    desired_exact = {
+        "prune_unmanaged": False,
+        "interfaces": [
+            {
+                "name": "GigabitEthernet0/0",
+                "description": "Outside uplink",
+                "nameif": "outside",
+                "security_level": 0,
+                "ip_address": "198.51.100.2",
+                "netmask": "255.255.255.0",
+                "shutdown": False,
+            }
+        ],
+    }
     sp_noop = plugin.plan(desired_exact, parsed, PlanContext())
     assert not sp_noop.has_changes
 
     # Updating Management0/0 raises MGMT_INTERFACE HIGH risk (CRITICAL if shutdown)
     sp_mgmt = plugin.plan(
-        [
-            {
-                "name": "Management0/0",
+        {
+            "prune_unmanaged": False,
+            "interfaces": [
+                {
+                    "name": "Management0/0",
                 "management_only": True,
                 "nameif": "management",
                 "security_level": 100,
                 "ip_address": "10.10.0.10",
                 "netmask": "255.255.255.0",
-                "shutdown": True,
-            }
-        ],
+                    "shutdown": True,
+                }
+            ],
+        },
         parsed,
         PlanContext(),
     )
@@ -433,25 +439,31 @@ def test_group_policy_and_tunnel_group_and_psk_masking():
 
     # Tunnel-group: ASA '*****' PSK matches desired secret without false drift
     live_tg = parse_tunnel_groups(ASA_920_TIER2_FIXTURE)
-    desired_tg_existing = [
-        {
-            "name": "203.0.113.10",
-            "type": "ipsec-l2l",
-            "ikev2_remote_psk": "SuperSecretPsk123",
-            "ikev2_local_psk": "SuperSecretPsk123",
-        }
-    ]
+    desired_tg_existing = {
+        "prune_unmanaged": False,
+        "groups": [
+            {
+                "name": "203.0.113.10",
+                "type": "ipsec-l2l",
+                "ikev2_remote_psk": "SuperSecretPsk123",
+                "ikev2_local_psk": "SuperSecretPsk123",
+            }
+        ],
+    }
     assert not tg_plugin.plan(desired_tg_existing, live_tg, PlanContext()).has_changes
 
     # Adding new L2L tunnel masks PSK in plan commands, but sends real PSK on apply
     sp_new = tg_plugin.plan(
-        [
-            {
-                "name": "203.0.113.20",
-                "type": "ipsec-l2l",
-                "ikev2_remote_psk": "NewSecretPsk999",
-            }
-        ],
+        {
+            "prune_unmanaged": False,
+            "groups": [
+                {
+                    "name": "203.0.113.20",
+                    "type": "ipsec-l2l",
+                    "ikev2_remote_psk": "NewSecretPsk999",
+                }
+            ],
+        },
         live_tg,
         PlanContext(),
     )
@@ -571,7 +583,7 @@ def test_webvpn_crypto_pki_failover_and_boot_image(tmp_path: Path):
     sp_fo = fo_plugin.plan(
         {"enabled": True, "lan_unit": "secondary", "key": "HaSecretKey"},
         fo_live,
-        PlanContext(),
+        PlanContext(confirm_removals={"failover": {"failover"}}),
     )
     assert len(sp_fo.changes) == 1
     assert sp_fo.changes[0].risks[0].code == "FAILOVER_CHANGE"
@@ -581,11 +593,11 @@ def test_webvpn_crypto_pki_failover_and_boot_image(tmp_path: Path):
     assert not res_blocked.success
     assert "plan-only" in (res_blocked.error or "")
 
-    # Allows apply when allow_apply: true
+    # Allows apply when allow_apply: true (with failover confirmation)
     sp_fo_ok = fo_plugin.plan(
         {"enabled": True, "lan_unit": "secondary", "allow_apply": True},
         fo_live,
-        PlanContext(),
+        PlanContext(confirm_removals={"failover": {"failover"}}),
     )
     res_ok = fo_plugin.apply(sp_fo_ok, MockSession())
     assert res_ok.success

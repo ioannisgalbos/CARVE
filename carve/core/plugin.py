@@ -28,6 +28,8 @@ class ValidationContext:
 
     device: DeviceConfig | None = None
     sections: dict[str, Any] = field(default_factory=dict)
+    confirm_removals: dict[str, set[str]] = field(default_factory=dict)
+    matched_confirmations: set[tuple[str, str]] = field(default_factory=set)
 
 
 @dataclass
@@ -38,6 +40,8 @@ class PlanContext:
     sections: dict[str, Any] = field(default_factory=dict)
     phase: str | None = None
     active_sections: set[str] | None = None
+    confirm_removals: dict[str, set[str]] = field(default_factory=dict)
+    matched_confirmations: set[tuple[str, str]] = field(default_factory=set)
 
 
 @runtime_checkable

@@ -1011,7 +1011,7 @@
           "ospf_priority": 1
         }
       ],
-      "removal": "Setting `state: absent` on a subinterface removes it (`no interface <name>`). Physical interfaces cannot be deleted on an ASA; set `shutdown: true` instead.",
+      "removal": "Confirmation-guarded full lifecycle: undeclared configured interfaces require explicit confirmation (`confirm_removals.interface`, per-section `confirm_remove`, or `--confirm interface:<name>`). Confirmed physical interfaces are defaulted (`clear configure interface <name>`); subinterfaces and VLANs are deleted (`no interface <name>`). The management interface and any interface carrying CARVE's SSH session are **hard-blocked** even with confirmation. Opt out with `prune_unmanaged: false` or `ignore: [...]`.",
       "risks": "Raises **`MGMT_INTERFACE` (high)** on management-only interface changes, **`INTERFACE_SHUTDOWN` (high)** when shutting down an interface, and **`INTERFACE_CHANGE` (medium)** when changing IP or `nameif`.",
       "quirks": [
         "**ASA 9.20 OSPF network type:** The only `ospf_network` value the ASA accepts on an interface is `point-to-point non-broadcast`.",
@@ -1388,7 +1388,7 @@
           "global": true
         }
       ],
-      "removal": "Set `state: absent` on a binding to emit `no access-group <acl> ...`.",
+      "removal": "Authoritative by default: any live `access-group` binding not declared in YAML is planned for removal (`no access-group <acl> <dir> interface <if>`). Opt out with the mapping form (`prune_unmanaged: false` or `ignore: ['PATTERN*']` with `bindings: [...]`).",
       "risks": "Raises **`ACL_UNBIND` (high)** when unbinding an ACL from an interface or global scope.",
       "quirks": [
         "Either set `global: true` (without `direction`/`interface`), or set both `direction` (`in`/`out`) and `interface` (`nameif`)."
@@ -1546,7 +1546,7 @@
           }
         ]
       },
-      "removal": "Set `state: absent` on an `object_nat` entry to remove its `nat (...)` line. Removing a manual rule from `before_auto`/`after_auto` removes that line.",
+      "removal": "Manual NAT (`manual_nat`) is authoritative by sequence. Object NAT (`object_nat`) supports confirmation-guarded removal of undeclared auto-NAT rules (`confirm_removals.nat`, `confirm_remove`, or `--confirm nat:<object_name>`), emitting `no nat ...` with a `CRITICAL` risk flag. Add/update requires no confirmation.",
       "risks": "Raises **`NAT_CHANGE` (high)** on NAT modifications, **`NAT_REORDER` (high)** when manual NAT order changes, and **`REMOVAL` (medium)** when deleting rules.",
       "quirks": [
         "ASA evaluates NAT in three sections: `before_auto` (Section 1, top-down), `object_nat` (Section 2, auto-sorted by prefix length), and `after_auto` (Section 3, top-down). Place VPN NAT-exemption rules in `before_auto`."
@@ -2032,7 +2032,7 @@
           "vpn_session_timeout": 480
         }
       ],
-      "removal": "Set `state: absent` to emit `no group-policy <name>`.",
+      "removal": "Authoritative by default: undeclared live group-policies are planned for removal (`clear configure group-policy <name>`). Built-in `DfltGrpPolicy` is never pruned. Deletion is blocked if referenced by any `tunnel-group` or `webvpn` config unless the reference is also removed. Opt out with `{prune_unmanaged: false, ignore: [...], policies: [...]}`.",
       "risks": "Raises **`REMOVAL` (medium)** when deleting a group policy.",
       "quirks": [
         "Always pair `split_tunnel_policy: tunnelspecified` with a standard ACL declared in [`access-list`](access-control.md#access-list) and referenced in `split_tunnel_network_list`."
@@ -2071,7 +2071,7 @@
           "ikev2_local_psk": "{{ secret:S2S_BRANCH_PSK }}"
         }
       ],
-      "removal": "Set `state: absent` to emit `clear configure tunnel-group <name>`.",
+      "removal": "Authoritative by default: undeclared live tunnel-groups are planned for removal (`clear configure tunnel-group <name>`). Built-ins `DefaultL2LGroup`, `DefaultRAGroup`, and `DefaultWEBVPNGroup` are never pruned. Deletion is blocked if referenced by `webvpn` unless the reference is also removed. Opt out with `{prune_unmanaged: false, ignore: [...], groups: [...]}`.",
       "risks": "Raises **`REMOVAL` (high)** when deleting a tunnel group, as it drops active VPN profiles or site-to-site peers.",
       "quirks": [
         "**Masked PSKs:** On ASA 9.20, IKEv1/IKEv2 pre-shared keys appear as `*****` in `show running-config`. CARVE treats `*****` as matching your `{{ secret:... }}` ref for zero-drift re-plans.",
@@ -2154,7 +2154,7 @@
           }
         ]
       },
-      "removal": "Set `state: absent` on a record to emit `no dynamic-access-policy-record <name>`.",
+      "removal": "Authoritative by default for `dynamic-access-policy-record` blocks: undeclared live records are planned for removal (`no dynamic-access-policy-record <name>`). Built-in `DfltAccessPolicy` is never pruned. Opt out with `prune_unmanaged: false` or `ignore: [...]`.",
       "risks": "Raises **`REMOVAL` (medium)** when deleting records and **`SCP_TRANSFER` (medium)** when uploading `dap_xml_file`.",
       "quirks": [
         "DAP matching criteria are stored by the ASA in `disk0:/dap.xml`; use `dap_xml_file` or `dap_xml_content` when managing selection rules alongside CLI records."
@@ -2453,7 +2453,7 @@
           }
         ]
       },
-      "removal": "Set `state: absent` on a trustpoint or `ssl_trustpoints` binding to emit `no crypto ca trustpoint <name>` / `no ssl trust-point ...`.",
+      "removal": "Confirmation-guarded full lifecycle for trustpoints: removing an undeclared or `state: absent` trustpoint requires confirmation (`confirm_removals.crypto-pki`, `confirm_remove`, or `--confirm crypto-pki:<name>`) and emits `no crypto ca trustpoint <name> noconfirm` with a `CRITICAL` risk flag. Removing a trustpoint still referenced by `ssl trust-point`, a SAML IdP, or a `tunnel-group` is **hard-blocked** even with confirmation unless the reference is also removed. Built-ins `_LOCAL_CA_SERVER` and `ASDM_Launcher_Cert` are never pruned.",
       "risks": "Raises **`CRYPTO_CHANGE` (high)** when removing trustpoints or changing interface SSL bindings.",
       "quirks": [
         "On ASA 9.20, the firewall automatically injects `crl configure` into newly created trustpoints; CARVE handles this cleanly.",
@@ -2493,7 +2493,7 @@
           }
         ]
       },
-      "removal": "Setting `enabled: false` plans `no failover` (guarded by `allow_apply`).",
+      "removal": "Confirmation-guarded for destructive and HA-disrupting operations: clearing failover (`state: absent`), disabling failover (`enabled: false`), removing undeclared `interface_ips`, or modifying `lan_unit`, `lan_interface`, `link_interface`, `key`, or active `interface_ips` requires confirmation (`confirm_removals.failover: [failover]` or `interface_ip:<name>`, or `--confirm failover:...`). Failover remains plan-only (`allow_apply: false`) by default.",
       "risks": "Raises **`FAILOVER_CHANGE` (high)** on every failover change. Refuses to apply unless `allow_apply: true` is set.",
       "quirks": [
         "Always test failover changes in a maintenance window; enabling or changing failover keys can trigger an immediate active/standby switchover."

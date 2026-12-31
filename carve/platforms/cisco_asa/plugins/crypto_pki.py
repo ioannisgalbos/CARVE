@@ -17,7 +17,12 @@ import re
 import textwrap
 from typing import Any
 
-from carve.core.errors import DeviceCommandError
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import CarveError, ConfigError, DeviceCommandError
 from carve.core.models import (
     Change,
     ChangeAction,
@@ -29,6 +34,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import matches_ignore_pattern
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_indented_blocks
 from carve.transport.session import SessionProtocol
 
@@ -271,6 +277,83 @@ def _persisted_tp_lines(lines: list[str]) -> list[str]:
     return [ln for ln in lines if ln not in _ASA_EPHEMERAL_TP_LINES]
 
 
+
+_BUILTIN_TRUSTPOINTS = frozenset({"_LOCAL_CA_SERVER", "LOCAL-CA-SERVER"})
+_SSL_TP_REF_RE = re.compile(r"^ssl\s+trust-point\s+(\S+)\s+(\S+)$")
+_SAML_TP_REF_RE = re.compile(r"^trustpoint\s+(idp|sp)\s+(\S+)$")
+_IKE_TP_REF_RE = re.compile(r"\btrustpoint\s+(\S+)\b")
+_IKEV2_CERT_REF_RE = re.compile(r"\bikev2\s+local-authentication\s+certificate\s+(\S+)\b")
+
+
+def find_trustpoint_references(
+    running_config: str,
+    tp_names: set[str],
+) -> dict[str, list[tuple[str, str, str | None]]]:
+    """Scan ASA running-config for live references to PKI trustpoints."""
+    refs: dict[str, list[tuple[str, str, str | None]]] = {}
+    if not running_config or not tp_names:
+        return refs
+    current_parent: str | None = None
+    for raw in running_config.splitlines():
+        if not raw or not raw.strip():
+            continue
+        stripped = raw.strip()
+        if stripped.startswith("!"):
+            current_parent = None
+            continue
+        if not raw[0].isspace():
+            current_parent = stripped
+            if stripped.startswith("crypto ca trustpoint "):
+                continue
+            m_ssl = _SSL_TP_REF_RE.match(stripped)
+            if m_ssl and m_ssl.group(1) in tp_names:
+                refs.setdefault(m_ssl.group(1), []).append(
+                    ("ssl-trustpoint", stripped, m_ssl.group(2))
+                )
+                continue
+            continue
+        parent = current_parent or ""
+        if parent.startswith("crypto ca trustpoint "):
+            continue
+        m_saml = _SAML_TP_REF_RE.match(stripped)
+        if m_saml and m_saml.group(2) in tp_names:
+            refs.setdefault(m_saml.group(2), []).append(
+                ("saml-idp", f"{parent} -> {stripped}", parent)
+            )
+            continue
+        m_ike = _IKEV2_CERT_REF_RE.search(stripped)
+        if m_ike and m_ike.group(1) in tp_names:
+            refs.setdefault(m_ike.group(1), []).append(
+                ("tunnel-group", f"{parent} -> {stripped}", parent)
+            )
+            continue
+        m_tp = _IKE_TP_REF_RE.search(stripped)
+        if m_tp and m_tp.group(1) in tp_names:
+            refs.setdefault(m_tp.group(1), []).append(
+                ("reference", f"{parent} -> {stripped}", parent)
+            )
+    return refs
+
+
+def _tp_ref_removed_in_plan(
+    tp_name: str,
+    kind: str,
+    owner: str | None,
+    desired_pki: dict[str, Any],
+    context: PlanContext | None,
+) -> bool:
+    if kind == "ssl-trustpoint" and owner:
+        if "ssl_trustpoints" not in desired_pki or desired_pki["ssl_trustpoints"] is None:
+            return False
+        for bind in desired_pki.get("ssl_trustpoints") or []:
+            if bind.get("interface") == owner:
+                if bind.get("state", "present") == "absent":
+                    return True
+                return bind.get("trustpoint") != tp_name
+        return False
+    return False
+
+
 class CryptoPkiPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA PKI trustpoints, public certs, and SSL bindings."""
 
@@ -284,6 +367,9 @@ class CryptoPkiPlugin(AsaTier2Plugin):
             "type": "object",
             "additionalProperties": False,
             "properties": {
+                "prune_unmanaged": {"type": "boolean", "default": True},
+                "ignore": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "confirm_remove": {"type": "array", "items": {"type": "string", "minLength": 1}},
                 "trustpoints": {
                     "type": "array",
                     "items": {
@@ -336,6 +422,8 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                 ValidationIssue(section=self.name, message="crypto-pki section must be a mapping")
             ]
 
+        present_tps: set[str] = set()
+        ignore_patterns = [p for p in (desired.get("ignore") or []) if isinstance(p, str)]
         seen_tp: set[str] = set()
         for idx, tp in enumerate(desired.get("trustpoints") or []):
             name = tp.get("name", "")
@@ -348,6 +436,23 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                     )
                 )
             seen_tp.add(name)
+            if tp.get("state", "present") == "absent":
+                if context and not check_confirmation(
+                    context.confirm_removals, self.name, name, context.matched_confirmations
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"trustpoints[{idx}].state",
+                            message=(
+                                f"Deleting PKI trustpoint {name!r} is service-affecting and "
+                                f"requires confirmation (confirm_removals.crypto-pki: [{name}] "
+                                f"or --confirm crypto-pki:{name})."
+                            ),
+                        )
+                    )
+            else:
+                present_tps.add(name)
 
             cert_text = tp.get("cert")
             if cert_text is not None:
@@ -374,13 +479,34 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                     )
                 )
             seen_if.add(iface)
+            if bind.get("state", "present") != "absent" and "trustpoints" in desired:
+                ref_tp = bind.get("trustpoint", "")
+                if ref_tp and ref_tp not in present_tps and not any(
+                    matches_ignore_pattern(ref_tp, pat) for pat in ignore_patterns
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"ssl_trustpoints[{idx}].trustpoint",
+                            message=(
+                                f"ssl_trustpoints on interface {iface!r} references trustpoint "
+                                f"{ref_tp!r}, not declared as present in 'crypto-pki.trustpoints' "
+                                "(referenced trustpoints cannot be removed even with confirmation)."
+                            ),
+                        )
+                    )
         return issues
 
     def fetch(self, session: SessionProtocol) -> dict[str, Any]:
         crypto_out = session.send_command("show running-config crypto ca")
         ssl_out = session.send_command("show running-config ssl")
         certs_out = session.send_command("show crypto ca certificates", check=False)
-        return parse_crypto_pki(crypto_out, ssl_out, certs_out)
+        parsed = parse_crypto_pki(crypto_out, ssl_out, certs_out)
+        running = session.send_command("show running-config")
+        parsed["references"] = find_trustpoint_references(
+            running, set((parsed.get("trustpoints") or {}).keys())
+        )
+        return parsed
 
     def plan(
         self,
@@ -395,37 +521,84 @@ class CryptoPkiPlugin(AsaTier2Plugin):
         live_tps: dict[str, list[str]] = dict(current.get("trustpoints") or {})
         live_ssl: dict[str, str] = dict(current.get("ssl_trustpoints") or {})
         live_certs: dict[str, dict[str, str]] = dict(current.get("certificates") or {})
+        live_refs: dict[str, list[tuple[str, str, str | None]]] = dict(
+            current.get("references") or {}
+        )
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
+        prune_unmanaged = bool(desired.get("prune_unmanaged", True))
+        ignore_patterns = [p for p in (desired.get("ignore") or []) if isinstance(p, str)]
+        declared_tps: set[str] = set()
+        ref_blocked: dict[str, list[str]] = {}
+        unconfirmed: list[GuardedOperation] = []
+
+        def _plan_tp_delete(name: str, live: list[str], *, undeclared: bool) -> None:
+            # 1. Reference safety (hard error EVEN IF confirmed!)
+            rem_refs = [
+                desc
+                for kind, desc, owner in live_refs.get(name, [])
+                if not _tp_ref_removed_in_plan(name, kind, owner, desired, context)
+            ]
+            # Also check live_ssl in case running_config wasn't populated in unit tests
+            for iface, bound_tp in live_ssl.items():
+                if bound_tp == name and not _tp_ref_removed_in_plan(
+                    name, "ssl-trustpoint", iface, desired, context
+                ):
+                    desc = f"ssl trust-point {name} {iface}"
+                    if desc not in rem_refs:
+                        rem_refs.append(desc)
+            if rem_refs:
+                ref_blocked[name] = rem_refs
+                return
+
+            cmds = [f"no crypto ca trustpoint {name} noconfirm"]
+            reason = (
+                f"Deleting PKI trustpoint '{name}' "
+                f"({'undeclared in YAML' if undeclared else 'state: absent'}) "
+                "removes its certificate/CA chain and can break TLS/VPN."
+            )
+            if not check_confirmation(confirmations, self.name, name, matched):
+                unconfirmed.append(
+                    GuardedOperation(
+                        section=self.name,
+                        item=name,
+                        reason=reason,
+                        commands=tuple(cmds),
+                    )
+                )
+                return
+            changes.append(
+                self.make_change(
+                    action=ChangeAction.DELETE,
+                    section=self.name,
+                    target=f"crypto ca trustpoint {name}",
+                    commands=cmds,
+                    before=[f"crypto ca trustpoint {name}", *[f" {c}" for c in live]],
+                    after=[],
+                    phase="reverse",
+                    risks=[
+                        RiskFlag(
+                            code="CRYPTO_CHANGE",
+                            severity=RiskSeverity.CRITICAL,
+                            message=f"Deleting PKI trustpoint {name} (confirmed)",
+                            section=self.name,
+                            commands=cmds,
+                        )
+                    ],
+                    metadata={"trustpoint_delete": {"name": name}},
+                )
+            )
 
         for tp in desired.get("trustpoints") or []:
             name = tp["name"]
+            declared_tps.add(name)
             state = tp.get("state", "present")
             live = live_tps.get(name)
 
             if state == "absent":
                 if live is None:
                     continue
-                cmds = [f"no crypto ca trustpoint {name} noconfirm"]
-                changes.append(
-                    self.make_change(
-                        action=ChangeAction.DELETE,
-                        section=self.name,
-                        target=f"crypto ca trustpoint {name}",
-                        commands=cmds,
-                        before=[f"crypto ca trustpoint {name}", *[f" {c}" for c in live]],
-                        after=[],
-                        phase="reverse",
-                        risks=[
-                            RiskFlag(
-                                code="CRYPTO_CHANGE",
-                                severity=RiskSeverity.HIGH,
-                                message=f"Deleting PKI trustpoint {name}",
-                                section=self.name,
-                                commands=cmds,
-                            )
-                        ],
-                        metadata={"trustpoint_delete": {"name": name}},
-                    )
-                )
+                _plan_tp_delete(name, live, undeclared=False)
                 continue
 
             want_lines = _desired_tp_lines(tp)
@@ -625,6 +798,28 @@ class CryptoPkiPlugin(AsaTier2Plugin):
                     ],
                 )
             )
+
+        if prune_unmanaged and "trustpoints" in desired and desired["trustpoints"] is not None:
+            for name in sorted(live_tps):
+                if name in declared_tps or name in _BUILTIN_TRUSTPOINTS:
+                    continue
+                if any(matches_ignore_pattern(name, pat) for pat in ignore_patterns):
+                    continue
+                _plan_tp_delete(name, live_tps[name], undeclared=True)
+
+        if ref_blocked:
+            lines = []
+            for tp_name in sorted(ref_blocked):
+                refs_s = "\n".join(f"    - {r}" for r in ref_blocked[tp_name])
+                lines.append(f"  trustpoint '{tp_name}' is still referenced by:\n{refs_s}")
+            raise CarveError(
+                "Refusing to delete PKI trustpoint(s) still referenced on the device "
+                "(blocked even with confirmation):\n"
+                + "\n".join(lines)
+                + "\nRemove the referencing ssl trust-point / SAML IdP / tunnel-group first."
+            )
+        if unconfirmed:
+            raise ConfigError(format_guarded_error([], unconfirmed))
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
 

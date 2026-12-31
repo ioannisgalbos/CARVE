@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +13,10 @@ from pydantic import ValidationError
 
 from carve import __version__
 from carve.core.config import ConfigRepository
+from carve.core.confirmations import (
+    collect_device_confirmations,
+    find_stale_confirmations,
+)
 from carve.core.dag import DependencyDAG
 from carve.core.errors import CarveError, ConfigError, PlanIntegrityError, SecretError
 from carve.core.models import (
@@ -23,6 +27,8 @@ from carve.core.models import (
     ImportResult,
     ImportSummary,
     Plan,
+    RiskFlag,
+    RiskSeverity,
     SectionApplyResult,
     SectionImportResult,
     SectionInfo,
@@ -180,6 +186,7 @@ class Engine:
         env: str | None = None,
         host: str | list[str] | None = None,
         sections: Iterable[str] | None = None,
+        confirm: Mapping[str, Any] | Iterable[str] | None = None,
     ) -> ValidationReport:
         report = ValidationReport()
         try:
@@ -216,7 +223,28 @@ class Engine:
                             host=hostname,
                         )
                     )
-            context = ValidationContext(device=device, sections=device.sections)
+            try:
+                confirmations = collect_device_confirmations(device, confirm)
+            except CarveError as exc:
+                report.issues.append(
+                    ValidationIssue(section="confirm_removals", message=str(exc), host=hostname)
+                )
+                confirmations = {}
+            for csec in sorted(confirmations):
+                if registered and csec not in registered:
+                    report.issues.append(
+                        ValidationIssue(
+                            section="confirm_removals",
+                            message=f"Confirmation targets unknown section {csec!r}",
+                            severity="warning",
+                            host=hostname,
+                        )
+                    )
+            context = ValidationContext(
+                device=device,
+                sections=device.sections,
+                confirm_removals=confirmations,
+            )
             for plugin in plugins:
                 if wanted and plugin.name not in wanted:
                     continue
@@ -245,6 +273,20 @@ class Engine:
                 host=hostname,
             ):
                 report.issues.append(issue)
+            for sec, items in sorted(confirmations.items()):
+                if sec not in device.sections:
+                    for item in sorted(items):
+                        report.issues.append(
+                            ValidationIssue(
+                                section=sec,
+                                severity="warning",
+                                message=(
+                                    f"Stale confirmation '{sec}:{item}': section '{sec}' "
+                                    "is not declared for this host."
+                                ),
+                                host=hostname,
+                            )
+                        )
         return report.finalize()
 
     # ---------------------------------------------------------------- plan
@@ -276,6 +318,7 @@ class Engine:
         device: DeviceConfig,
         session: SessionProtocol,
         sections: Iterable[str] | None = None,
+        confirm: Mapping[str, Any] | Iterable[str] | None = None,
     ) -> Plan:
         self._check_acl_references(device, sections)
         platform = device.metadata.platform
@@ -288,10 +331,15 @@ class Engine:
             environment=device.metadata.environment,
             asa_version=device.metadata.asa_version,
         )
+        confirmations = collect_device_confirmations(device, confirm)
+        stale_warnings: list[str] = []
         if dag.sections:
             scope = dag.forward_order(wanted)
             context = PlanContext(
-                device=device, sections=device.sections, active_sections=set(scope)
+                device=device,
+                sections=device.sections,
+                active_sections=set(scope),
+                confirm_removals=confirmations,
             )
             computed: dict[str, SectionPlan] = {}
             for name in scope:
@@ -331,7 +379,24 @@ class Engine:
                             section=name, tier=sp.tier, order=order, phase="reverse", changes=rev
                         )
                     )
+            for csec, citem in find_stale_confirmations(
+                confirmations, context.matched_confirmations, active_sections=set(scope)
+            ):
+                msg = (
+                    f"Stale confirmation '{csec}:{citem}' did not match any guarded operation"
+                )
+                stale_warnings.append(msg)
+                plan.risks.append(
+                    RiskFlag(
+                        code="STALE_CONFIRMATION",
+                        severity=RiskSeverity.LOW,
+                        message=msg,
+                        section=csec,
+                    )
+                )
         plan.meta = {"generated_at": utc_now_iso(), "sources": list(device.sources)}
+        if stale_warnings:
+            plan.meta["warnings"] = stale_warnings
         return plan.seal()
 
     def plan(
@@ -339,13 +404,14 @@ class Engine:
         env: str | None = None,
         host: str | list[str] | None = None,
         sections: Iterable[str] | None = None,
+        confirm: Mapping[str, Any] | Iterable[str] | None = None,
     ) -> list[Plan]:
         plans = []
         for hostname in self.hosts(env, host):
             device = self._device(hostname)
             self._check_acl_references(device, sections)
             with self.session_factory(device) as session:
-                plans.append(self.build_plan(device, session, sections))
+                plans.append(self.build_plan(device, session, sections, confirm=confirm))
         return plans
 
     # -------------------------------------------------------------- verify
@@ -443,6 +509,7 @@ class Engine:
         plan_file: str | Path | None = None,
         snapshot: bool = True,
         write_memory: bool = True,
+        confirm: Mapping[str, Any] | Iterable[str] | None = None,
     ) -> list[ApplyResult]:
         approved: Plan | None = load_plan_file(plan_file) if plan_file else None
         results = []
@@ -471,7 +538,7 @@ class Engine:
                         )
                     plan = approved
                 else:
-                    plan = self.build_plan(device, session, sections)
+                    plan = self.build_plan(device, session, sections, confirm=confirm)
                 results.append(
                     self.apply_plan(
                         device,

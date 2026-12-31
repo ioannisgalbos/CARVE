@@ -611,7 +611,7 @@ def test_interface_ospf_negation_includes_required_values():
 
 def test_interface_ospf_network_schema_requires_full_asa_keyword():
     schema = InterfacePlugin().schema()
-    enum = schema["items"]["properties"]["ospf_network"]["enum"]
+    enum = schema["oneOf"][0]["items"]["properties"]["ospf_network"]["enum"]
     assert "point-to-point non-broadcast" in enum
     assert "point-to-point" not in enum
 

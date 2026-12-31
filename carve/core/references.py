@@ -69,8 +69,13 @@ def extract_declared_names(
         return set()
 
     items: Any = desired
-    if section_name == "access-list" and isinstance(desired, Mapping):
-        items = desired.get("acls") or []
+    if isinstance(desired, Mapping):
+        for list_key in (
+            "acls", "policies", "groups", "records", "bindings", "interfaces", "trustpoints"
+        ):
+            if list_key in desired and isinstance(desired[list_key], list):
+                items = desired[list_key]
+                break
 
     if isinstance(items, list):
         names: set[str] = set()

@@ -59,6 +59,16 @@ SectionOpt = Annotated[
     list[str] | None, typer.Option("--section", "-s", help="Limit to section(s); repeatable.")
 ]
 JsonOpt = Annotated[bool, typer.Option("--json", help="Emit deterministic machine-readable JSON.")]
+ConfirmOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--confirm",
+        help=(
+            "Confirm a guarded service-affecting operation "
+            "(repeatable, e.g. --confirm interface:GigabitEthernet0/3)."
+        ),
+    ),
+]
 
 
 def _version_callback(value: bool) -> None:
@@ -108,12 +118,15 @@ def validate(
     env: EnvOpt = None,
     host: HostOpt = None,
     section: SectionOpt = None,
+    confirm: ConfirmOpt = None,
     json_output: JsonOpt = False,
 ) -> None:
     """Offline validation: metadata, schemas and cross-references."""
     t0 = time.monotonic()
     try:
-        report: ValidationReport = Engine(config_dir).validate(env=env, host=host, sections=section)
+        report: ValidationReport = Engine(config_dir).validate(
+            env=env, host=host, sections=section, confirm=confirm
+        )
     except CarveError as exc:
         _fail(exc, json_output)
     elapsed = time.monotonic() - t0
@@ -131,6 +144,7 @@ def plan(
     env: EnvOpt = None,
     host: HostOpt = None,
     section: SectionOpt = None,
+    confirm: ConfirmOpt = None,
     json_output: JsonOpt = False,
     out: Annotated[
         Path | None,
@@ -145,7 +159,7 @@ def plan(
     t0 = time.monotonic()
     try:
         engine = Engine(config_dir)
-        plans = engine.plan(env=env, host=host, sections=section)
+        plans = engine.plan(env=env, host=host, sections=section, confirm=confirm)
     except CarveError as exc:
         _fail(exc, json_output)
     elapsed = time.monotonic() - t0
@@ -176,6 +190,7 @@ def apply(
     env: EnvOpt = None,
     host: HostOpt = None,
     section: SectionOpt = None,
+    confirm: ConfirmOpt = None,
     json_output: JsonOpt = False,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Show commands without changing the device.")
@@ -214,6 +229,7 @@ def apply(
             plan_file=plan_file,
             snapshot=not no_snapshot,
             write_memory=not no_save,
+            confirm=confirm,
         )
     except CarveError as exc:
         _fail(exc, json_output)

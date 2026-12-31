@@ -17,6 +17,11 @@ All notable changes to CARVE are summarized below.
 - **Opt-in GitOps MCP toolkit:** Added 5 opt-in GitOps tools (`carve_propose_change`, `carve_open_pr`, `carve_pr_status`, `carve_deploy`, `carve_merge_and_deploy`) and SSH forced-command RPC integration (`carve-deploy-rpc`).
 - **Operator reporting & deploy models:** Added aligned terminal summary tables (`DeployTable`), `carve plan --out`, `carve apply --log-dir`, ANSI auto-stripping, ASA `copy /noconfirm` snapshot handling, and dedicated deploy server documentation.
 
+## `Unreleased`
+
+- **Authoritative sections & reference safety:** Made `access-list`, `access-group`, `group-policy`, `tunnel-group`, and `dap` authoritative by default with `prune_unmanaged: false` / `ignore` opt-outs, ASA built-in exclusions (`DfltGrpPolicy`, `DefaultL2LGroup`, `DefaultRAGroup`, `DefaultWEBVPNGroup`, `DfltAccessPolicy`), generic cross-section reference validation (`carve/core/references.py`), and device-side running-config reference checks.
+- **Confirmation-guarded service-affecting lifecycle:** Added reusable confirmation infrastructure (`carve/core/confirmations.py`, top-level `confirm_removals`, per-section `confirm_remove`, CLI `--confirm SECTION:ITEM`, MCP `confirm_removals`, and stale confirmation warnings) for `interface` (with management/SSH interface hard-block), `nat` (`object_nat`), `crypto-pki` (with referenced-trustpoint hard-block), and `failover`.
+
 ## `v1.0.0` — Cisco ASA Complete MVP
 
 - **Milestone 4:** Brownfield `carve import` (single-file & `--split`), 7-tool `carve mcp` server (`stdio` & HTTP/SSE), and AI-native `--json` contracts.

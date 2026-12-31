@@ -24,6 +24,7 @@ nav = [
     { "Layering & Merging" = "user-guide/layering.md" },
     { "Secrets & Backends" = "user-guide/secrets.md" },
     { "Daily Workflow & Reconciliation" = "user-guide/workflow.md" },
+    { "Authoritative Sections & Confirmations" = "user-guide/authoritative-and-confirmations.md" },
     { "Brownfield Import" = "user-guide/importing.md" },
     { "Operator Output & Reporting" = "user-guide/reporting.md" },
   ] },
