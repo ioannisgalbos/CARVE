@@ -283,7 +283,7 @@ def test_qos_priority_queue_and_policy_map_including_shape_fixture():
     sp_pm = pm.plan(desired_pm, {}, PlanContext())
     cmds = sp_pm.commands()
     assert "  priority" in cmds
-    assert "  police output 10000000 1875000 conform-action transmit exceed-action drop" in cmds
+    assert "  police output 10000000 1875000" in cmds
     assert "  shape average 50000000 200000" in cmds
 
     live_pm = parse_policy_map(
@@ -291,7 +291,7 @@ def test_qos_priority_queue_and_policy_map_including_shape_fixture():
         " class VOICE\n"
         "  priority\n"
         " class BULK\n"
-        "  police output 10000000 1875000 conform-action transmit exceed-action drop\n"
+        "  police output 10000000 1875000\n"
         " class class-default\n"
         "  shape average 50000000 200000\n"
     )

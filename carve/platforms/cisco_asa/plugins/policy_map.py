@@ -113,10 +113,13 @@ def _norm_police(item: dict[str, Any]) -> dict[str, Any]:
     }
     if item.get("burst") is not None:
         rec["burst"] = int(item["burst"])
-    if item.get("conform_action"):
-        rec["conform_action"] = str(item["conform_action"])
-    if item.get("exceed_action"):
-        rec["exceed_action"] = str(item["exceed_action"])
+    # ASA 9.20 omits default conform-action transmit and exceed-action drop
+    ca = item.get("conform_action")
+    if ca and str(ca) != "transmit":
+        rec["conform_action"] = str(ca)
+    ea = item.get("exceed_action")
+    if ea and str(ea) != "drop":
+        rec["exceed_action"] = str(ea)
     return rec
 
 

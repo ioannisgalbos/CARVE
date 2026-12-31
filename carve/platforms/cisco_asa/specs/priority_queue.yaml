@@ -26,7 +26,7 @@ block:
   children:
     - id: queue_limit
       syntax: "queue-limit {queue_limit}"
-      match: '^ queue-limit (?P<queue_limit>\d+)$'
+      match: '^\s+queue-limit\s+(?P<queue_limit>\d+)$'
       negate: "no queue-limit"
       fields:
         queue_limit:
@@ -36,7 +36,7 @@ block:
           required: true
     - id: tx_ring_limit
       syntax: "tx-ring-limit {tx_ring_limit}"
-      match: '^ tx-ring-limit (?P<tx_ring_limit>\d+)$'
+      match: '^\s+tx-ring-limit\s+(?P<tx_ring_limit>\d+)$'
       negate: "no tx-ring-limit"
       fields:
         tx_ring_limit:
