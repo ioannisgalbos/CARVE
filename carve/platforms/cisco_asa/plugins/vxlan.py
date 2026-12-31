@@ -509,6 +509,7 @@ class VxlanPlugin(AsaTier2Plugin):
                             target=f"interface vni{vid}",
                             commands=[cmd],
                             before=[f"interface vni{vid}"],
+                            metadata={"nameif": live["nameif"]} if live.get("nameif") else {},
                             after=[],
                             phase="reverse",
                             risks=[

@@ -4,6 +4,8 @@ All notable changes to CARVE are summarized below.
 
 ## Unreleased (Post-`v1.0.0` Docs & GitOps Enhancements)
 
+- **ASA default MTU:** When `mtu` is managed, CARVE no longer treats an undeclared interface at the ASA default `mtu <nameif> 1500` as drift. Removing a custom MTU from YAML now resets it with `mtu <nameif> 1500`. Removing a nameif drops its MTU changes, and renaming one redirects them to the new name.
+
 - **ASA 9.22 compatibility:** Reviewed Cisco's release notes against all ASA sections and documented the [supported versions](../platforms/cisco-asa-versions.md). Added separate `aaa.authorization_ssh_x509` management, blocked deletion of trustpoints used by `ssh trustpoint sign`, and added a version-dependent warning for VLAN 1 subinterfaces.
 
 - **Authoritative ASA `access-list` pruning & cross-section reference validation:** `access-list` is now authoritative by default—any live ACL not declared in YAML (including manually added ACLs) is planned for removal via `clear configure access-list <name>` with HIGH `ACL_DELETE` (and HIGH `TRAFFIC` when bound by `access-group`) risk flags. Added a brownfield opt-out mapping form (`prune_unmanaged: false` and `ignore` exact names or regexes), a generic cross-section reference registry (`carve/core/references.py`) that fails `carve validate` (and `plan`/`apply` offline) when any section references an undeclared ACL, and device-side running-config reference checks that block deletion of ACLs still referenced outside YAML unless removed in the same plan.

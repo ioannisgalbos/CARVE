@@ -22,6 +22,7 @@ from carve.core.dag import DependencyDAG
 from carve.core.errors import CarveError, ConfigError, PlanIntegrityError, SecretError
 from carve.core.models import (
     ApplyResult,
+    Change,
     ChangeAction,
     DeviceConfig,
     ImportedSecret,
@@ -126,6 +127,154 @@ def _defer_mtu_lowering_until_vxlan_removed(computed: dict[str, SectionPlan]) ->
         after = _mtu_value(change.after)
         if before is not None and after is not None and after < before:
             change.phase = "reverse"
+
+
+def _nameif_from_lines(lines: list[str]) -> str | None:
+    name = None
+    for line in lines:
+        text = line.strip()
+        if text == "no nameif":
+            name = None
+        elif text.startswith("nameif "):
+            name = text.split(None, 1)[1]
+    return name
+
+
+def _reconcile_mtu_with_nameif_changes(
+    computed: dict[str, SectionPlan], device: DeviceConfig
+) -> None:
+    """Drop or redirect MTU changes when the same plan changes interface names.
+
+    ASA removes an interface's mtu line together with its nameif and rejects
+    later MTU commands for that name. Renaming a nameif carries the MTU over to
+    the new name.
+    """
+    mtu = computed.get("mtu")
+    if mtu is None:
+        return
+
+    removed: set[str] = set()
+    renamed: dict[str, str] = {}
+    recreated: set[str] = set()
+    created: set[str] = set()
+
+    interfaces = computed.get("interface")
+    vxlan = computed.get("vxlan")
+    for sp in (interfaces, vxlan):
+        if sp is None:
+            continue
+        for change in sp.changes:
+            if change.action == ChangeAction.DELETE:
+                old = _nameif_from_lines(change.before[1:]) or change.metadata.get("nameif")
+                if isinstance(old, str) and old:
+                    removed.add(old)
+                continue
+            if sp is not vxlan:
+                before = _nameif_from_lines(change.before[1:])
+                current = before
+                cleared = False
+                for line in change.commands:
+                    text = line.strip()
+                    if text == "no nameif":
+                        current = None
+                        cleared = True
+                    elif text.startswith("nameif "):
+                        current = text.split(None, 1)[1]
+                if before and current is None:
+                    removed.add(before)
+                elif before and current and current != before:
+                    renamed[before] = current
+                elif before and current == before and cleared:
+                    recreated.add(before)
+                elif before is None and current:
+                    created.add(current)
+
+    if not (removed or renamed or recreated):
+        return
+
+    # A name removed from one interface may be assigned to another in the same plan.
+    reused = created | set(renamed.values())
+    removed -= reused
+
+    desired_mtu: dict[str, int] = {}
+    desired_section = device.sections.get("mtu")
+    if isinstance(desired_section, dict):
+        for item in desired_section.get("interfaces") or []:
+            if isinstance(item, dict) and item.get("interface") and item.get("mtu") is not None:
+                desired_mtu[str(item["interface"])] = int(item["mtu"])
+
+    kept: list[Change] = []
+    for change in mtu.changes:
+        match = None
+        for line in [*change.before, *change.after, *change.commands]:
+            match = _MTU_LINE_RE.match(line)
+            if match:
+                break
+        if not match:
+            kept.append(change)
+            continue
+        name = match.group(1)
+
+        if name in removed:
+            continue
+
+        if name in renamed:
+            new = renamed[name]
+            # The ASA moves the old MTU line to the new name. The new name is
+            # handled by its own desired entry, if it has one.
+            if change.action == ChangeAction.DELETE and new not in desired_mtu:
+                line = f"mtu {new} 1500"
+                kept.append(
+                    Change(
+                        action=ChangeAction.DELETE,
+                        section=change.section,
+                        target=change.target,
+                        commands=[line],
+                        before=[f"mtu {new} {match.group(2)}"],
+                        after=[line],
+                        phase="reverse",
+                        risks=change.risks,
+                    )
+                )
+            continue
+
+        if name in recreated:
+            # Removing and restoring the same nameif (bridge-group change)
+            # resets the MTU to 1500.
+            wanted = desired_mtu.get(name)
+            if change.action == ChangeAction.DELETE or wanted == 1500:
+                continue
+
+        kept.append(change)
+
+    # A recreated nameif loses a custom MTU even when the desired value equals
+    # the MTU that was live before the plan.
+    for name in sorted(recreated):
+        wanted = desired_mtu.get(name)
+        if wanted is None or wanted == 1500:
+            continue
+        already = any(
+            any(
+                (m := _MTU_LINE_RE.match(line)) is not None and m.group(1) == name
+                for line in c.commands
+            )
+            for c in kept
+        )
+        if not already:
+            line = f"mtu {name} {wanted}"
+            kept.append(
+                Change(
+                    action=ChangeAction.ADD,
+                    section="mtu",
+                    target=line,
+                    commands=[line],
+                    before=[f"mtu {name} 1500"],
+                    after=[line],
+                    phase="forward",
+                )
+            )
+
+    mtu.changes = kept
 
 
 class Engine:
@@ -395,6 +544,8 @@ class Engine:
                     if change.action == ChangeAction.DELETE:
                         change.phase = "reverse"
                 computed[name] = sp
+            if platform == "cisco_asa":
+                _reconcile_mtu_with_nameif_changes(computed, device)
             _defer_mtu_lowering_until_vxlan_removed(computed)
             order = 0
             for name in scope:  # phase 1: forward adds/updates

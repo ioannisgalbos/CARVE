@@ -427,6 +427,23 @@ class SpecDrivenPlugin(BaseSectionPlugin):
         for ident, crec in cur_by_id.items():
             if ident not in des_by_id:
                 cur_masked = render_command(cmd, crec, mask_secrets=True)
+                if cmd.device_default:
+                    if all(crec.get(k) == v for k, v in cmd.device_default.items()):
+                        continue
+                    default_rec = {**crec, **cmd.device_default}
+                    reset_masked = render_command(cmd, default_rec, mask_secrets=True)
+                    reset_unmasked = render_command(cmd, default_rec, mask_secrets=False)
+                    changes.append(
+                        self._record_change(
+                            ChangeAction.DELETE,
+                            cur_masked,
+                            [reset_masked],
+                            [reset_unmasked],
+                            [cur_masked],
+                            [reset_masked],
+                        )
+                    )
+                    continue
                 neg_masked = render_negate(cmd, crec, mask_secrets=True)
                 neg_unmasked = render_negate(cmd, crec, mask_secrets=False)
                 changes.append(
