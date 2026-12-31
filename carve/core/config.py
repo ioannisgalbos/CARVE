@@ -52,6 +52,9 @@ DEFAULT_MERGE_BY_KEY: dict[str, str] = {
     "cert-map": "name",
     "interface": "name",
     "access-list": "name",
+    "acls": "name",
+    "policies": "name",
+    "groups": "name",
     "group-policy": "name",
     "tunnel-group": "name",
     "trustpoints": "name",
@@ -187,7 +190,7 @@ def _split_metadata(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
         if isinstance(block, Mapping):
             meta = deep_merge(meta, dict(block))
     settings: dict[str, Any] = {}
-    for sk in ("management_interface",):
+    for sk in ("management_interface", "confirm_removals"):
         if sk in doc:
             settings[sk] = doc.pop(sk)
     return meta, doc, settings

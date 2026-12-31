@@ -495,6 +495,15 @@ def test_engine_e2e_phase3_s2s_vpn_and_routing(tmp_path: Path, monkeypatch):
                         "ikev2_remote_psk": "{{ secret:CARVE_S2S_PSK }}",
                     }
                 ],
+                "access-list": [
+                    {
+                        "name": "ACL_S2S_BRANCH",
+                        "mode": "ordered",
+                        "entries": [
+                            "extended permit ip 192.0.2.0 255.255.255.0 198.51.100.0 255.255.255.0"
+                        ],
+                    }
+                ],
                 "crypto-map": {
                     "maps": [
                         {
@@ -602,7 +611,7 @@ def test_interface_ospf_negation_includes_required_values():
 
 def test_interface_ospf_network_schema_requires_full_asa_keyword():
     schema = InterfacePlugin().schema()
-    enum = schema["items"]["properties"]["ospf_network"]["enum"]
+    enum = schema["oneOf"][0]["items"]["properties"]["ospf_network"]["enum"]
     assert "point-to-point non-broadcast" in enum
     assert "point-to-point" not in enum
 

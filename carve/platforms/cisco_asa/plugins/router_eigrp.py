@@ -21,6 +21,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_valid_ipv4,
@@ -423,6 +424,12 @@ class RouterEigrpPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA EIGRP routing processes."""
 
     name = "router-eigrp"
+    field_references: tuple[FieldReference, ...] = (
+        FieldReference(
+            target_section="route-map",
+            extractor=lambda desired: RouterEigrpPlugin._extract_route_map_refs(desired),
+        ),
+    )
     depends_on: tuple[str, ...] = ("interface", "route-map", "prefix-list")
 
     def schema(self) -> dict[str, Any]:
@@ -434,6 +441,30 @@ class RouterEigrpPlugin(AsaTier2Plugin):
                 {"type": "array", "items": _PROC_SCHEMA},
             ],
         }
+
+    @staticmethod
+    def _extract_route_map_refs(desired: Any) -> list[ExtractedReference]:
+        if desired is None:
+            return []
+        procs = desired if isinstance(desired, list) else [desired]
+        refs: list[ExtractedReference] = []
+        for idx, proc in enumerate(procs):
+            if not isinstance(proc, dict) or proc.get("state", "present") == "absent":
+                continue
+            as_num = proc.get("as_number", f"[{idx}]")
+            for r_idx, red in enumerate(proc.get("redistribute") or []):
+                if isinstance(red, dict):
+                    rm = red.get("route_map")
+                    if isinstance(rm, str) and rm.strip():
+                        refs.append(
+                            ExtractedReference(
+                                value=rm.strip(),
+                                item=f"router eigrp {as_num}",
+                                field="redistribute.route_map",
+                                path=f"[{idx}].redistribute[{r_idx}].route_map",
+                            )
+                        )
+        return refs
 
     def validate(self, desired: Any, context: ValidationContext) -> list[ValidationIssue]:
         issues: list[ValidationIssue] = []

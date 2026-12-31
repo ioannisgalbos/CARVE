@@ -15,6 +15,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import ConfigError
 from carve.core.models import (
     Change,
     ChangeAction,
@@ -25,6 +31,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference, matches_ignore_pattern
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin
 from carve.transport.session import SessionProtocol
 
@@ -119,6 +126,50 @@ def parse_nat(output: str) -> dict[str, Any]:
     }
 
 
+_NAT_RULE_ACL_RE = re.compile(r"\baccess-list\s+(\S+)\b")
+
+
+def _extract_nat_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for sec in ("before_auto", "after_auto"):
+        for idx, rule in enumerate(desired.get(sec) or []):
+            text = rule if isinstance(rule, str) else ""
+            if not text:
+                continue
+            for m in _NAT_RULE_ACL_RE.finditer(text):
+                out.append(
+                    ExtractedReference(
+                        value=m.group(1),
+                        item=f"{sec}[{idx}]",
+                        field=sec,
+                        path=f"{sec}[{idx}]",
+                    )
+                )
+    return out
+
+
+def _extract_nat_object_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(desired.get("object_nat") or []):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        obj = item.get("object")
+        if isinstance(obj, str) and obj:
+            out.append(
+                ExtractedReference(
+                    value=obj,
+                    item=obj,
+                    field="object",
+                    path=f"object_nat[{idx}].object",
+                )
+            )
+    return out
+
+
 class NatPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA NAT (manual before/after-auto and object auto-NAT)."""
 
@@ -129,6 +180,10 @@ class NatPlugin(AsaTier2Plugin):
         "object-group-network",
         "object-group-service",
         "interface",
+    )
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_nat_acl_refs),
+        FieldReference(target_section="object-network", extractor=_extract_nat_object_refs),
     )
 
     def schema(self) -> dict[str, Any]:
@@ -216,7 +271,22 @@ class NatPlugin(AsaTier2Plugin):
                     )
                 )
             seen_objs.add(obj)
-            if item.get("state", "present") == "present":
+            if item.get("state", "present") == "absent":
+                if context and not check_confirmation(
+                    context.confirm_removals, self.name, obj, context.matched_confirmations
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"object_nat[{idx}].state",
+                            message=(
+                                f"Removing object NAT on {obj!r} is service-affecting and "
+                                f"requires confirmation (confirm_removals.nat: [{obj}] "
+                                f"or --confirm nat:{obj})."
+                            ),
+                        )
+                    )
+            else:
                 rule = _norm(item.get("rule") or "")
                 if not rule.startswith("nat ("):
                     issues.append(
@@ -250,36 +320,66 @@ class NatPlugin(AsaTier2Plugin):
             live_rules: list[dict[str, str]] = list(current.get(sec, []))
             changes.extend(self._plan_manual_section(sec, want_rules, live_rules))
 
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
+        unconfirmed: list[GuardedOperation] = []
+
         if "object_nat" in desired and desired["object_nat"] is not None:
             live_obj: dict[str, str] = dict(current.get("object_nat") or {})
+            prune_unmanaged = bool(desired.get("prune_unmanaged", True))
+            ignore_patterns = [p for p in (desired.get("ignore") or []) if isinstance(p, str)]
+            declared_objs: set[str] = set()
+
+            def _plan_obj_nat_removal(obj_name: str, live_rule: str, *, undeclared: bool) -> None:
+                cmds = [f"object network {obj_name}", f" no {live_rule}", "exit"]
+                reason = (
+                    f"Removing object NAT rule '{live_rule}' on object '{obj_name}' "
+                    f"({'undeclared in YAML' if undeclared else 'state: absent'}) "
+                    "alters live address translation."
+                )
+                if not check_confirmation(confirmations, self.name, obj_name, matched):
+                    unconfirmed.append(
+                        GuardedOperation(
+                            section=self.name,
+                            item=obj_name,
+                            reason=reason,
+                            commands=tuple(cmds),
+                        )
+                    )
+                    return
+                changes.append(
+                    self.make_change(
+                        action=ChangeAction.DELETE,
+                        section=self.name,
+                        target=f"object-nat {obj_name}",
+                        commands=cmds,
+                        before=[f"object network {obj_name}", f" {live_rule}"],
+                        after=[],
+                        phase="reverse",
+                        risks=[
+                            RiskFlag(
+                                code="GUARDED_REMOVAL",
+                                severity=RiskSeverity.CRITICAL,
+                                message=(
+                                    f"Removing auto-NAT on object network "
+                                    f"{obj_name} (confirmed)"
+                                ),
+                                section=self.name,
+                                commands=cmds,
+                            )
+                        ],
+                    )
+                )
+
             for item in desired["object_nat"]:
                 obj = item["object"]
+                declared_objs.add(obj)
                 state = item.get("state", "present")
                 live_rule = live_obj.get(obj)
                 if state == "absent":
                     if live_rule is None:
                         continue
-                    cmds = [f"object network {obj}", f" no {live_rule}", "exit"]
-                    changes.append(
-                        self.make_change(
-                            action=ChangeAction.DELETE,
-                            section=self.name,
-                            target=f"object-nat {obj}",
-                            commands=cmds,
-                            before=[f"object network {obj}", f" {live_rule}"],
-                            after=[],
-                            phase="reverse",
-                            risks=[
-                                RiskFlag(
-                                    code="REMOVAL",
-                                    severity=RiskSeverity.MEDIUM,
-                                    message=f"Removing auto-NAT on object network {obj}",
-                                    section=self.name,
-                                    commands=cmds,
-                                )
-                            ],
-                        )
-                    )
+                    _plan_obj_nat_removal(obj, live_rule, undeclared=False)
                     continue
 
                 want_rule = _norm(item["rule"])
@@ -312,6 +412,17 @@ class NatPlugin(AsaTier2Plugin):
                         risks=risks,
                     )
                 )
+
+            if prune_unmanaged:
+                for obj_name in sorted(live_obj):
+                    if obj_name in declared_objs:
+                        continue
+                    if any(matches_ignore_pattern(obj_name, pat) for pat in ignore_patterns):
+                        continue
+                    _plan_obj_nat_removal(obj_name, live_obj[obj_name], undeclared=True)
+
+        if unconfirmed:
+            raise ConfigError(format_guarded_error([], unconfirmed))
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
 

@@ -22,6 +22,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_indented_blocks
 from carve.transport.session import SessionProtocol
 
@@ -87,11 +88,34 @@ def parse_webvpn(output: str) -> dict[str, Any]:
     return state
 
 
+def _extract_webvpn_tg_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(desired.get("certificate_group_maps") or []):
+        if not isinstance(item, dict):
+            continue
+        tg = item.get("tunnel_group")
+        if isinstance(tg, str) and tg:
+            out.append(
+                ExtractedReference(
+                    value=tg,
+                    item=str(item.get("cert_map") or f"certificate_group_maps[{idx}]"),
+                    field="tunnel_group",
+                    path=f"certificate_group_maps[{idx}].tunnel_group",
+                )
+            )
+    return out
+
+
 class WebvpnPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA WebVPN and AnyConnect."""
 
     name = "webvpn"
     depends_on: tuple[str, ...] = ("interface", "tunnel-group", "cert-map", "group-policy")
+    field_references = (
+        FieldReference(target_section="tunnel-group", extractor=_extract_webvpn_tg_refs),
+    )
 
     def __init__(self) -> None:
         super().__init__()

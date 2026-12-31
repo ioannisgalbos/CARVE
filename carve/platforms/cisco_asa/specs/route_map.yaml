@@ -64,6 +64,7 @@ block:
         acl:
           type: string
           required: true
+          references: access-list.name
     - id: match_interface
       yaml_key: match_interfaces
       syntax: "match interface {interface}"

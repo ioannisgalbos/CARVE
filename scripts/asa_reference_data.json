@@ -1011,7 +1011,7 @@
           "ospf_priority": 1
         }
       ],
-      "removal": "Setting `state: absent` on a subinterface removes it (`no interface <name>`). Physical interfaces cannot be deleted on an ASA; set `shutdown: true` instead.",
+      "removal": "Confirmation-guarded full lifecycle: undeclared configured interfaces require explicit confirmation (`confirm_removals.interface`, per-section `confirm_remove`, or `--confirm interface:<name>`). Confirmed physical interfaces are defaulted (`clear configure interface <name>`); subinterfaces and VLANs are deleted (`no interface <name>`). The management interface and any interface carrying CARVE's SSH session are **hard-blocked** even with confirmation. Opt out with `prune_unmanaged: false` or `ignore: [...]`.",
       "risks": "Raises **`MGMT_INTERFACE` (high)** on management-only interface changes, **`INTERFACE_SHUTDOWN` (high)** when shutting down an interface, and **`INTERFACE_CHANGE` (medium)** when changing IP or `nameif`.",
       "quirks": [
         "**ASA 9.20 OSPF network type:** The only `ospf_network` value the ASA accepts on an interface is `point-to-point non-broadcast`.",
@@ -1334,7 +1334,7 @@
     "access-list": {
       "purpose": "Manages extended, standard, and remark access-list entries in either strict top-down `ordered` mode or set-based `unordered` mode.",
       "layer": "`config/groups/<role>/` for role-wide firewall policies, or `config/devices/<hostname>.yaml` for device-specific ACLs.",
-      "placement_note": "Top-level `access-list:` list. Defining an ACL here does **not** bind it to an interface — bind it in [`access-group`](#access-group). Under layering, ACL `entries` are an ordered list and are replaced as a whole if overridden.",
+      "placement_note": "Top-level `access-list:` list (authoritative by default), or a mapping `{prune_unmanaged, ignore, acls}` when configuring brownfield opt-outs. Defining an ACL here does **not** bind it to an interface — bind it in [`access-group`](#access-group). Under layering, ACL `entries` are an ordered list and are replaced as a whole if overridden.",
       "minimal": [
         {
           "name": "OUTSIDE_IN",
@@ -1355,10 +1355,11 @@
           ]
         }
       ],
-      "removal": "Set `state: absent` on an ACL entry to emit `clear configure access-list <name>`. **Important:** Simply deleting an ACL from YAML does **not** delete it on the ASA — CARVE only removes ACLs explicitly marked `state: absent`.",
-      "risks": "Raises **`ACL_REMOVAL` (high)** on `state: absent`, **`ACL_REORDER` (medium/high)** when reordering entries in `ordered` mode, and **`ACL_REPLACEMENT` (high)** on full rebuilds.",
+      "removal": "**Authoritative by default:** when the `access-list` section is present in the effective YAML, CARVE plans `clear configure access-list <name>` for any ACL on the device that is not declared (including manually added ACLs), as well as any ACL explicitly set to `state: absent`. **Brownfield adoption:** run `carve import` first so existing ACLs are captured in YAML before pruning starts, or opt out using the mapping form (`prune_unmanaged: false` and/or `ignore: [\"LEGACY_ACL\", \"^ASDM_.*\"]`). **Two-layer reference safety:** (1) `carve validate` (and `plan`/`apply` before connecting) fails offline if any YAML section (`access-group`, `class-map`, `route-map`, `crypto-map`, `group-policy`, `dap`, `nat`, `tunnel-group`, etc.) references an ACL not declared in `access-list`; (2) during `plan`, CARVE scans the live running-config for references from outside YAML (such as `capture`, unmanaged `access-group`, `crypto map`, `class-map`, `route-map`, `group-policy`, `dap`, `webvpn`, `nat`, `aaa`) and fails the plan listing every reference unless CARVE removes that reference in the same plan (ordered before ACL deletion by the two-phase DAG).",
+      "risks": "Raises **`ACL_DELETE` (high)** when removing an ACL (undeclared or `state: absent`), **`TRAFFIC` (high)** when deleting an ACL bound by `access-group`, **`ACL_REORDER` (high)** when reordering entries in `ordered` mode, and **`REMOVAL` (medium)** when removing individual ACEs.",
       "quirks": [
-        "**Omitted ACLs are not deleted:** Removing an ACL block from YAML leaves the existing ACL on the firewall. Use `state: absent` explicitly when you want CARVE to remove an ACL.",
+        "**Authoritative pruning is enabled by default:** Omitting an ACL from `access-list:` removes it from the ASA with `clear configure access-list <name>`. Run `carve import` before your first apply on an existing firewall, or use `{prune_unmanaged: false, acls: [...]}` / `{ignore: [...], acls: [...]}` for gradual brownfield onboarding.",
+        "**Two-layer reference safety:** Dangling YAML references fail offline in `carve validate` (naming section, item, and field); live device references outside YAML fail `carve plan` with the full reference list unless removed in the same plan.",
         "In `ordered` mode (the default), CARVE preserves exact line order using ASA `line <n>` insertions and removals so hit counts and rule precedence stay accurate."
       ],
       "cisco_docs": [
@@ -1387,7 +1388,7 @@
           "global": true
         }
       ],
-      "removal": "Set `state: absent` on a binding to emit `no access-group <acl> ...`.",
+      "removal": "Authoritative by default: any live `access-group` binding not declared in YAML is planned for removal (`no access-group <acl> <dir> interface <if>`). Opt out with the mapping form (`prune_unmanaged: false` or `ignore: ['PATTERN*']` with `bindings: [...]`).",
       "risks": "Raises **`ACL_UNBIND` (high)** when unbinding an ACL from an interface or global scope.",
       "quirks": [
         "Either set `global: true` (without `direction`/`interface`), or set both `direction` (`in`/`out`) and `interface` (`nameif`)."
@@ -1545,7 +1546,7 @@
           }
         ]
       },
-      "removal": "Set `state: absent` on an `object_nat` entry to remove its `nat (...)` line. Removing a manual rule from `before_auto`/`after_auto` removes that line.",
+      "removal": "Manual NAT (`manual_nat`) is authoritative by sequence. Object NAT (`object_nat`) supports confirmation-guarded removal of undeclared auto-NAT rules (`confirm_removals.nat`, `confirm_remove`, or `--confirm nat:<object_name>`), emitting `no nat ...` with a `CRITICAL` risk flag. Add/update requires no confirmation.",
       "risks": "Raises **`NAT_CHANGE` (high)** on NAT modifications, **`NAT_REORDER` (high)** when manual NAT order changes, and **`REMOVAL` (medium)** when deleting rules.",
       "quirks": [
         "ASA evaluates NAT in three sections: `before_auto` (Section 1, top-down), `object_nat` (Section 2, auto-sorted by prefix length), and `after_auto` (Section 3, top-down). Place VPN NAT-exemption rules in `before_auto`."
@@ -2031,7 +2032,7 @@
           "vpn_session_timeout": 480
         }
       ],
-      "removal": "Set `state: absent` to emit `no group-policy <name>`.",
+      "removal": "Authoritative by default: undeclared live group-policies are planned for removal (`clear configure group-policy <name>`). Built-in `DfltGrpPolicy` is never pruned. Deletion is blocked if referenced by any `tunnel-group` or `webvpn` config unless the reference is also removed. Opt out with `{prune_unmanaged: false, ignore: [...], policies: [...]}`.",
       "risks": "Raises **`REMOVAL` (medium)** when deleting a group policy.",
       "quirks": [
         "Always pair `split_tunnel_policy: tunnelspecified` with a standard ACL declared in [`access-list`](access-control.md#access-list) and referenced in `split_tunnel_network_list`."
@@ -2070,7 +2071,7 @@
           "ikev2_local_psk": "{{ secret:S2S_BRANCH_PSK }}"
         }
       ],
-      "removal": "Set `state: absent` to emit `clear configure tunnel-group <name>`.",
+      "removal": "Authoritative by default: undeclared live tunnel-groups are planned for removal (`clear configure tunnel-group <name>`). Built-ins `DefaultL2LGroup`, `DefaultRAGroup`, and `DefaultWEBVPNGroup` are never pruned. Deletion is blocked if referenced by `webvpn` unless the reference is also removed. Opt out with `{prune_unmanaged: false, ignore: [...], groups: [...]}`.",
       "risks": "Raises **`REMOVAL` (high)** when deleting a tunnel group, as it drops active VPN profiles or site-to-site peers.",
       "quirks": [
         "**Masked PSKs:** On ASA 9.20, IKEv1/IKEv2 pre-shared keys appear as `*****` in `show running-config`. CARVE treats `*****` as matching your `{{ secret:... }}` ref for zero-drift re-plans.",
@@ -2153,7 +2154,7 @@
           }
         ]
       },
-      "removal": "Set `state: absent` on a record to emit `no dynamic-access-policy-record <name>`.",
+      "removal": "Authoritative by default for `dynamic-access-policy-record` blocks: undeclared live records are planned for removal (`no dynamic-access-policy-record <name>`). Built-in `DfltAccessPolicy` is never pruned. Opt out with `prune_unmanaged: false` or `ignore: [...]`.",
       "risks": "Raises **`REMOVAL` (medium)** when deleting records and **`SCP_TRANSFER` (medium)** when uploading `dap_xml_file`.",
       "quirks": [
         "DAP matching criteria are stored by the ASA in `disk0:/dap.xml`; use `dap_xml_file` or `dap_xml_content` when managing selection rules alongside CLI records."
@@ -2452,7 +2453,7 @@
           }
         ]
       },
-      "removal": "Set `state: absent` on a trustpoint or `ssl_trustpoints` binding to emit `no crypto ca trustpoint <name>` / `no ssl trust-point ...`.",
+      "removal": "Confirmation-guarded full lifecycle for trustpoints: removing an undeclared or `state: absent` trustpoint requires confirmation (`confirm_removals.crypto-pki`, `confirm_remove`, or `--confirm crypto-pki:<name>`) and emits `no crypto ca trustpoint <name> noconfirm` with a `CRITICAL` risk flag. Removing a trustpoint still referenced by `ssl trust-point`, a SAML IdP, or a `tunnel-group` is **hard-blocked** even with confirmation unless the reference is also removed. Built-ins `_LOCAL_CA_SERVER` and `ASDM_Launcher_Cert` are never pruned.",
       "risks": "Raises **`CRYPTO_CHANGE` (high)** when removing trustpoints or changing interface SSL bindings.",
       "quirks": [
         "On ASA 9.20, the firewall automatically injects `crl configure` into newly created trustpoints; CARVE handles this cleanly.",
@@ -2492,7 +2493,7 @@
           }
         ]
       },
-      "removal": "Setting `enabled: false` plans `no failover` (guarded by `allow_apply`).",
+      "removal": "Confirmation-guarded for destructive and HA-disrupting operations: clearing failover (`state: absent`), disabling failover (`enabled: false`), removing undeclared `interface_ips`, or modifying `lan_unit`, `lan_interface`, `link_interface`, `key`, or active `interface_ips` requires confirmation (`confirm_removals.failover: [failover]` or `interface_ip:<name>`, or `--confirm failover:...`). Failover remains plan-only (`allow_apply: false`) by default.",
       "risks": "Raises **`FAILOVER_CHANGE` (high)** on every failover change. Refuses to apply unless `allow_apply: true` is set.",
       "quirks": [
         "Always test failover changes in a maintenance window; enabling or changing failover keys can trigger an immediate active/standby switchover."
@@ -2754,19 +2755,31 @@
       ]
     },
     "access-list": {
-      "name": [
+      "prune_unmanaged": [
+        "When `true` (default), remove any live ACL not declared in `acls` or matched by `ignore`. Set to `false` for brownfield opt-out.",
+        "clear configure access-list <name>"
+      ],
+      "ignore": [
+        "List of exact ACL names or regex patterns excluded from authoritative pruning and cross-section ACL validation.",
+        "—"
+      ],
+      "acls": [
+        "List of managed access-list definitions (in mapping form; you may also pass this list directly as `access-list: [...]`).",
+        "access-list <name> ..."
+      ],
+      "acls[].name": [
         "Access-list name",
         "access-list <name> ..."
       ],
-      "mode": [
+      "acls[].mode": [
         "`ordered` (strict line order) or `unordered` (set-based)",
         "access-list <name> line <n> ..."
       ],
-      "state": [
+      "acls[].state": [
         "`present` to manage or `absent` to clear the ACL",
         "clear configure access-list <name>"
       ],
-      "entries": [
+      "acls[].entries": [
         "List of ACE strings or structured ACE objects",
         "access-list <name> extended|standard|remark ..."
       ]

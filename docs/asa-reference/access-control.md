@@ -19,16 +19,19 @@ Extended and standard access lists, interface/global access-group bindings, and 
 
 - **Top-level YAML key:** `access-list:`
 - **Typical layer:** `config/groups/<role>/` for role-wide firewall policies, or `config/devices/<hostname>.yaml` for device-specific ACLs.
-- **Placement & relationships:** Top-level `access-list:` list. Defining an ACL here does **not** bind it to an interface — bind it in [`access-group`](#access-group). Under layering, ACL `entries` are an ordered list and are replaced as a whole if overridden.
+- **Placement & relationships:** Top-level `access-list:` list (authoritative by default), or a mapping `{prune_unmanaged, ignore, acls}` when configuring brownfield opt-outs. Defining an ACL here does **not** bind it to an interface — bind it in [`access-group`](#access-group). Under layering, ACL `entries` are an ordered list and are replaced as a whole if overridden.
 
 ### Fields
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `name` | string | Yes | — | Access-list name | `access-list <name> ...` |
-| `mode` | string (`ordered`, `unordered`) | No | — | `ordered` (strict line order) or `unordered` (set-based) | `access-list <name> line <n> ...` |
-| `state` | string (`present`, `absent`) | No | — | `present` to manage or `absent` to clear the ACL | `clear configure access-list <name>` |
-| `entries` | list[any] | No | — | List of ACE strings or structured ACE objects | `access-list <name> extended\|standard\|remark ...` |
+| `prune_unmanaged` | boolean | No | `True` | When `true` (default), remove any live ACL not declared in `acls` or matched by `ignore`. Set to `false` for brownfield opt-out. | `clear configure access-list <name>` |
+| `ignore` | list[string] | No | — | List of exact ACL names or regex patterns excluded from authoritative pruning and cross-section ACL validation. | — |
+| `acls` | list[object] | No | — | List of managed access-list definitions (in mapping form; you may also pass this list directly as `access-list: [...]`). | `access-list <name> ...` |
+| `acls[].name` | string | Yes | — | Access-list name | `access-list <name> ...` |
+| `acls[].mode` | string (`ordered`, `unordered`) | No | — | `ordered` (strict line order) or `unordered` (set-based) | `access-list <name> line <n> ...` |
+| `acls[].state` | string (`present`, `absent`) | No | — | `present` to manage or `absent` to clear the ACL | `clear configure access-list <name>` |
+| `acls[].entries` | list[any] | No | — | List of ACE strings or structured ACE objects | `access-list <name> extended\|standard\|remark ...` |
 
 ### Minimal example
 
@@ -62,12 +65,13 @@ access-list OUTSIDE_IN extended deny ip any any log
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` on an ACL entry to emit `clear configure access-list <name>`. **Important:** Simply deleting an ACL from YAML does **not** delete it on the ASA — CARVE only removes ACLs explicitly marked `state: absent`.
-- **Risk flags:** Raises **`ACL_REMOVAL` (high)** on `state: absent`, **`ACL_REORDER` (medium/high)** when reordering entries in `ordered` mode, and **`ACL_REPLACEMENT` (high)** on full rebuilds.
+- **Removal:** **Authoritative by default:** when the `access-list` section is present in the effective YAML, CARVE plans `clear configure access-list <name>` for any ACL on the device that is not declared (including manually added ACLs), as well as any ACL explicitly set to `state: absent`. **Brownfield adoption:** run `carve import` first so existing ACLs are captured in YAML before pruning starts, or opt out using the mapping form (`prune_unmanaged: false` and/or `ignore: ["LEGACY_ACL", "^ASDM_.*"]`). **Two-layer reference safety:** (1) `carve validate` (and `plan`/`apply` before connecting) fails offline if any YAML section (`access-group`, `class-map`, `route-map`, `crypto-map`, `group-policy`, `dap`, `nat`, `tunnel-group`, etc.) references an ACL not declared in `access-list`; (2) during `plan`, CARVE scans the live running-config for references from outside YAML (such as `capture`, unmanaged `access-group`, `crypto map`, `class-map`, `route-map`, `group-policy`, `dap`, `webvpn`, `nat`, `aaa`) and fails the plan listing every reference unless CARVE removes that reference in the same plan (ordered before ACL deletion by the two-phase DAG).
+- **Risk flags:** Raises **`ACL_DELETE` (high)** when removing an ACL (undeclared or `state: absent`), **`TRAFFIC` (high)** when deleting an ACL bound by `access-group`, **`ACL_REORDER` (high)** when reordering entries in `ordered` mode, and **`REMOVAL` (medium)** when removing individual ACEs.
 
 ### ASA quirks & gotchas
 
-- **Omitted ACLs are not deleted:** Removing an ACL block from YAML leaves the existing ACL on the firewall. Use `state: absent` explicitly when you want CARVE to remove an ACL.
+- **Authoritative pruning is enabled by default:** Omitting an ACL from `access-list:` removes it from the ASA with `clear configure access-list <name>`. Run `carve import` before your first apply on an existing firewall, or use `{prune_unmanaged: false, acls: [...]}` / `{ignore: [...], acls: [...]}` for gradual brownfield onboarding.
+- **Two-layer reference safety:** Dangling YAML references fail offline in `carve validate` (naming section, item, and field); live device references outside YAML fail `carve plan` with the full reference list unless removed in the same plan.
 - In `ordered` mode (the default), CARVE preserves exact line order using ASA `line <n>` insertions and removals so hit counts and rule precedence stay accurate.
 
 ### Related sections & dependencies
@@ -97,11 +101,14 @@ access-list OUTSIDE_IN extended deny ip any any log
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `access_list` | string | Yes | — | Name of the ACL to bind | `access-group <access_list> ...` |
-| `direction` | string (`in`, `out`) | No | — | Traffic direction (`in` or `out`) for interface bindings | `access-group <acl> in\|out interface <if>` |
-| `interface` | string | No | — | Interface `nameif` to bind the ACL to | `access-group <acl> <dir> interface <interface>` |
-| `global` | boolean | No | — | Bind the ACL globally instead of per-interface | `access-group <acl> global` |
-| `state` | string (`present`, `absent`) | No | — | Desired presence (`present` or `absent`) | `no access-group ...` |
+| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
+| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
+| `bindings` | list[object] | No | — | Configuration field `bindings` | — |
+| `bindings[].access_list` | string | Yes | — | Configuration field `bindings[].access_list` | — |
+| `bindings[].direction` | string (`in`, `out`) | No | — | Configuration field `bindings[].direction` | — |
+| `bindings[].interface` | string | No | — | Configuration field `bindings[].interface` | — |
+| `bindings[].global` | boolean | No | — | Configuration field `bindings[].global` | — |
+| `bindings[].state` | string (`present`, `absent`) | No | — | Configuration field `bindings[].state` | — |
 
 ### Minimal example
 
@@ -132,7 +139,7 @@ access-group GLOBAL_POLICY_ACL global
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Set `state: absent` on a binding to emit `no access-group <acl> ...`.
+- **Removal:** Authoritative by default: any live `access-group` binding not declared in YAML is planned for removal (`no access-group <acl> <dir> interface <if>`). Opt out with the mapping form (`prune_unmanaged: false` or `ignore: ['PATTERN*']` with `bindings: [...]`).
 - **Risk flags:** Raises **`ACL_UNBIND` (high)** when unbinding an ACL from an interface or global scope.
 
 ### ASA quirks & gotchas

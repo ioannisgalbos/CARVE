@@ -17,6 +17,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import ConfigError
 from carve.core.models import (
     Change,
     ChangeAction,
@@ -28,6 +34,7 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference, matches_ignore_pattern
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_asa_masked,
@@ -37,6 +44,8 @@ from carve.platforms.cisco_asa.plugins._common import (
     mask_command,
     parse_indented_blocks,
     secrets_match,
+    unpack_authoritative,
+    validate_authoritative_mapping,
 )
 from carve.transport.session import SessionProtocol
 
@@ -456,21 +465,72 @@ def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> l
     return lines
 
 
+
+def _is_deletable_logical(name: str) -> bool:
+    low = name.lower()
+    return "." in name or low.startswith(("vlan", "port-channel", "bvi", "loopback", "tunnel"))
+
+
+def _is_configured_interface(state: dict[str, Any] | None) -> bool:
+    if not state:
+        return False
+    return bool(
+        state.get("nameif") is not None
+        or state.get("ip_address") is not None
+        or state.get("dhcp")
+        or state.get("ipv6_addresses")
+        or state.get("description")
+        or state.get("channel_group")
+        or state.get("shutdown") is False
+    )
+
+
+def _is_protected_mgmt_interface(
+    name: str,
+    state: dict[str, Any] | None,
+    device: Any | None,
+) -> bool:
+    if _is_mgmt_interface(name, state):
+        return True
+    if device is not None:
+        settings = getattr(device, "settings", None) or {}
+        mgmt_setting = settings.get("management_interface")
+        if mgmt_setting and (
+            mgmt_setting == name or (state and state.get("nameif") == mgmt_setting)
+        ):
+            return True
+        meta = getattr(device, "metadata", None)
+        conn = getattr(meta, "connection", None) if meta else None
+        ssh_hosts = {
+            h
+            for h in (
+                getattr(conn, "host", None) if conn else None,
+                getattr(meta, "ip", None) if meta else None,
+            )
+            if h
+        }
+        if ssh_hosts and state and state.get("ip_address") in ssh_hosts:
+            return True
+    return False
+
+
 class InterfacePlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA interfaces (physical, subinterface, VTI, management)."""
 
     name = "interface"
     depends_on: tuple[str, ...] = ()
+    field_references: tuple[FieldReference, ...] = (
+        FieldReference(
+            target_section="route-map",
+            extractor=lambda desired: InterfacePlugin._extract_route_map_refs(desired),
+        ),
+    )
 
     def __init__(self) -> None:
         self._unmasked_commands: dict[str, list[str]] = {}
 
     def schema(self) -> dict[str, Any]:
-        return {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "title": "CARVE Cisco ASA interface section",
-            "type": "array",
-            "items": {
+        if_item = {
                 "type": "object",
                 "additionalProperties": False,
                 "required": ["name"],
@@ -635,20 +695,57 @@ class InterfacePlugin(AsaTier2Plugin):
                     "bfd_echo": {"type": "boolean"},
                     "state": {"type": "string", "enum": ["present", "absent"]},
                 },
+        }
+        if_array = {"type": "array", "items": if_item}
+        if_mapping = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "prune_unmanaged": {"type": "boolean", "default": True},
+                "ignore": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "confirm_remove": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "interfaces": if_array,
             },
         }
+        return {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "CARVE Cisco ASA interface section",
+            "oneOf": [if_array, if_mapping],
+        }
+
+    @staticmethod
+    def _extract_route_map_refs(desired: Any) -> list[ExtractedReference]:
+        if desired is None:
+            return []
+        items, _, _ = unpack_authoritative(desired, "interfaces")
+        refs: list[ExtractedReference] = []
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict) or item.get("state", "present") == "absent":
+                continue
+            rm = item.get("policy_route_map")
+            if isinstance(rm, str) and rm.strip():
+                refs.append(
+                    ExtractedReference(
+                        value=rm.strip(),
+                        item=str(item.get("name") or f"[{idx}]"),
+                        field="policy_route_map",
+                        path=f"[{idx}].policy_route_map",
+                    )
+                )
+        return refs
 
     def validate(self, desired: Any, context: ValidationContext) -> list[ValidationIssue]:
-        issues: list[ValidationIssue] = []
         if desired is None:
+            return []
+        items, _pfx, issues = validate_authoritative_mapping(
+            self.name, desired, "interfaces", allow_confirm_remove=True
+        )
+        if items is None:
             return issues
-        if not isinstance(desired, list):
-            return [ValidationIssue(section=self.name, message="interface must be a list")]
-
         seen_names: set[str] = set()
         seen_nameifs: dict[str, str] = {}
 
-        for idx, item in enumerate(desired):
+        for idx, item in enumerate(items):
             if not isinstance(item, dict):
                 issues.append(
                     ValidationIssue(
@@ -674,7 +771,33 @@ class InterfacePlugin(AsaTier2Plugin):
                 )
             seen_names.add(name)
 
-            if item.get("state") == "absent":
+            if item.get("state", "present") == "absent":
+                if _is_protected_mgmt_interface(name, item, context.device if context else None):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].state",
+                            message=(
+                                f"Management interface {name!r} can never be removed or defaulted, "
+                                "even with confirmation."
+                            ),
+                        )
+                    )
+                elif context and not check_confirmation(
+                    context.confirm_removals, self.name, name, context.matched_confirmations
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"[{idx}].state",
+                            message=(
+                                f"Removing/defaulting interface {name!r} is service-affecting "
+                                f"and requires confirmation (confirm_removals.interface: [{name}] "
+                                f"or --confirm interface:{name})."
+                            ),
+                        )
+                    )
+
                 continue
 
             nameif = item.get("nameif")
@@ -843,67 +966,83 @@ class InterfacePlugin(AsaTier2Plugin):
         if desired is None:
             return self.empty_plan(self.name)
 
+        items, prune_unmanaged, ignore_patterns = unpack_authoritative(desired, "interfaces")
+        device = context.device if context else None
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
+
         changes: list[Change] = []
-        for raw_item in desired:
+        hard_blocked: list[GuardedOperation] = []
+        unconfirmed: list[GuardedOperation] = []
+        declared_names: set[str] = set()
+
+        def _plan_interface_removal(name: str, live: dict[str, Any], *, undeclared: bool) -> None:
+            if _is_protected_mgmt_interface(name, live, device):
+                hard_blocked.append(
+                    GuardedOperation(
+                        section=self.name,
+                        item=name,
+                        reason=(
+                            "Management / SSH interface can never be removed or defaulted, "
+                            "even with confirmation. Declare it in 'interface' or 'ignore'."
+                        ),
+                        hard_blocked=True,
+                    )
+                )
+                return
+            if _is_deletable_logical(name):
+                cmds = [f"no interface {name}"]
+                op_desc = f"Deleting logical interface {name}"
+            else:
+                if not _is_configured_interface(live):
+                    return
+                cmds = [f"clear configure interface {name}"]
+                op_desc = f"Defaulting physical interface {name}"
+            reason = (
+                f"{op_desc} ({'undeclared in YAML' if undeclared else 'state: absent'}) "
+                "drops all traffic on this interface."
+            )
+            if not check_confirmation(confirmations, self.name, name, matched):
+                unconfirmed.append(
+                    GuardedOperation(
+                        section=self.name,
+                        item=name,
+                        reason=reason,
+                        commands=tuple(cmds),
+                    )
+                )
+                return
+            changes.append(
+                self.make_change(
+                    action=ChangeAction.DELETE,
+                    section=self.name,
+                    target=f"interface {name}",
+                    commands=cmds,
+                    before=_render_state_lines(live),
+                    after=[],
+                    phase="reverse",
+                    risks=[
+                        RiskFlag(
+                            code="GUARDED_REMOVAL",
+                            severity=RiskSeverity.CRITICAL,
+                            message=f"{op_desc} (confirmed)",
+                            section=self.name,
+                            commands=cmds,
+                        )
+                    ],
+                )
+            )
+
+        for raw_item in items:
             name = raw_item["name"]
+            declared_names.add(name)
             state = raw_item.get("state", "present")
             live = current.get(name)
 
             if state == "absent":
                 if live is None:
                     continue
-                is_mgmt = _is_mgmt_interface(name, live)
-                is_vti = _is_tunnel_interface(name)
-                if _is_subinterface(name) or is_vti:
-                    cmds = [f"no interface {name}"]
-                else:
-                    if (
-                        live.get("nameif") is None
-                        and live.get("ip_address") is None
-                        and not live.get("dhcp")
-                        and live.get("shutdown") is True
-                    ):
-                        continue
-                    cmds = [
-                        f"interface {name}",
-                        " no nameif",
-                        " no ip address",
-                        " shutdown",
-                        "exit",
-                    ]
-                risks = [
-                    RiskFlag(
-                        code=(
-                            "MGMT_INTERFACE"
-                            if is_mgmt
-                            else "VTI_REMOVAL"
-                            if is_vti
-                            else "REMOVAL"
-                        ),
-                        severity=RiskSeverity.CRITICAL if is_mgmt else RiskSeverity.HIGH,
-                        message=(
-                            f"Clearing management interface {name} may lock out device access"
-                            if is_mgmt
-                            else f"Removing VTI {name} drops route-based VPN traffic"
-                            if is_vti
-                            else f"Removing/clearing interface {name}"
-                        ),
-                        section=self.name,
-                        commands=cmds,
-                    )
-                ]
-                changes.append(
-                    self.make_change(
-                        action=ChangeAction.DELETE,
-                        section=self.name,
-                        target=f"interface {name}",
-                        commands=cmds,
-                        before=_render_state_lines(live, mask_secrets=True),
-                        after=[],
-                        phase="reverse",
-                        risks=risks,
-                    )
-                )
+                _plan_interface_removal(name, live, undeclared=False)
                 continue
 
             want = _default_iface_state(name)
@@ -1351,6 +1490,20 @@ class InterfacePlugin(AsaTier2Plugin):
                     risks=risks,
                 )
             )
+
+        if prune_unmanaged:
+            for name in sorted(current):
+                if name in declared_names:
+                    continue
+                if any(matches_ignore_pattern(name, pat) for pat in ignore_patterns):
+                    continue
+                live = current[name]
+                if not _is_deletable_logical(name) and not _is_configured_interface(live):
+                    continue
+                _plan_interface_removal(name, live, undeclared=True)
+
+        if hard_blocked or unconfirmed:
+            raise ConfigError(format_guarded_error(hard_blocked, unconfirmed))
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
 

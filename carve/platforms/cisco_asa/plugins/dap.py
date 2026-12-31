@@ -10,6 +10,7 @@ Validates dap.xml XML syntax offline before connecting to the ASA.
 from __future__ import annotations
 
 import hashlib
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -26,6 +27,11 @@ from carve.core.models import (
     ValidationIssue,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import (
+    ExtractedReference,
+    FieldReference,
+    matches_ignore_pattern,
+)
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_indented_blocks
 from carve.transport.session import SessionProtocol
 
@@ -82,11 +88,52 @@ def _build_record_lines(rec: dict[str, Any]) -> list[str]:
     return lines
 
 
+_BUILTIN_DAP_RECORDS = frozenset({"DfltAccessPolicy"})
+_DAP_ATTR_ACL_RE = re.compile(r"^network-acl\s+(\S+)$")
+
+
+def _extract_dap_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, dict):
+        return []
+    out: list[ExtractedReference] = []
+    for idx, rec in enumerate(desired.get("records") or []):
+        if not isinstance(rec, dict) or rec.get("state", "present") == "absent":
+            continue
+        rname = str(rec.get("name") or f"records[{idx}]")
+        for aidx, acl in enumerate(rec.get("network_acls") or []):
+            if isinstance(acl, str) and acl:
+                out.append(
+                    ExtractedReference(
+                        value=acl,
+                        item=rname,
+                        field="network_acls",
+                        path=f"records[{idx}].network_acls[{aidx}]",
+                    )
+                )
+        for lidx, attr in enumerate(rec.get("attributes") or []):
+            if not isinstance(attr, str):
+                continue
+            m = _DAP_ATTR_ACL_RE.match(attr.strip())
+            if m:
+                out.append(
+                    ExtractedReference(
+                        value=m.group(1),
+                        item=rname,
+                        field="attributes",
+                        path=f"records[{idx}].attributes[{lidx}]",
+                    )
+                )
+    return out
+
+
 class DapPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA Dynamic Access Policies (CLI + disk0:/dap.xml)."""
 
     name = "dap"
     depends_on: tuple[str, ...] = ("access-list", "group-policy", "tunnel-group")
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_dap_acl_refs),
+    )
 
     def __init__(self) -> None:
         super().__init__()
@@ -100,6 +147,8 @@ class DapPlugin(AsaTier2Plugin):
             "type": "object",
             "additionalProperties": False,
             "properties": {
+                "prune_unmanaged": {"type": "boolean", "default": True},
+                "ignore": {"type": "array", "items": {"type": "string", "minLength": 1}},
                 "dap_xml_file": {"type": "string", "minLength": 1},
                 "dap_xml_content": {"type": "string", "minLength": 1},
                 "records": {
@@ -178,6 +227,14 @@ class DapPlugin(AsaTier2Plugin):
                     )
                 )
             seen.add(name)
+            if rec.get("state", "present") == "absent" and name in _BUILTIN_DAP_RECORDS:
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"records[{idx}].name",
+                        message=f"Cannot delete built-in DAP record {name!r}",
+                    )
+                )
         return issues
 
     def fetch(self, session: SessionProtocol) -> dict[str, Any]:
@@ -237,9 +294,13 @@ class DapPlugin(AsaTier2Plugin):
                 )
 
         # 2. Check dynamic-access-policy-record CLI blocks
+        prune_unmanaged = bool(desired.get("prune_unmanaged", True))
+        ignore_patterns = [p for p in (desired.get("ignore") or []) if isinstance(p, str)]
         live_records: dict[str, list[str]] = dict(current.get("records") or {})
+        declared_names: set[str] = set()
         for rec in desired.get("records") or []:
             name = rec["name"]
+            declared_names.add(name)
             state = rec.get("state", "present")
             live = live_records.get(name)
 
@@ -308,6 +369,37 @@ class DapPlugin(AsaTier2Plugin):
                             *[f" {c}" for c in want_lines],
                         ],
                         phase="forward",
+                    )
+                )
+
+        if prune_unmanaged and ("records" in desired or (
+            not desired.get("dap_xml_file") and not desired.get("dap_xml_content")
+        )):
+            for name in sorted(live_records):
+                if name in declared_names or name in _BUILTIN_DAP_RECORDS:
+                    continue
+                if any(matches_ignore_pattern(name, pat) for pat in ignore_patterns):
+                    continue
+                live = live_records[name]
+                cmds = [f"no dynamic-access-policy-record {name}"]
+                changes.append(
+                    self.make_change(
+                        action=ChangeAction.DELETE,
+                        section=self.name,
+                        target=f"dynamic-access-policy-record {name}",
+                        commands=cmds,
+                        before=[f"dynamic-access-policy-record {name}", *[f" {c}" for c in live]],
+                        after=[],
+                        phase="reverse",
+                        risks=[
+                            RiskFlag(
+                                code="REMOVAL",
+                                severity=RiskSeverity.HIGH,
+                                message=f"Removing undeclared DAP record {name}",
+                                section=self.name,
+                                commands=cmds,
+                            )
+                        ],
                     )
                 )
 

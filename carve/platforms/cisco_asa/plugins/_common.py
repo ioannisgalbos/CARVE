@@ -166,3 +166,121 @@ class AsaTier2Plugin(BaseSectionPlugin):
         if metadata:
             kwargs["metadata"] = metadata
         return Change(**kwargs)
+
+
+_OPT_REGEX_META = frozenset("^$*+?[](){}|\\")
+
+
+def validate_authoritative_mapping(
+    section: str,
+    desired: Any,
+    list_key: str,
+    *,
+    allow_confirm_remove: bool = False,
+) -> tuple[list[Any] | None, str, list[Any]]:
+    """Validate list-form or mapping-form authoritative section input.
+
+    Returns (items_or_None, path_prefix, issues).
+    """
+    from carve.core.models import ValidationIssue
+
+    issues: list[ValidationIssue] = []
+    if isinstance(desired, list):
+        return desired, "", issues
+    if not isinstance(desired, dict):
+        issues.append(
+            ValidationIssue(
+                section=section,
+                message=f"{section} section must be a list or mapping",
+            )
+        )
+        return None, "", issues
+
+    allowed = {"prune_unmanaged", "ignore", list_key}
+    if allow_confirm_remove:
+        allowed.add("confirm_remove")
+    for key in desired:
+        if key not in allowed:
+            issues.append(
+                ValidationIssue(
+                    section=section,
+                    path=str(key),
+                    message=f"Unknown {section} option {key!r}",
+                )
+            )
+    if "prune_unmanaged" in desired and not isinstance(desired["prune_unmanaged"], bool):
+        issues.append(
+            ValidationIssue(
+                section=section,
+                path="prune_unmanaged",
+                message="prune_unmanaged must be a boolean",
+            )
+        )
+    if "ignore" in desired:
+        ign = desired["ignore"]
+        if not isinstance(ign, list):
+            issues.append(
+                ValidationIssue(
+                    section=section,
+                    path="ignore",
+                    message="ignore must be a list of names or regex patterns",
+                )
+            )
+        else:
+            for iidx, pat in enumerate(ign):
+                if not isinstance(pat, str) or not pat.strip():
+                    issues.append(
+                        ValidationIssue(
+                            section=section,
+                            path=f"ignore[{iidx}]",
+                            message="ignore pattern must be a non-empty string",
+                        )
+                    )
+                elif any(ch in _OPT_REGEX_META for ch in pat):
+                    try:
+                        re.compile(pat)
+                    except re.error as exc:
+                        issues.append(
+                            ValidationIssue(
+                                section=section,
+                                path=f"ignore[{iidx}]",
+                                message=f"Invalid ignore regex {pat!r}: {exc}",
+                            )
+                        )
+    if allow_confirm_remove and "confirm_remove" in desired:
+        cr = desired["confirm_remove"]
+        if not isinstance(cr, list) or not all(isinstance(x, str) and x.strip() for x in cr):
+            issues.append(
+                ValidationIssue(
+                    section=section,
+                    path="confirm_remove",
+                    message="confirm_remove must be a list of non-empty strings",
+                )
+            )
+
+    raw_items = desired.get(list_key, [])
+    if not isinstance(raw_items, list):
+        issues.append(
+            ValidationIssue(
+                section=section,
+                path=list_key,
+                message=f"{list_key} must be a list",
+            )
+        )
+        return None, list_key, issues
+    return raw_items, list_key, issues
+
+
+def unpack_authoritative(
+    desired: Any,
+    list_key: str,
+) -> tuple[list[dict[str, Any]], bool, list[str]]:
+    """Return (items, prune_unmanaged, ignore_patterns) from list or mapping form."""
+    if isinstance(desired, list):
+        return desired, True, []
+    if isinstance(desired, dict):
+        items = list(desired.get(list_key) or [])
+        prune = bool(desired.get("prune_unmanaged", True))
+        ignore = [p for p in (desired.get("ignore") or []) if isinstance(p, str)]
+        return items, prune, ignore
+    return [], True, []

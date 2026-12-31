@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.errors import CarveError
 from carve.core.models import (
     REDACTED,
     Change,
@@ -25,10 +26,17 @@ from carve.core.models import (
     secret_placeholder,
 )
 from carve.core.plugin import PlanContext, ValidationContext
+from carve.core.references import (
+    ExtractedReference,
+    FieldReference,
+    matches_ignore_pattern,
+)
 from carve.platforms.cisco_asa.plugins._common import (
     AsaTier2Plugin,
     is_asa_masked,
     secrets_match,
+    unpack_authoritative,
+    validate_authoritative_mapping,
 )
 from carve.transport.session import SessionProtocol
 
@@ -175,22 +183,164 @@ def _block_lines_equal(want: list[str], live: list[str]) -> bool:
     return all(secrets_match(want_psks[k], live_psks[k]) for k in want_psks)
 
 
+
+class TunnelGroupDeviceState(dict[str, dict[str, Any]]):
+    """Parsed live tunnel-group state carrying discovered running-config references."""
+
+    def __init__(
+        self,
+        groups: dict[str, dict[str, Any]] | None = None,
+        *,
+        references: dict[str, list[tuple[str, str, str | None]]] | None = None,
+    ) -> None:
+        super().__init__(groups or {})
+        self.references: dict[str, list[tuple[str, str, str | None]]] = references or {}
+
+
+_CERT_GMAP_RE = re.compile(r"^certificate-group-map\s+(\S+)\s+(\d+)\s+(\S+)$")
+_CRYPTO_PEER_RE = re.compile(r"^crypto\s+map\s+(\S+)\s+(\d+)\s+set\s+peer\s+(.+)$")
+
+
+def find_tunnel_group_references(
+    running_config: str,
+    tg_names: set[str],
+) -> dict[str, list[tuple[str, str, str | None]]]:
+    """Scan ASA running-config for live references to tunnel-groups."""
+    refs: dict[str, list[tuple[str, str, str | None]]] = {}
+    if not running_config or not tg_names:
+        return refs
+    current_parent: str | None = None
+    for raw in running_config.splitlines():
+        if not raw or not raw.strip():
+            continue
+        stripped = raw.strip()
+        if stripped.startswith("!"):
+            current_parent = None
+            continue
+        if not raw[0].isspace():
+            current_parent = stripped
+            m_cp = _CRYPTO_PEER_RE.match(stripped)
+            if m_cp:
+                for peer in m_cp.group(3).split():
+                    if peer in tg_names:
+                        refs.setdefault(peer, []).append(
+                            ("crypto-map", stripped, f"{m_cp.group(1)}:{m_cp.group(2)}")
+                        )
+            continue
+        if current_parent == "webvpn":
+            m_cg = _CERT_GMAP_RE.match(stripped)
+            if m_cg and m_cg.group(3) in tg_names:
+                refs.setdefault(m_cg.group(3), []).append(
+                    ("webvpn", f"webvpn -> {stripped}", m_cg.group(1))
+                )
+    return refs
+
+
+def _tg_ref_removed_in_plan(
+    tg_name: str,
+    kind: str,
+    owner: str | None,
+    context: PlanContext | None,
+) -> bool:
+    if context is None or not context.sections:
+        return False
+    active = context.active_sections
+    if kind == "webvpn":
+        if active is not None and "webvpn" not in active:
+            return False
+        wv = context.sections.get("webvpn")
+        if not isinstance(wv, dict) or "certificate_group_maps" not in wv:
+            return False
+        return not any(
+            isinstance(c, dict) and c.get("tunnel_group") == tg_name
+            for c in (wv.get("certificate_group_maps") or [])
+        )
+    if kind == "crypto-map" and owner and ":" in owner:
+        if active is not None and "crypto-map" not in active:
+            return False
+        cm = context.sections.get("crypto-map")
+        if not isinstance(cm, dict):
+            return False
+        mname, seq_s = owner.split(":", 1)
+        for item in cm.get("maps") or []:
+            if not isinstance(item, dict) or item.get("state", "present") == "absent":
+                continue
+            if item.get("name") == mname and str(item.get("sequence")) == seq_s:
+                if tg_name in (item.get("set_peer") or []):
+                    return False
+        return True
+    return False
+
+_TG_ACL_RE = re.compile(
+    r"(?:\baccess-list\s+(\S+)\b|^(?:vpn-filter|split-tunnel-network-list|filter)\s+value\s+(\S+)$)"
+)
+
+
+def _extract_tunnel_group_acl_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, (list, dict)):
+        return []
+    items, _, _ = unpack_authoritative(desired, "groups")
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        tg_name = str(item.get("name") or f"[{idx}]")
+        for fld in ("general_attributes", "webvpn_attributes", "ipsec_attributes"):
+            for lidx, line in enumerate(item.get(fld) or []):
+                if not isinstance(line, str):
+                    continue
+                m = _TG_ACL_RE.search(line.strip())
+                if m:
+                    acl = m.group(1) or m.group(2)
+                    if acl:
+                        out.append(
+                            ExtractedReference(
+                                value=acl,
+                                item=tg_name,
+                                field=fld,
+                                path=f"[{idx}].{fld}[{lidx}]",
+                            )
+                        )
+    return out
+
+
+def _extract_tunnel_group_gp_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, (list, dict)):
+        return []
+    items, _, _ = unpack_authoritative(desired, "groups")
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        gp = item.get("default_group_policy")
+        if isinstance(gp, str) and gp and gp not in ("DfltGrpPolicy",):
+            out.append(
+                ExtractedReference(
+                    value=gp,
+                    item=str(item.get("name") or f"[{idx}]"),
+                    field="default_group_policy",
+                    path=f"[{idx}].default_group_policy",
+                )
+            )
+    return out
+
+
 class TunnelGroupPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA tunnel-group configuration."""
 
     name = "tunnel-group"
     depends_on: tuple[str, ...] = ("group-policy", "aaa-server", "ip-local-pool")
+    field_references = (
+        FieldReference(target_section="access-list", extractor=_extract_tunnel_group_acl_refs),
+        FieldReference(target_section="group-policy", extractor=_extract_tunnel_group_gp_refs),
+    )
 
     def __init__(self) -> None:
         super().__init__()
         self._unmasked_commands: dict[str, list[str]] = {}
 
     def schema(self) -> dict[str, Any]:
-        return {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "title": "CARVE Cisco ASA tunnel-group section",
-            "type": "array",
-            "items": {
+        tg_item = {
                 "type": "object",
                 "additionalProperties": False,
                 "required": ["name"],
@@ -213,20 +363,32 @@ class TunnelGroupPlugin(AsaTier2Plugin):
                     "webvpn_attributes": {"type": "array", "items": {"type": "string"}},
                     "ipsec_attributes": {"type": "array", "items": {"type": "string"}},
                 },
+        }
+        tg_array = {"type": "array", "items": tg_item}
+        tg_mapping = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "prune_unmanaged": {"type": "boolean", "default": True},
+                "ignore": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "groups": tg_array,
             },
+        }
+        return {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "CARVE Cisco ASA tunnel-group section",
+            "oneOf": [tg_array, tg_mapping],
         }
 
     def validate(self, desired: Any, context: ValidationContext) -> list[ValidationIssue]:
-        issues: list[ValidationIssue] = []
         if desired is None:
+            return []
+        items, _pfx, issues = validate_authoritative_mapping(self.name, desired, "groups")
+        if items is None:
             return issues
-        if not isinstance(desired, list):
-            return [
-                ValidationIssue(section=self.name, message="tunnel-group section must be a list")
-            ]
 
         seen: set[str] = set()
-        for idx, item in enumerate(desired):
+        for idx, item in enumerate(items):
             if not isinstance(item, dict):
                 issues.append(
                     ValidationIssue(section=self.name, path=f"[{idx}]", message="must be a mapping")
@@ -252,9 +414,12 @@ class TunnelGroupPlugin(AsaTier2Plugin):
                 )
         return issues
 
-    def fetch(self, session: SessionProtocol) -> dict[str, dict[str, Any]]:
+    def fetch(self, session: SessionProtocol) -> TunnelGroupDeviceState:
         output = session.send_command("show running-config tunnel-group")
-        return parse_tunnel_groups(output)
+        groups = parse_tunnel_groups(output)
+        running = session.send_command("show running-config")
+        refs = find_tunnel_group_references(running, set(groups))
+        return TunnelGroupDeviceState(groups, references=refs)
 
     def plan(
         self,
@@ -266,15 +431,28 @@ class TunnelGroupPlugin(AsaTier2Plugin):
             return self.empty_plan(self.name)
 
         self._unmasked_commands.clear()
+        items, prune_unmanaged, ignore_patterns = unpack_authoritative(desired, "groups")
+        live_refs = current.references if isinstance(current, TunnelGroupDeviceState) else {}
         changes: list[Change] = []
+        blocked: dict[str, list[str]] = {}
+        declared_names: set[str] = set()
 
-        for item in desired:
+        for item in items:
             name = item["name"]
+            declared_names.add(name)
             state = item.get("state", "present")
             live = current.get(name)
 
             if state == "absent":
                 if live is None:
+                    continue
+                rem_refs = [
+                    desc
+                    for kind, desc, owner in live_refs.get(name, [])
+                    if not _tg_ref_removed_in_plan(name, kind, owner, context)
+                ]
+                if rem_refs:
+                    blocked[name] = rem_refs
                     continue
                 cmds = [f"clear configure tunnel-group {name}"]
                 changes.append(
@@ -399,6 +577,55 @@ class TunnelGroupPlugin(AsaTier2Plugin):
                         phase="forward",
                     )
                 )
+
+        if prune_unmanaged:
+            for name in sorted(current):
+                if name.startswith("_") or name in declared_names or name in _BUILTIN_TUNNELS:
+                    continue
+                if any(matches_ignore_pattern(name, pat) for pat in ignore_patterns):
+                    continue
+                live = current[name]
+                rem_refs = [
+                    desc
+                    for kind, desc, owner in live_refs.get(name, [])
+                    if not _tg_ref_removed_in_plan(name, kind, owner, context)
+                ]
+                if rem_refs:
+                    blocked[name] = rem_refs
+                    continue
+                cmds = [f"clear configure tunnel-group {name}"]
+                changes.append(
+                    self.make_change(
+                        action=ChangeAction.DELETE,
+                        section=self.name,
+                        target=f"tunnel-group {name}",
+                        commands=cmds,
+                        before=[f"tunnel-group {name} type {live['type']}"],
+                        after=[],
+                        phase="reverse",
+                        risks=[
+                            RiskFlag(
+                                code="REMOVAL",
+                                severity=RiskSeverity.HIGH,
+                                message=f"Removing undeclared tunnel-group {name}",
+                                section=self.name,
+                                commands=cmds,
+                            )
+                        ],
+                    )
+                )
+
+        if blocked:
+            lines = []
+            for tg_name in sorted(blocked):
+                refs_s = "\n".join(f"    - {r}" for r in blocked[tg_name])
+                lines.append(f"  tunnel-group '{tg_name}' is still referenced by:\n{refs_s}")
+            raise CarveError(
+                "Refusing to delete tunnel-group(s) still referenced on the device:\n"
+                + "\n".join(lines)
+                + "\nRemove the referencing config in YAML, declare the tunnel-group, "
+                "or opt out with 'prune_unmanaged: false' / 'ignore: [<name>]'."
+            )
 
         return SectionPlan(section=self.name, tier=2, changes=changes)
 

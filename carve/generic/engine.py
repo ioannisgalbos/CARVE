@@ -18,6 +18,7 @@ from carve.core.models import (
     secret_placeholder,
 )
 from carve.core.plugin import BaseSectionPlugin, PlanContext, ValidationContext
+from carve.core.references import ExtractedReference, FieldReference, extract_declared_names
 from carve.generic.parser import parse_running_config
 from carve.generic.renderer import (
     is_masked_secret,
@@ -56,6 +57,92 @@ class SpecDrivenPlugin(BaseSectionPlugin):
         if self._schema_cache is None:
             self._schema_cache = generate_json_schema(self.spec)
         return self._schema_cache
+
+
+    def declared_references(self) -> tuple[FieldReference, ...]:
+        """Expose Tier-1 spec references rules to the cross-section reference registry."""
+        refs: list[FieldReference] = []
+        spec = self.spec
+
+        # Flat commands
+        for cmd in spec.commands:
+            for fname, fspec in cmd.fields.items():
+                if not fspec.references or "." not in fspec.references:
+                    continue
+                target_sec, target_fld = fspec.references.split(".", 1)
+
+                def _make_cmd_ext(c=cmd, fn=fname):
+                    def _ext(desired: Any) -> list[ExtractedReference]:
+                        norm_cmds, _ = self._normalize_desired(desired)
+                        out: list[ExtractedReference] = []
+                        for idx, rec in enumerate(norm_cmds.get(c.id, [])):
+                            val = rec.get(fn)
+                            if isinstance(val, str) and val:
+                                pfx = f"{c.key}[{idx}].{fn}" if c.repeatable else f"{c.key}.{fn}"
+                                item_lbl = f"{c.key}[{idx}]" if c.repeatable else c.key
+                                out.append(
+                                    ExtractedReference(
+                                        value=val, item=item_lbl, field=fn, path=pfx
+                                    )
+                                )
+                        return out
+                    return _ext
+
+                refs.append(
+                    FieldReference(
+                        target_section=target_sec,
+                        target_field=target_fld,
+                        extractor=_make_cmd_ext(),
+                    )
+                )
+
+        # Hierarchical blocks
+        if spec.block is not None:
+            blk = spec.block
+            for child in blk.children:
+                for fname, fspec in child.fields.items():
+                    if not fspec.references or "." not in fspec.references:
+                        continue
+                    target_sec, target_fld = fspec.references.split(".", 1)
+
+                    def _make_blk_ext(ch=child, fn=fname):
+                        def _ext(desired: Any) -> list[ExtractedReference]:
+                            _, norm_blocks = self._normalize_desired(desired)
+                            out: list[ExtractedReference] = []
+                            for idx, b in enumerate(norm_blocks):
+                                parent = b["parent"]
+                                p_name = parent.get("name") or f"[{idx}]"
+                                if "sequence" in parent:
+                                    item_lbl = f"{p_name} seq {parent['sequence']}"
+                                else:
+                                    item_lbl = str(p_name)
+                                for cidx, crec in enumerate(b["children"].get(ch.id, [])):
+                                    val = crec.get(fn)
+                                    if isinstance(val, str) and val:
+                                        if ch.repeatable:
+                                            path = f"[{idx}].{ch.key}[{cidx}].{fn}"
+                                        else:
+                                            path = f"[{idx}].{ch.key}.{fn}"
+                                        out.append(
+                                            ExtractedReference(
+                                                value=val,
+                                                item=item_lbl,
+                                                field=ch.key,
+                                                path=path,
+                                            )
+                                        )
+                            return out
+                        return _ext
+
+                    refs.append(
+                        FieldReference(
+                            target_section=target_sec,
+                            target_field=target_fld,
+                            extractor=_make_blk_ext(),
+                        )
+                    )
+
+        return tuple(refs)
 
     # ------------------------------------------------------------ validate
     def validate(self, desired: Any, context: ValidationContext) -> list[ValidationIssue]:
@@ -202,16 +289,14 @@ class SpecDrivenPlugin(BaseSectionPlugin):
         if not context or not context.sections or "." not in reference:
             return
         target_section, target_field = reference.split(".", 1)
+        if target_section == "access-list":
+            return  # Checked centrally via carve.core.references.validate_cross_references
         if target_section not in context.sections:
             return
         target_data = context.sections.get(target_section)
-        if not isinstance(target_data, list):
+        known = extract_declared_names(target_section, target_data, target_field=target_field)
+        if not known and not isinstance(target_data, list):
             return
-        known = {
-            item.get(target_field)
-            for item in target_data
-            if isinstance(item, Mapping) and target_field in item
-        }
         if value not in known:
             issues.append(
                 ValidationIssue(

@@ -22,6 +22,8 @@ Active/Standby LAN failover configuration. Protected by plan-only mode by defaul
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
+| `state` | string (`present`, `absent`) | No | — | Configuration field `state` | — |
+| `confirm_remove` | list[string] | No | — | Configuration field `confirm_remove` | — |
 | `enabled` | boolean | No | — | Enable LAN failover | `failover` |
 | `allow_apply` | boolean | No | — | Explicit safety opt-in (`true`) required to push failover changes | `(CARVE safety gate)` |
 | `lan_unit` | string (`primary`, `secondary`) | No | — | Failover unit role (`primary` or `secondary`) | `failover lan unit primary\|secondary` |
@@ -80,7 +82,7 @@ failover
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Setting `enabled: false` plans `no failover` (guarded by `allow_apply`).
+- **Removal:** Confirmation-guarded for destructive and HA-disrupting operations: clearing failover (`state: absent`), disabling failover (`enabled: false`), removing undeclared `interface_ips`, or modifying `lan_unit`, `lan_interface`, `link_interface`, `key`, or active `interface_ips` requires confirmation (`confirm_removals.failover: [failover]` or `interface_ip:<name>`, or `--confirm failover:...`). Failover remains plan-only (`allow_apply: false`) by default.
 - **Risk flags:** Raises **`FAILOVER_CHANGE` (high)** on every failover change. Refuses to apply unless `allow_apply: true` is set.
 
 ### ASA quirks & gotchas

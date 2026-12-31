@@ -79,10 +79,13 @@ class CarveMcpToolkit:
         env: str | None = None,
         host: str | None = None,
         sections: list[str] | None = None,
+        confirm_removals: dict[str, list[str]] | list[str] | None = None,
     ) -> dict[str, Any]:
-        """Run offline schema and cross-reference validation."""
+        """Run offline schema, cross-reference, and guarded-removal validation."""
         engine = self._engine()
-        report = engine.validate(env=env, host=host, sections=sections)
+        report = engine.validate(
+            env=env, host=host, sections=sections, confirm=confirm_removals
+        )
         return redact_structure(report.model_dump(mode="json"), engine.secret_values())
 
     def carve_plan(
@@ -90,10 +93,13 @@ class CarveMcpToolkit:
         env: str | None = None,
         host: str | None = None,
         sections: list[str] | None = None,
+        confirm_removals: dict[str, list[str]] | list[str] | None = None,
     ) -> dict[str, Any] | list[dict[str, Any]]:
         """Read-only: compute exact CLI diff, risk flags, and deterministic plan_hash."""
         engine = self._engine()
-        plans = engine.plan(env=env, host=host, sections=sections)
+        plans = engine.plan(
+            env=env, host=host, sections=sections, confirm=confirm_removals
+        )
         payload = [
             redact_structure(p.model_dump(mode="json"), engine.secret_values()) for p in plans
         ]

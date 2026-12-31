@@ -13,6 +13,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import ConfigError
 from carve.core.models import (
     REDACTED,
     ChangeAction,
@@ -107,6 +113,8 @@ class FailoverPlugin(AsaTier2Plugin):
             "type": "object",
             "additionalProperties": False,
             "properties": {
+                "state": {"type": "string", "enum": ["present", "absent"]},
+                "confirm_remove": {"type": "array", "items": {"type": "string", "minLength": 1}},
                 "enabled": {"type": "boolean"},
                 "allow_apply": {"type": "boolean"},
                 "lan_unit": {"type": "string", "enum": ["primary", "secondary"]},
@@ -176,9 +184,80 @@ class FailoverPlugin(AsaTier2Plugin):
 
         self._allow_apply = bool(desired.get("allow_apply", False))
         self._unmasked_commands = []
+        confirmations = context.confirm_removals if context else {}
+        matched = context.matched_confirmations if context else None
+        unconfirmed: list[GuardedOperation] = []
+
+        # Full failover removal / clear (state: absent)
+        if desired.get("state") == "absent":
+            clear_cmds: list[str] = []
+            if current.get("enabled"):
+                clear_cmds.append("no failover")
+            for lname in sorted(current.get("interface_ips") or {}):
+                clear_cmds.append(f"no failover interface ip {lname}")
+            if current.get("key"):
+                clear_cmds.append("no failover key")
+            if current.get("link_interface"):
+                lk = current["link_interface"]
+                clear_cmds.append(f"no failover link {lk['logical_name']} {lk['interface']}")
+            if current.get("lan_interface"):
+                li = current["lan_interface"]
+                clear_cmds.append(
+                    f"no failover lan interface {li['logical_name']} {li['interface']}"
+                )
+            if current.get("lan_unit"):
+                clear_cmds.append(f"no failover lan unit {current['lan_unit']}")
+            if not clear_cmds:
+                return self.empty_plan(self.name)
+            if not check_confirmation(confirmations, self.name, "failover", matched):
+                raise ConfigError(
+                    format_guarded_error(
+                        [],
+                        [
+                            GuardedOperation(
+                                section=self.name,
+                                item="failover",
+                                reason=(
+                                    "Clearing ASA High Availability failover configuration "
+                                    "can cause HA split-brain or failover outage."
+                                ),
+                                commands=tuple(clear_cmds),
+                            )
+                        ],
+                    )
+                )
+            self._unmasked_commands = list(clear_cmds)
+            return SectionPlan(
+                section=self.name,
+                tier=2,
+                changes=[
+                    self.make_change(
+                        action=ChangeAction.DELETE,
+                        section=self.name,
+                        target="failover",
+                        commands=clear_cmds,
+                        before=[],
+                        after=[],
+                        phase="reverse",
+                        risks=[
+                            RiskFlag(
+                                code="FAILOVER_CHANGE",
+                                severity=RiskSeverity.CRITICAL,
+                                message=(
+                                    "Clearing ASA High Availability "
+                                    "failover configuration (confirmed)"
+                                ),
+                                section=self.name,
+                                commands=clear_cmds,
+                            )
+                        ],
+                    )
+                ],
+            )
 
         raw_cmds: list[str] = []
         masked_cmds: list[str] = []
+        disruptive_reasons: list[str] = []
 
         if "lan_unit" in desired and desired["lan_unit"] != current.get("lan_unit"):
             cmd = f"failover lan unit {desired['lan_unit']}"
@@ -203,22 +282,95 @@ class FailoverPlugin(AsaTier2Plugin):
             raw_cmds.append(f"failover key {desired['key']}")
             masked_cmds.append(f"failover key {REDACTED}")
 
+        if (
+            "lan_unit" in desired
+            and current.get("lan_unit")
+            and desired["lan_unit"] != current.get("lan_unit")
+        ):
+            disruptive_reasons.append(
+                f"changing failover lan unit ({current['lan_unit']} -> {desired['lan_unit']})"
+            )
+        if (
+            "lan_interface" in desired
+            and current.get("lan_interface")
+            and desired["lan_interface"] != current.get("lan_interface")
+        ):
+            disruptive_reasons.append("changing failover lan interface")
+        if (
+            "link_interface" in desired
+            and current.get("link_interface")
+            and desired["link_interface"] != current.get("link_interface")
+        ):
+            disruptive_reasons.append("changing failover link interface")
+        if (
+            "key" in desired
+            and current.get("key")
+            and not secrets_match(desired["key"], current.get("key"))
+        ):
+            disruptive_reasons.append("changing active failover key")
+
         if "interface_ips" in desired:
             live_ips: dict[str, dict[str, str]] = current.get("interface_ips") or {}
+            want_lnames: set[str] = set()
             for item in desired.get("interface_ips") or []:
                 lname = item["logical_name"]
+                want_lnames.add(lname)
                 if live_ips.get(lname) != item:
+                    if lname in live_ips:
+                        disruptive_reasons.append(f"modifying failover interface ip {lname}")
                     cmd = (
                         f"failover interface ip {lname} {item['active_ip']} "
                         f"{item['netmask']} standby {item['standby_ip']}"
                     )
                     raw_cmds.append(cmd)
                     masked_cmds.append(cmd)
+            for lname in sorted(live_ips):
+                if lname not in want_lnames:
+                    cmd = f"no failover interface ip {lname}"
+                    item_key = f"interface_ip:{lname}"
+                    if not (
+                        check_confirmation(confirmations, self.name, item_key, matched)
+                        or check_confirmation(confirmations, self.name, "failover", matched)
+                    ):
+                        unconfirmed.append(
+                            GuardedOperation(
+                                section=self.name,
+                                item=item_key,
+                                reason=(
+                                    f"Removing undeclared failover interface ip "
+                                    f"'{lname}' can disrupt HA."
+                                ),
+                                commands=(cmd,),
+                            )
+                        )
+                    else:
+                        raw_cmds.append(cmd)
+                        masked_cmds.append(cmd)
 
         if "enabled" in desired and bool(desired["enabled"]) != bool(current.get("enabled")):
             cmd = "failover" if desired["enabled"] else "no failover"
+            if not desired["enabled"]:
+                disruptive_reasons.append("disabling failover ('no failover')")
             raw_cmds.append(cmd)
             masked_cmds.append(cmd)
+
+        if disruptive_reasons:
+            if not check_confirmation(confirmations, self.name, "failover", matched):
+                unconfirmed.append(
+                    GuardedOperation(
+                        section=self.name,
+                        item="failover",
+                        reason=(
+                            "Service-affecting HA change ("
+                            + "; ".join(disruptive_reasons)
+                            + ") can trigger failover or split-brain."
+                        ),
+                        commands=tuple(masked_cmds),
+                    )
+                )
+
+        if unconfirmed:
+            raise ConfigError(format_guarded_error([], unconfirmed))
 
         if not raw_cmds:
             return self.empty_plan(self.name)

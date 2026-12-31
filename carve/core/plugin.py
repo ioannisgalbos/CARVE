@@ -28,6 +28,8 @@ class ValidationContext:
 
     device: DeviceConfig | None = None
     sections: dict[str, Any] = field(default_factory=dict)
+    confirm_removals: dict[str, set[str]] = field(default_factory=dict)
+    matched_confirmations: set[tuple[str, str]] = field(default_factory=set)
 
 
 @dataclass
@@ -37,6 +39,9 @@ class PlanContext:
     device: DeviceConfig | None = None
     sections: dict[str, Any] = field(default_factory=dict)
     phase: str | None = None
+    active_sections: set[str] | None = None
+    confirm_removals: dict[str, set[str]] = field(default_factory=dict)
+    matched_confirmations: set[tuple[str, str]] = field(default_factory=set)
 
 
 @runtime_checkable
@@ -82,6 +87,11 @@ class BaseSectionPlugin(ABC):
     platform: str = "cisco_asa"
     tier: Literal[0, 1, 2] = 2
     depends_on: tuple[str, ...] = ()
+    field_references: tuple[Any, ...] = ()
+
+    def declared_references(self) -> tuple[Any, ...]:
+        """Return cross-section FieldReference declarations for this plugin."""
+        return self.field_references
 
     @abstractmethod
     def schema(self) -> dict[str, Any]: ...
