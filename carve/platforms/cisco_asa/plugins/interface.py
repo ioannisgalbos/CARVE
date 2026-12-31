@@ -600,7 +600,7 @@ class InterfacePlugin(AsaTier2Plugin):
                     "pim_bsr_border": {"type": "boolean"},
                     "pim_neighbor_filter": {"type": ["string", "null"]},
                     "igmp_enabled": {"type": ["boolean", "null"]},
-                    "igmp_version": {"type": ["integer", "null"], "enum": [1, 2, 3, None]},
+                    "igmp_version": {"type": ["integer", "null"], "enum": [1, 2, None]},
                     "igmp_query_interval": {
                         "type": ["integer", "null"],
                         "minimum": 1,
@@ -1175,20 +1175,26 @@ class InterfacePlugin(AsaTier2Plugin):
                         else:
                             _emit(f" no {cli_kw}")
 
-            # EIGRP per-interface
-            if want["eigrp_hello_interval"] != live.get("eigrp_hello_interval"):
-                if live.get("eigrp_hello_interval") and not want["eigrp_hello_interval"]:
+            # EIGRP per-interface (ASA 9.20 hides default hello=5, hold=15)
+            w_eh = want["eigrp_hello_interval"]
+            l_eh = live.get("eigrp_hello_interval")
+            if l_eh is None and w_eh is not None and w_eh.get("seconds") == 5:
+                l_eh = w_eh
+            if w_eh != l_eh:
+                if live.get("eigrp_hello_interval") and not w_eh:
                     _emit(f" no hello-interval eigrp {live['eigrp_hello_interval']['as_number']}")
-                if want["eigrp_hello_interval"]:
-                    eh = want["eigrp_hello_interval"]
-                    _emit(f" hello-interval eigrp {eh['as_number']} {eh['seconds']}")
+                if w_eh:
+                    _emit(f" hello-interval eigrp {w_eh['as_number']} {w_eh['seconds']}")
 
-            if want["eigrp_hold_time"] != live.get("eigrp_hold_time"):
-                if live.get("eigrp_hold_time") and not want["eigrp_hold_time"]:
+            w_ht = want["eigrp_hold_time"]
+            l_ht = live.get("eigrp_hold_time")
+            if l_ht is None and w_ht is not None and w_ht.get("seconds") == 15:
+                l_ht = w_ht
+            if w_ht != l_ht:
+                if live.get("eigrp_hold_time") and not w_ht:
                     _emit(f" no hold-time eigrp {live['eigrp_hold_time']['as_number']}")
-                if want["eigrp_hold_time"]:
-                    eh = want["eigrp_hold_time"]
-                    _emit(f" hold-time eigrp {eh['as_number']} {eh['seconds']}")
+                if w_ht:
+                    _emit(f" hold-time eigrp {w_ht['as_number']} {w_ht['seconds']}")
 
             if want["eigrp_split_horizon"] != live.get("eigrp_split_horizon"):
                 if want["eigrp_split_horizon"]:
@@ -1244,7 +1250,11 @@ class InterfacePlugin(AsaTier2Plugin):
                 ("pim_join_prune_interval", "pim join-prune-interval"),
                 ("pim_neighbor_filter", "pim neighbor-filter"),
             ):
-                if want[field] != live.get(field):
+                l_val = live.get(field)
+                # ASA 9.20 hides default pim hello-interval 30
+                if field == "pim_hello_interval" and l_val is None and want[field] == 30:
+                    l_val = 30
+                if want[field] != l_val:
                     if want[field] is not None:
                         _emit(f" {cli_kw} {want[field]}")
                     elif live.get(field) is not None:

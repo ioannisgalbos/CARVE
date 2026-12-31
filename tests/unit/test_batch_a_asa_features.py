@@ -329,7 +329,7 @@ def test_multicast_global_and_interface_pim_igmp():
         " ip address 192.0.2.1 255.255.255.0\n"
         " pim dr-priority 10\n"
         " pim hello-interval 30\n"
-        " igmp version 3\n"
+        " igmp version 2\n"
         " igmp join-group 239.1.1.1\n"
     )
     desired_if = [
@@ -341,7 +341,7 @@ def test_multicast_global_and_interface_pim_igmp():
             "netmask": "255.255.255.0",
             "pim_dr_priority": 10,
             "pim_hello_interval": 30,
-            "igmp_version": 3,
+            "igmp_version": 2,
             "igmp_join_groups": ["239.1.1.1"],
         }
     ]
@@ -365,12 +365,12 @@ def test_bfd_global_interface_and_bgp_fall_over():
     assert bfd.validate(desired_bfd, ValidationContext()) == []
     sp_bfd = bfd.plan(desired_bfd, {}, PlanContext())
     assert "bfd-template single-hop BFD_FAST" in sp_bfd.commands()
-    assert " interval both 250 multiplier 3" in sp_bfd.commands()
+    assert " interval min-tx 250 min-rx 250 multiplier 3" in sp_bfd.commands()
     assert "bfd slow-timers 2000" in sp_bfd.commands()
 
     live_bfd = parse_bfd(
         "bfd-template single-hop BFD_FAST\n"
-        " interval both 250 multiplier 3\n"
+        " interval min-tx 250 min-rx 250 multiplier 3\n"
         " echo\n"
         "bfd slow-timers 2000\n"
     )

@@ -106,15 +106,16 @@ def parse_bfd(output: str) -> dict[str, Any]:
 
 def _norm_tmpl(item: dict[str, Any]) -> dict[str, Any]:
     auth = item.get("authentication")
+    both = int(item["interval_both"]) if item.get("interval_both") is not None else None
+    min_tx = int(item["min_tx"]) if item.get("min_tx") is not None else both
+    min_rx = int(item["min_rx"]) if item.get("min_rx") is not None else both
     return {
         "name": str(item["name"]),
         "hop": str(item.get("hop", "single-hop")),
         "microseconds": bool(item.get("microseconds", False)),
-        "interval_both": (
-            int(item["interval_both"]) if item.get("interval_both") is not None else None
-        ),
-        "min_tx": int(item["min_tx"]) if item.get("min_tx") is not None else None,
-        "min_rx": int(item["min_rx"]) if item.get("min_rx") is not None else None,
+        "interval_both": None,
+        "min_tx": min_tx,
+        "min_rx": min_rx,
         "multiplier": int(item["multiplier"]) if item.get("multiplier") is not None else None,
         "echo": bool(item.get("echo", False)),
         "authentication": (
