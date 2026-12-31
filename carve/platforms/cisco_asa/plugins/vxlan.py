@@ -266,10 +266,15 @@ class VxlanPlugin(AsaTier2Plugin):
         changes: list[Change] = []
 
         # 1. Global vxlan port
-        if "port" in desired and desired["port"] != current.get("port"):
-            if desired["port"] is not None:
-                cmd = f"vxlan port {desired['port']}"
-                action = ChangeAction.ADD if current.get("port") is None else ChangeAction.UPDATE
+        # ASA 9.20 hides the default UDP port (4789) from 'show running-config'.
+        default_vxlan_port = 4789
+        live_port = current.get("port")
+        effective_live_port = live_port if live_port is not None else default_vxlan_port
+        if "port" in desired:
+            desired_port = desired["port"]
+            if desired_port is not None and desired_port != effective_live_port:
+                cmd = f"vxlan port {desired_port}"
+                action = ChangeAction.ADD if live_port is None else ChangeAction.UPDATE
                 risks = (
                     [
                         RiskFlag(
@@ -280,7 +285,7 @@ class VxlanPlugin(AsaTier2Plugin):
                             commands=[cmd],
                         )
                     ]
-                    if current.get("port") is not None
+                    if live_port is not None
                     else []
                 )
                 changes.append(
@@ -289,13 +294,13 @@ class VxlanPlugin(AsaTier2Plugin):
                         section=self.name,
                         target="vxlan port",
                         commands=[cmd],
-                        before=[f"vxlan port {current['port']}"] if current.get("port") else [],
+                        before=[f"vxlan port {live_port}"] if live_port else [],
                         after=[cmd],
                         phase="forward",
                         risks=risks,
                     )
                 )
-            elif current.get("port") is not None:
+            elif desired_port is None and live_port not in (None, default_vxlan_port):
                 cmd = "no vxlan port"
                 changes.append(
                     self.make_change(

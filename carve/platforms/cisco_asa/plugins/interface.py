@@ -423,6 +423,9 @@ def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> l
         lines.append(f" vlan {cfg['vlan']}")
     if cfg.get("management_only"):
         lines.append(" management-only")
+    # ASA 9.20 requires bridge-group to be configured before nameif.
+    if cfg.get("bridge_group") is not None:
+        lines.append(f" bridge-group {cfg['bridge_group']}")
     if cfg.get("nameif"):
         lines.append(f" nameif {cfg['nameif']}")
     if cfg.get("security_level") is not None:
@@ -438,8 +441,6 @@ def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> l
         lines.append(ip_line)
     for v6 in cfg.get("ipv6_addresses") or []:
         lines.append(f" ipv6 address {v6}")
-    if cfg.get("bridge_group") is not None:
-        lines.append(f" bridge-group {cfg['bridge_group']}")
     if cfg.get("channel_group"):
         lines.append(f" channel-group {cfg['channel_group']}")
     if cfg.get("lacp_port_priority") is not None:
@@ -537,7 +538,12 @@ def _render_state_lines(cfg: dict[str, Any], *, mask_secrets: bool = False) -> l
         lines.append(f" bfd template {cfg['bfd_template']}")
     if cfg.get("bfd_echo"):
         lines.append(" bfd echo")
-    lines.append(" shutdown" if cfg.get("shutdown") else " no shutdown")
+    # BVI interfaces on Cisco ASA do not support shutdown / no shutdown.
+    if not _is_bvi(cfg["name"]):
+        if cfg.get("shutdown"):
+            lines.append(" shutdown")
+        else:
+            lines.append(" no shutdown")
     return lines
 
 
@@ -1071,6 +1077,14 @@ class InterfacePlugin(AsaTier2Plugin):
                         message=f"BVI interface {name} does not accept nameif or security_level",
                     )
                 )
+            if _is_bvi(name) and item.get("shutdown") is True:
+                issues.append(
+                    ValidationIssue(
+                        section=self.name,
+                        path=f"[{idx}].shutdown",
+                        message=f"BVI interface {name} does not support shutdown on Cisco ASA",
+                    )
+                )
 
             cg = item.get("channel_group")
             if cg is not None and not _CHANNEL_GROUP_RE.match(str(cg)):
@@ -1323,15 +1337,35 @@ class InterfacePlugin(AsaTier2Plugin):
                 elif "management_only" in raw_item:
                     _emit(" no management-only")
 
-            if want["nameif"] != live.get("nameif"):
+            bg_changing = "bridge_group" in raw_item and want["bridge_group"] != live.get(
+                "bridge_group"
+            )
+            nameif_cleared_for_bg = False
+            if bg_changing:
+                # ASA 9.20 rejects changing or removing bridge-group while nameif is set.
+                if live.get("nameif"):
+                    _emit(" no nameif")
+                    nameif_cleared_for_bg = True
+                if want["bridge_group"] is not None:
+                    _emit(f" bridge-group {want['bridge_group']}")
+                elif live.get("bridge_group") is not None:
+                    _emit(f" no bridge-group {live['bridge_group']}")
+
+            if nameif_cleared_for_bg:
                 if want["nameif"]:
                     _emit(f" nameif {want['nameif']}")
-                elif "nameif" in raw_item:
-                    _emit(" no nameif")
+                    if want["security_level"] is not None:
+                        _emit(f" security-level {want['security_level']}")
+            else:
+                if want["nameif"] != live.get("nameif"):
+                    if want["nameif"]:
+                        _emit(f" nameif {want['nameif']}")
+                    elif "nameif" in raw_item:
+                        _emit(" no nameif")
 
-            if want["nameif"] and want["security_level"] != live.get("security_level"):
-                if want["security_level"] is not None:
-                    _emit(f" security-level {want['security_level']}")
+                if want["nameif"] and want["security_level"] != live.get("security_level"):
+                    if want["security_level"] is not None:
+                        _emit(f" security-level {want['security_level']}")
 
             live_ip = (
                 live.get("ip_address"),
@@ -1370,12 +1404,6 @@ class InterfacePlugin(AsaTier2Plugin):
                     _emit(f" ipv6 address {addr}")
                 for addr in sorted(live_v6 - want_v6):
                     _emit(f" no ipv6 address {addr}")
-
-            if "bridge_group" in raw_item and want["bridge_group"] != live.get("bridge_group"):
-                if want["bridge_group"] is not None:
-                    sub_cmds.append(f" bridge-group {want['bridge_group']}")
-                elif live.get("bridge_group") is not None:
-                    sub_cmds.append(f" no bridge-group {live['bridge_group']}")
 
             if "channel_group" in raw_item and want["channel_group"] != live.get("channel_group"):
                 if want["channel_group"]:
@@ -1626,7 +1654,7 @@ class InterfacePlugin(AsaTier2Plugin):
             if want["bfd_echo"] != bool(live.get("bfd_echo")):
                 _emit(" bfd echo" if want["bfd_echo"] else " no bfd echo")
 
-            if want["shutdown"] != bool(live.get("shutdown")):
+            if not _is_bvi(name) and want["shutdown"] != bool(live.get("shutdown")):
                 _emit(" shutdown" if want["shutdown"] else " no shutdown")
 
             if not sub_cmds:

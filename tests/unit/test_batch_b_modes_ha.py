@@ -510,3 +510,111 @@ def test_raw_cli_rejects_lines_owned_by_batch_b_sections():
     msgs = " ".join(i.message for i in issues)
     for section in ("device-mode", "multi-context", "vxlan", "lacp", "cluster"):
         assert section in msgs, f"Expected raw overlap error naming {section!r}"
+
+
+def test_asa920_live_quirks_vxlan_default_port_and_lacp_show_cmd():
+    # Quirk 1: lacp spec uses 'show running-config' so ASAv does not reject 'show running-config lacp'.
+    specs = {s.section: s for s in load_builtin_specs()}
+    assert specs["lacp"].show_command == "show running-config"
+
+    # Quirk 2: ASA 9.20 hides default vxlan port 4789 from 'show running-config'.
+    vxlan_plugin = VxlanPlugin()
+    live_default = parse_vxlan("")
+    assert live_default["port"] is None
+    # Declaring port 4789 when ASA is at default produces 0 drift.
+    plan_default = vxlan_plugin.plan({"port": 4789}, live_default, PlanContext())
+    assert not plan_default.has_changes
+    # Declaring port: None when ASA is at default produces 0 drift.
+    plan_none = vxlan_plugin.plan({"port": None}, live_default, PlanContext())
+    assert not plan_none.has_changes
+    # Changing to non-default port emits 'vxlan port 8472'.
+    plan_custom = vxlan_plugin.plan({"port": 8472}, live_default, PlanContext())
+    assert plan_custom.commands() == ["vxlan port 8472"]
+    # Resetting non-default port back to default emits 'no vxlan port'.
+    live_custom = parse_vxlan("vxlan port 8472\n")
+    plan_reset = vxlan_plugin.plan({"port": None}, live_custom, PlanContext())
+    assert plan_reset.commands() == ["no vxlan port"]
+
+
+def test_asa920_live_quirks_bvi_no_shutdown_and_bridge_group_nameif_order():
+    iface_plugin = InterfacePlugin()
+
+    # Quirk 3: BVI interfaces reject shutdown / no shutdown on ASA 9.20.
+    issues = iface_plugin.validate(
+        [{"name": "BVI1", "ip_address": "192.0.2.10", "netmask": "255.255.255.0", "shutdown": True}],
+        ValidationContext(),
+    )
+    assert any("shutdown" in i.message for i in issues)
+
+    bvi_plan = iface_plugin.plan(
+        [
+            {
+                "name": "BVI1",
+                "description": "Test BVI1",
+                "ip_address": "192.0.2.10",
+                "netmask": "255.255.255.0",
+                "shutdown": False,
+            }
+        ],
+        {},
+        PlanContext(),
+    )
+    bvi_cmds = bvi_plan.commands()
+    assert " no shutdown" not in bvi_cmds
+    assert " shutdown" not in bvi_cmds
+
+    # Quirk 4a: bridge-group must be emitted BEFORE nameif on ASA 9.20.
+    live_clean = parse_interfaces(
+        "interface GigabitEthernet0/2\n shutdown\n no nameif\n no security-level\n no ip address\n"
+    )
+    add_bg = iface_plugin.plan(
+        [
+            {
+                "name": "GigabitEthernet0/2",
+                "nameif": "br-member",
+                "security_level": 50,
+                "bridge_group": 1,
+                "shutdown": False,
+            }
+        ],
+        live_clean,
+        PlanContext(),
+    )
+    cmds = add_bg.commands()
+    assert cmds.index(" bridge-group 1") < cmds.index(" nameif br-member")
+
+    # Quirk 4b: removing or changing bridge-group when nameif is set must emit 'no nameif' first.
+    live_with_bg = parse_interfaces(
+        "interface GigabitEthernet0/2\n bridge-group 1\n nameif br-member\n security-level 50\n"
+    )
+    rem_bg = iface_plugin.plan(
+        [
+            {
+                "name": "GigabitEthernet0/2",
+                "nameif": None,
+                "bridge_group": None,
+                "shutdown": True,
+            }
+        ],
+        live_with_bg,
+        PlanContext(),
+    )
+    rem_cmds = rem_bg.commands()
+    assert rem_cmds.index(" no nameif") < rem_cmds.index(" no bridge-group 1")
+
+    # Changing bridge-group while keeping nameif removes nameif, updates bridge-group, then re-applies nameif.
+    chg_bg = iface_plugin.plan(
+        [
+            {
+                "name": "GigabitEthernet0/2",
+                "nameif": "br-member",
+                "security_level": 50,
+                "bridge_group": 2,
+                "shutdown": False,
+            }
+        ],
+        live_with_bg,
+        PlanContext(),
+    )
+    chg_cmds = chg_bg.commands()
+    assert chg_cmds.index(" no nameif") < chg_cmds.index(" bridge-group 2") < chg_cmds.index(" nameif br-member")
