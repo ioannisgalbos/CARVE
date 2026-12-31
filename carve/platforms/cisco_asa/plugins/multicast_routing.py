@@ -17,6 +17,7 @@ from carve.core.models import (
     ImportedSecret,
     RiskFlag,
     RiskSeverity,
+    SectionApplyResult,
     SectionPlan,
     ValidationIssue,
 )
@@ -291,6 +292,46 @@ class MulticastRoutingPlugin(AsaTier2Plugin):
                     risks=risks,
                 )
             ],
+        )
+
+    def apply(self, plan: SectionPlan, session: SessionProtocol) -> SectionApplyResult:
+        commands = plan.commands()
+        if not commands:
+            return SectionApplyResult(
+                section=plan.section, phase=plan.phase, success=True, commands_sent=[]
+            )
+        try:
+            # ASA 9.20 prints a benign WARNING about explicit zones when enabling
+            # multicast-routing; check for real ERROR/% Invalid lines instead.
+            output = session.send_config(commands, check=False)
+        except Exception as exc:  # noqa: BLE001
+            return SectionApplyResult(
+                section=plan.section,
+                phase=plan.phase,
+                success=False,
+                commands_sent=commands,
+                error=str(exc),
+            )
+        err_lines = [
+            ln.strip()
+            for ln in (output or "").splitlines()
+            if ln.strip().startswith(("ERROR:", "% Invalid", "% Incomplete", "% Ambiguous"))
+        ]
+        if err_lines:
+            return SectionApplyResult(
+                section=plan.section,
+                phase=plan.phase,
+                success=False,
+                commands_sent=commands,
+                output=output,
+                error="; ".join(err_lines),
+            )
+        return SectionApplyResult(
+            section=plan.section,
+            phase=plan.phase,
+            success=True,
+            commands_sent=commands,
+            output=output,
         )
 
     def export_state(

@@ -1275,7 +1275,11 @@ class InterfacePlugin(AsaTier2Plugin):
                 ("igmp_limit", "igmp limit"),
                 ("igmp_access_group", "igmp access-group"),
             ):
-                if want[field] != live.get(field):
+                l_val = live.get(field)
+                # ASA 9.20 hides default igmp version 2
+                if field == "igmp_version" and l_val is None and want[field] == 2:
+                    l_val = 2
+                if want[field] != l_val:
                     if want[field] is not None:
                         _emit(f" {cli_kw} {want[field]}")
                     elif live.get(field) is not None:

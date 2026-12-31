@@ -35,3 +35,4 @@ commands:
         max: 255
       tunneled:
         type: boolean
+        default: false
