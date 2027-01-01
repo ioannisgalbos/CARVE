@@ -1,6 +1,7 @@
 # Configuration Layering & Merging
 
-![CARVE 4-Layer YAML Merge Order & Runtime Secret Redaction](../assets/images/config-layering.svg)
+![CARVE 4-Layer YAML Merge Order & Runtime Secret Redaction](../assets/images/config-layering.svg#only-light)
+![CARVE 4-Layer YAML Merge Order & Runtime Secret Redaction](../assets/images/config-layering-dark.svg#only-dark)
 
 ## Layered config merge order
 
