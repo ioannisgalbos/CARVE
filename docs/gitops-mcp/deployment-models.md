@@ -1,6 +1,7 @@
 # Deployment Models
 
-![End-to-End GitOps, Secrets, CI/CD & Autodocumentation Flow](../assets/images/gitops-secrets-flow.svg)
+![End-to-End GitOps, Secrets, CI/CD & Autodocumentation Flow](../assets/images/gitops-secrets-flow.svg#only-light)
+![End-to-End GitOps, Secrets, CI/CD & Autodocumentation Flow](../assets/images/gitops-secrets-flow-dark.svg#only-dark)
 
 CARVE supports two primary deployment architectures depending on team size, network segmentation, and change-control requirements.
 

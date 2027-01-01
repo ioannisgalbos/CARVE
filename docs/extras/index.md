@@ -2,7 +2,8 @@
 
 CARVE's core engine ships with built-in pluggable secret backends (`env`, `gpg`, `sops`, `vault`) and Draft 2020-12 JSON Schema export (`carve schema`), and pairs cleanly with external CI/CD runners, editors, and post-merge documentation pipelines.
 
-![End-to-End GitOps, Secrets, CI/CD & Autodocumentation Flow](../assets/images/gitops-secrets-flow.svg)
+![End-to-End GitOps, Secrets, CI/CD & Autodocumentation Flow](../assets/images/gitops-secrets-flow.svg#only-light)
+![End-to-End GitOps, Secrets, CI/CD & Autodocumentation Flow](../assets/images/gitops-secrets-flow-dark.svg#only-dark)
 
 ## Scenario Matrix: Which Integration Should You Use?
 

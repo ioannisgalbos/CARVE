@@ -2,7 +2,8 @@
 
 To test the complete GitOps + CI + Deploy Server + MCP workflow locally on a single laptop or Linux workstation, CARVE defines a **5-VM reference lab** that mirrors a segmented production topology.
 
-![CARVE 5-VM Reference Lab Topology and Trust Boundaries](../assets/images/lab-topology.svg)
+![CARVE 5-VM Reference Lab Topology and Trust Boundaries](../assets/images/lab-topology.svg#only-light)
+![CARVE 5-VM Reference Lab Topology and Trust Boundaries](../assets/images/lab-topology-dark.svg#only-dark)
 
 ## Trust Boundaries & Secret Isolation Matrix
 
