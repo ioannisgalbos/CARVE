@@ -56,6 +56,38 @@ carve apply [-c PATH] [-e ENV] [-H HOST]... [-s SECTION]... \
 | `--no-snapshot` | — | Skip the pre-deploy `disk0:` snapshot |
 | `--no-save` | — | Skip post-verify `write memory` |
 | `--log-dir <path>` | — | Write a plain-text, ANSI-free, secret-redacted `deploy_YYYYMMDD_HHMMSS.log` audit file |
+| `--on-error <policy>` | — | Failure policy: `stop-and-rollback` (default), `stop`, or `continue` |
+| `--confirm-timeout <dur>` | — | Commit-confirmed timer (e.g. `10m`, `120s`). Defers `write memory` and spawns a detached watcher that reverts if unconfirmed |
+| `--reload-fallback` | — | Opt-in on-device `reload in` fallback for `--confirm-timeout` (reboots the ASA if SSH is lost; causes an outage) |
+| `--transactional-commit <mode>` | — | ASA `asp rule-engine transactional-commit` mode: `off`, `deploy` (temporary), or `persistent` |
+| `--no-connectivity-check` | — | Skip the post-deploy fresh-SSH connectivity check |
+| `--history-dir <path>` | — | Override local deployment history directory (default: `.carve/deployments`) |
+
+> `carve deploy` is an alias for `carve apply` with the same options.
+
+## `carve confirm`
+
+Confirm a pending commit-confirmed deployment: stops the detached watcher, cancels any armed `reload in`, and runs verified `write memory`.
+
+```bash
+carve confirm [DEPLOYMENT_ID] [-c PATH] [-H HOST] [--no-save] [--history-dir PATH] [--json]
+```
+
+## `carve rollback`
+
+Compute and apply a reverse-delta rollback for a past deployment through CARVE's diff engine (never `copy ... running-config`). Shows the reverse plan first and requires `--yes` to execute.
+
+```bash
+carve rollback DEPLOYMENT_ID [-c PATH] [--dry-run] [--yes] [--no-save] [--history-dir PATH] [--json]
+```
+
+## `carve history`
+
+List local deployment history records stored in `.carve/deployments/`.
+
+```bash
+carve history [-c PATH] [-H HOST] [--limit N] [--history-dir PATH] [--json]
+```
 
 ## `carve verify`
 

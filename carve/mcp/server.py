@@ -144,6 +144,10 @@ class CarveMcpToolkit:
         dry_run: bool = True,
         snapshot: bool = True,
         write_memory: bool = True,
+        on_error: str | None = None,
+        confirm_timeout: str | None = None,
+        reload_fallback: bool | None = None,
+        transactional_commit: str | None = None,
     ) -> list[dict[str, Any]]:
         """Apply a previously reviewed plan file (gated by explicit approval)."""
         if not plan_file:
@@ -162,10 +166,71 @@ class CarveMcpToolkit:
             plan_file=plan_file,
             snapshot=snapshot,
             write_memory=write_memory,
+            on_error=on_error,  # type: ignore[arg-type]
+            confirm_timeout=confirm_timeout,
+            reload_fallback=reload_fallback,
+            transactional_commit=transactional_commit,
         )
         return [
             redact_structure(r.model_dump(mode="json"), engine.secret_values()) for r in results
         ]
+
+    def carve_deployments(
+        self,
+        host: str | None = None,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        """Read-only: list recent local deployment history records."""
+        engine = self._engine()
+        records = engine.list_deployments(host=host, limit=limit)
+        return [
+            redact_structure(r.model_dump(mode="json"), engine.secret_values()) for r in records
+        ]
+
+    def carve_confirm(
+        self,
+        deployment_id: str | None = None,
+        host: str | None = None,
+        write_memory: bool = True,
+    ) -> dict[str, Any]:
+        """Confirm a pending commit-confirmed deployment and save startup-config."""
+        engine = self._engine()
+        res = engine.confirm(
+            deployment_id=deployment_id,
+            host=host,
+            write_memory=write_memory,
+        )
+        return redact_structure(res.model_dump(mode="json"), engine.secret_values())
+
+    def carve_rollback(
+        self,
+        deployment_id: str,
+        approved: bool = False,
+        dry_run: bool = True,
+        write_memory: bool = True,
+    ) -> dict[str, Any]:
+        """Plan or execute a reverse-delta rollback for a past deployment."""
+        if not dry_run and not approved:
+            raise PlanIntegrityError(
+                "Refusing to execute non-dry-run rollback via MCP without approved=True. "
+                "Review the rollback plan first with dry_run=True."
+            )
+        engine = self._engine()
+        record, reverse_plan, rb = engine.rollback(
+            deployment_id,
+            dry_run=dry_run,
+            write_memory=write_memory,
+        )
+        return redact_structure(
+            {
+                "deployment_id": record.id,
+                "host": record.host,
+                "dry_run": dry_run,
+                "plan": reverse_plan.model_dump(mode="json"),
+                "rollback": rb.model_dump(mode="json"),
+            },
+            engine.secret_values(),
+        )
 
 
 def create_mcp_server(
@@ -194,6 +259,9 @@ def create_mcp_server(
     mcp.tool()(toolkit.carve_verify)
     mcp.tool()(toolkit.carve_import)
     mcp.tool()(toolkit.carve_apply)
+    mcp.tool()(toolkit.carve_deployments)
+    mcp.tool()(toolkit.carve_confirm)
+    mcp.tool()(toolkit.carve_rollback)
 
     if gitops is not None:
         gitops_toolkit = CarveGitOpsToolkit(

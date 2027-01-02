@@ -2,6 +2,15 @@
 
 All notable changes to CARVE are summarized below.
 
+
+## [Unreleased]
+
+- **Atomic-style safe deployments & automatic rollback:**
+  - Default `on_error: stop-and-rollback` policy captures pre-deploy section state before apply and reverts automatically via CARVE's own diff engine (never `copy ... running-config`), followed by post-rollback verification and a post-deploy fresh-SSH connectivity check. Also supports `on_error: stop` and `on_error: continue`.
+  - **Commit-confirmed timer** (`carve apply --confirm-timeout 10m`, `carve confirm`) defers `write memory` and spawns a detached watcher process (`start_new_session=True`) that survives terminal loss and auto-reverts on expiry; optional opt-in `--reload-fallback` arms on-device `reload in` for management lockout recovery.
+  - **ASA transactional commit** (`asp rule-engine transactional-commit access-group|nat`) via `deployment.transactional_commit` / `--transactional-commit` in `off`, `deploy` (temporary, restored in `finally`), or `persistent` mode.
+  - **Local deployment history & manual rollback:** `.carve/deployments/`, `carve history`, `carve rollback <id>` (plan-first with `--yes` confirmation), `carve deploy` alias, and MCP tools `carve_deployments`, `carve_confirm`, `carve_rollback`.
+
 ## Unreleased (Post-`v1.0.0` Docs & GitOps Enhancements)
 
 - **ASA logging coverage:** `logging` is now a Tier-2 plugin covering production syslog: hosts over UDP, TCP and TLS (`secure`), `format emblem`, `reference-identity`, `analytics`, per-host timestamps, IPv6, `permit-hostdown`, `device-id`, RFC 5424 timestamps, destinations by level or logging list, logging lists, per-message overrides, rate limits, classes, mail addresses and flash/FTP buffer wrap (FTP password via `{{ secret:<KEY> }}`). Hosts accept optional `name` and `collector` metadata such as `collector: splunk`, which emit no CLI; Splunk collectors get validation warnings. Fixes false drift on hosts stored with `secure` or `format emblem`. A logging list bound to a destination cannot be changed on the ASA, so CARVE unbinds the destinations, changes the list and rebinds them in one change, with a MEDIUM `LOGGING_LIST_REBIND` risk.

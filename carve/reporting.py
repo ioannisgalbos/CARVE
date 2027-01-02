@@ -19,9 +19,12 @@ from carve.core.errors import PlanIntegrityError, SecretError, TransportError
 from carve.core.models import (
     ApplyResult,
     ChangeAction,
+    ConfirmResult,
+    DeploymentRecord,
     ImportResult,
     Plan,
     RiskSeverity,
+    RollbackResult,
     ValidationReport,
     VerifyResult,
 )
@@ -267,8 +270,12 @@ def render_apply(
     """Render an operator-friendly apply/deploy report with verify table and restore footer."""
     mode_tag = "  [DRY RUN]" if result.dry_run else ""
     sub_parts = [f"CARVE v{__version__}"]
+    if result.deployment_id:
+        sub_parts.append(f"id={result.deployment_id}")
     if result.plan_hash:
         sub_parts.append(f"hash={result.plan_hash}")
+    if result.transactional_commit_used:
+        sub_parts.append(f"tx-commit={','.join(result.transactional_commit_used)}")
     _print_header(console, f"{result.host}{mode_tag}", sub="  |  ".join(sub_parts))
 
     console.print("\n[bold]DEPLOY[/bold]")
@@ -305,12 +312,25 @@ def render_apply(
     else:
         console.print("[dim]No section changes to apply.[/dim]")
 
-    if result.verified is not None or result.saved is not None:
+    if (
+        result.connectivity_ok is not None
+        or result.verified is not None
+        or result.saved is not None
+        or result.rollback is not None
+    ):
         console.print("\n[bold]VERIFY[/bold]")
         vtable = _base_table()
         vtable.add_column("Check", style="bold")
         vtable.add_column("Result")
         vtable.add_column("Status", justify="center")
+        if result.connectivity_ok is not None:
+            vtable.add_row(
+                "SSH connectivity",
+                "reachable" if result.connectivity_ok else "unreachable",
+                "[bold green][   OK   ][/bold green]"
+                if result.connectivity_ok
+                else "[bold red][  FAIL  ][/bold red]",
+            )
         if result.verified is not None:
             vtable.add_row(
                 "Post-deploy verify",
@@ -319,14 +339,37 @@ def render_apply(
                 if result.verified
                 else "[bold yellow][ DRIFT  ][/bold yellow]",
             )
-        if result.saved is not None:
+        if result.rollback is not None and result.rollback.attempted:
+            rb = result.rollback
+            rb_msg = (
+                "reverted + verified"
+                if rb.success
+                else ("reverted with drift: " + ", ".join(rb.remaining_drift)
+                      if rb.remaining_drift
+                      else "rollback failed")
+            )
             vtable.add_row(
-                "Write memory",
-                "saved" if result.saved else "not saved",
+                "Auto-rollback",
+                rb_msg,
                 "[bold green][   OK   ][/bold green]"
-                if result.saved
+                if rb.success
                 else "[bold red][  FAIL  ][/bold red]",
             )
+        if result.saved is not None:
+            if result.confirm_pending:
+                vtable.add_row(
+                    "Write memory",
+                    "deferred (commit-confirmed pending)",
+                    "[bold cyan][PENDING ][/bold cyan]",
+                )
+            else:
+                vtable.add_row(
+                    "Write memory",
+                    "saved" if result.saved else "not saved",
+                    "[bold green][   OK   ][/bold green]"
+                    if result.saved
+                    else "[bold red][  FAIL  ][/bold red]",
+                )
         console.print(vtable)
 
     if result.errors:
@@ -366,6 +409,17 @@ def render_apply(
             f"[bold cyan]DRY RUN COMPLETE  |  {escape(result.host)}  |  "
             f"no changes applied[/bold cyan]"
         )
+    elif result.confirm_pending:
+        deadline = result.confirm_deadline or "timeout"
+        fb = "  |  on-device reload fallback ARMED" if result.reload_fallback_armed else ""
+        console.print(
+            f"[bold cyan]COMMIT-CONFIRMED PENDING  |  {escape(result.host)}  |  "
+            f"deadline {escape(deadline)}{fb}[/bold cyan]"
+        )
+        if result.deployment_id:
+            console.print(
+                f"Confirm with: [bold]carve confirm {escape(result.deployment_id)}[/bold]"
+            )
     elif result.verified is True:
         console.print(
             f"[bold green]DEPLOYMENT COMPLETE + VERIFIED  |  {escape(result.host)}[/bold green]"
@@ -637,3 +691,113 @@ def render_error(exc: Exception, console: Console) -> None:
     hint = format_error_hint(exc)
     if hint:
         console.print(f"[cyan]Hint:[/cyan] {escape(hint)}")
+
+
+# ---------------------------------------------- confirm / rollback / history
+def render_confirm(result: ConfirmResult, console: Console) -> None:
+    _print_header(console, f"Confirm {result.deployment_id}", sub=f"host={result.host}")
+    table = _base_table()
+    table.add_column("Step", style="bold")
+    table.add_column("Result")
+    table.add_row("Watcher stopped", "yes" if result.watcher_stopped else "no (not running)")
+    table.add_row("Reload cancelled", "yes" if result.reload_cancelled else "not armed")
+    table.add_row("Write memory", "saved" if result.saved else "skipped")
+    console.print(table)
+    if result.errors:
+        console.print("\n[bold red]ERRORS[/bold red]")
+        for err in result.errors:
+            console.print(f"  [red]- {escape(err)}[/red]")
+    if result.confirmed:
+        console.print(
+            f"[bold green]CONFIRMED  |  {escape(result.deployment_id)}  |  "
+            f"{escape(result.host)}[/bold green]"
+        )
+    else:
+        console.print(
+            f"[bold red]CONFIRM FAILED  |  {escape(result.deployment_id)}[/bold red]"
+        )
+
+
+def render_rollback(
+    record: DeploymentRecord,
+    result: RollbackResult,
+    console: Console,
+    *,
+    dry_run: bool = False,
+) -> None:
+    tag = "  [DRY RUN]" if dry_run else ""
+    _print_header(
+        console,
+        f"Rollback {record.id}{tag}",
+        sub=f"host={record.host}  |  sections={','.join(record.touched_sections)}",
+    )
+    if result.sections:
+        table = _base_table()
+        table.add_column("Section", style="bold")
+        table.add_column("Phase", style="dim")
+        table.add_column("Cmds", justify="right")
+        table.add_column("Status", justify="center")
+        for sr in result.sections:
+            badge = (
+                "[bold cyan][DRY RUN][/bold cyan]"
+                if dry_run
+                else (
+                    "[bold green][   OK   ][/bold green]"
+                    if sr.success
+                    else "[bold red][  FAIL  ][/bold red]"
+                )
+            )
+            table.add_row(escape(sr.section), escape(sr.phase), str(len(sr.commands_sent)), badge)
+        console.print(table)
+    else:
+        console.print("[dim]Device already matches pre-deploy state (no rollback commands).[/dim]")
+    if result.errors:
+        console.print("\n[bold red]ERRORS[/bold red]")
+        for err in result.errors:
+            console.print(f"  [red]- {escape(err)}[/red]")
+    if dry_run:
+        console.print(
+            f"[bold cyan]ROLLBACK PLAN READY  |  {escape(record.id)}  |  "
+            f"re-run with --yes to apply[/bold cyan]"
+        )
+    elif result.success:
+        saved_txt = " + saved" if result.saved else ""
+        console.print(
+            f"[bold green]ROLLBACK COMPLETE + VERIFIED{saved_txt}  |  "
+            f"{escape(record.id)}[/bold green]"
+        )
+    else:
+        console.print(f"[bold red]ROLLBACK FAILED  |  {escape(record.id)}[/bold red]")
+
+
+def render_history(records: list[DeploymentRecord], console: Console) -> None:
+    if not records:
+        console.print("[dim]No deployment history recorded yet.[/dim]")
+        return
+    table = _base_table()
+    table.add_column("Deployment ID", style="bold")
+    table.add_column("Timestamp", style="dim")
+    table.add_column("Host")
+    table.add_column("Status")
+    table.add_column("Delta")
+    table.add_column("Sections")
+    for r in records:
+        s = r.delta_summary
+        delta = f"+{s.add} ~{s.update} -{s.delete}"
+        if r.status in ("succeeded", "confirmed"):
+            st = f"[bold green]{r.status}[/bold green]"
+        elif r.status == "pending_confirm":
+            st = f"[bold cyan]{r.status}[/bold cyan]"
+        elif r.status in ("rolled_back", "reverted"):
+            st = f"[bold yellow]{r.status}[/bold yellow]"
+        else:
+            st = f"[bold red]{r.status}[/bold red]"
+        table.add_row(
+            escape(r.id),
+            escape(r.timestamp),
+            escape(r.host),
+            st,
+            delta,
+            escape(", ".join(r.touched_sections)),
+        )
+    console.print(table)

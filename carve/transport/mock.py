@@ -54,6 +54,8 @@ class MockSession:
         self.startup_config: str | None = None
         self.context = context
         self.current_context: str | None = None
+        self.scheduled_reload: dict[str, Any] | None = None
+        self.reload_history: list[dict[str, Any]] = []
 
     def connect(self) -> None:
         if not self.connected:
@@ -180,6 +182,28 @@ class MockSession:
             self.send_command(f"delete /noconfirm {self.filesystem}/{name}")
             deleted.append(f"{self.filesystem}/{name}")
         return deleted
+
+    def schedule_reload(self, minutes: int, reason: str = "") -> str:
+        if minutes < 1:
+            raise ValueError("reload minutes must be >= 1")
+        entry = {"action": "schedule", "minutes": minutes, "reason": reason}
+        self.scheduled_reload = {"minutes": minutes, "reason": reason}
+        self.reload_history.append(entry)
+        suffix = f" reason {reason}" if reason else ""
+        self.commands.append(f"reload in {minutes} noconfirm{suffix}")
+        return f"Reload scheduled in {minutes} minutes\nReload reason: {reason}"
+
+    def cancel_reload(self) -> str:
+        self.scheduled_reload = None
+        self.reload_history.append({"action": "cancel"})
+        self.commands.append("reload cancel")
+        return "*** --- SHUTDOWN ABORTED ---"
+
+    def show_reload(self) -> str:
+        self.commands.append("show reload")
+        if self.scheduled_reload is None:
+            return "No reload is scheduled."
+        return f"Reload scheduled in {self.scheduled_reload['minutes']} minutes"
 
     def seed_snapshots(self, count: int, start: datetime | None = None) -> list[str]:
         start = start or datetime(2026, 1, 1, 0, 0, 0)
