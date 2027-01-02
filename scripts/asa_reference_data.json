@@ -2231,7 +2231,10 @@
         "Structured `selection` and legacy raw mode (`dap_xml_file` / `dap_xml_content`) are mutually exclusive; `carve validate` rejects mixing them and checks CLI-to-XML record consistency in raw mode.",
         "ASA requires double quotes around `description` and `user-message` values containing spaces; CARVE quotes them automatically.",
         "ASA omits `action continue` from `show running-config dynamic-access-policy-record` because `continue` is the default; CARVE treats it as implicit to prevent false drift.",
-        "`carve import` converts both CLI records and `disk0:/dap.xml` into structured YAML, falling back to `dap_xml_content` with a warning if it encounters unmodelled XML elements."
+        "`carve import` converts both CLI records and `disk0:/dap.xml` into structured YAML, falling back to `dap_xml_content` with a warning if it encounters unmodelled XML elements.",
+        "The DAP record 'webvpn' block (appl-acl, url-list, port-forward, file-browsing, file-entry, http-proxy, url-entry, svc ask, always-on-vpn) is managed with the structured 'records[].webvpn' mapping; see the DAP coverage table in the recipes page.",
+        "ASDM offers match-none for a selection block; CARVE accepts 'match: match-none' alongside match-all and match-any.",
+        "'action quarantine' is shown in the running config and written to dap.xml as <action><value>quarantine</value></action>."
       ],
       "cisco_docs": [
         "dap_cmd",
@@ -3463,8 +3466,8 @@
         "<dapBasicView><dapSelection>"
       ],
       "records[].selection.criteria[].match": [
-        "Whether all or any attributes in this block must match (`match-all` or `match-any`, default `match-all`)",
-        "<dapPolicy><value>match-all|match-any</value></dapPolicy>"
+        "Whether all, any, or none of the attributes must match (match-all, match-any, match-none; default match-all)",
+        "<dapPolicy><value>match-all|match-any|match-none</value></dapPolicy>"
       ],
       "records[].selection.criteria[].attributes": [
         "AAA or endpoint posture attributes (e.g. `aaa.ldap.memberOf`, `aaa.cisco.grouppolicy`, `aaa.cisco.tunnelgroup`, `endpoint.anyconnect.clientversion`)",
@@ -3493,6 +3496,50 @@
       "records[].selection.lua": [
         "Optional Lua expression for `<advancedView><value>` (e.g. `EVAL(...)`)",
         "<advancedView><value>...</value></advancedView>"
+      ],
+      "records[].webvpn": [
+        "Structured DAP 'webvpn' sub-mode block",
+        "webvpn"
+      ],
+      "records[].webvpn.appl_acls": [
+        "Web-type ACLs applied by this record (validated against 'access-list')",
+        "appl-acl <acl>"
+      ],
+      "records[].webvpn.url_list": [
+        "Bookmark lists: 'none: true' or 'values: [<url-list>...]'",
+        "url-list none | url-list value <list>"
+      ],
+      "records[].webvpn.port_forward": [
+        "Port forwarding: mode enable/disable/auto-start plus 'lists'",
+        "port-forward [enable|auto-start <list> | disable]"
+      ],
+      "records[].webvpn.file_browsing": [
+        "CIFS file browsing (enable/disable)",
+        "file-browsing enable|disable"
+      ],
+      "records[].webvpn.file_entry": [
+        "File server entry (enable/disable)",
+        "file-entry enable|disable"
+      ],
+      "records[].webvpn.http_proxy": [
+        "HTTP proxy (enable/disable/auto-start)",
+        "http-proxy enable|disable|auto-start"
+      ],
+      "records[].webvpn.url_entry": [
+        "URL entry on the portal (enable/disable)",
+        "url-entry enable|disable"
+      ],
+      "records[].webvpn.svc_ask": [
+        "Secure Client download prompt: mode enable/none, optional default svc/webvpn",
+        "svc ask enable|none [default svc|webvpn]"
+      ],
+      "records[].webvpn.always_on_vpn": [
+        "Always-on VPN flag (disable/profile-setting)",
+        "always-on-vpn disable|profile-setting"
+      ],
+      "records[].webvpn.attributes": [
+        "Other raw lines inside the DAP webvpn block",
+        "<raw line>"
       ]
     },
     "failover": {
@@ -5167,7 +5214,7 @@
       "title": "Recipe 9: Dynamic Access Policies with structured disk0:/dap.xml",
       "summary": "Authorize remote-access VPN users by LDAP group (`aaa.ldap.memberOf`), Cisco group policy (`aaa.cisco.grouppolicy`), and AnyConnect client version (`EVAL(...)`) in pure YAML. CARVE reconciles both the CLI `dynamic-access-policy-record` blocks and `disk0:/dap.xml` (uploaded via SCP and activated with `dynamic-access-policy-config activate`).",
       "where_to_put": "`config/groups/vpn-edge/dap.yaml` (paired with `access-list` definitions in `config/groups/vpn-edge/access-list.yaml`).",
-      "notes": "Generated `disk0:/dap.xml` contains `<dapRecordList>` with `DfltAccessPolicy` (auto-preserved with `match-all`), `DAP_VPN_ENG` (`<dapPolicy><value>match-all</value></dapPolicy>` + `<type>caseless</type>`), and `DAP_VPN_OPS` (`<dapPolicy><value>match-any</value></dapPolicy>` + `<advancedView>` Lua `EVAL`). Uploaded to `disk0:/dap.xml` via SCP (`ssh scopy enable` required) and activated with `dynamic-access-policy-config activate`.",
+      "notes": "Generated `disk0:/dap.xml` contains `<dapRecordList>` with `DfltAccessPolicy` (auto-preserved with `match-all`), `DAP_VPN_ENG` (`<dapPolicy><value>match-all</value></dapPolicy>` + `<type>caseless</type>`), and `DAP_VPN_OPS` (`<dapPolicy><value>match-any</value></dapPolicy>` + `<advancedView>` Lua `EVAL`). Uploaded to `disk0:/dap.xml` via SCP (`ssh scopy enable` required) and activated with `dynamic-access-policy-config activate`. The 'webvpn' mapping manages the DAP record's webvpn block (clientless functions, web-type ACLs, Secure Client download prompt).",
       "config": {
         "access-list": [
           {
@@ -5215,6 +5262,14 @@
                     ]
                   }
                 ]
+              },
+              "webvpn": {
+                "file_browsing": "enable",
+                "url_entry": "enable",
+                "svc_ask": {
+                  "mode": "enable",
+                  "default": "svc"
+                }
               }
             },
             {

@@ -431,7 +431,7 @@ def test_validation_errors_and_consistency_and_acl_references():
                         "logical_op": "xor",
                         "criteria": [
                             {
-                                "match": "match-none",
+                                "match": "match-some",
                                 "attributes": [
                                     {
                                         "name": "aaa.ldap.memberOf",
