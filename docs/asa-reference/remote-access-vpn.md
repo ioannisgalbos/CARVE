@@ -8,6 +8,7 @@ Client VPN building blocks: local IP pools, AAA servers and LDAP attribute maps,
 
 !!! tip "Task recipes"
     - [Add a remote-access VPN profile](recipes.md#recipe-4-add-a-remote-access-vpn-profile)
+    - [Dynamic Access Policies with structured dap.xml](recipes.md#recipe-9-dynamic-access-policies-with-structured-dap-xml)
 
 ## `ip-local-pool` {#ip-local-pool}
 
@@ -569,31 +570,42 @@ exit
 
 **Tier:** Tier 2 (Specialized Plugin)
 
-**Purpose:** Manages Dynamic Access Policy (DAP) records and optional `disk0:/dap.xml` deployment for posture- and attribute-based VPN authorization.
+**Purpose:** Manages Dynamic Access Policy (DAP) CLI records (`dynamic-access-policy-record`) and structured `disk0:/dap.xml` selection criteria (AAA attributes such as `aaa.ldap.memberOf` and `aaa.cisco.grouppolicy`, endpoint posture attributes, and optional Lua `EVAL` expressions) in pure YAML.
 
 ### Where it goes
 
 - **Top-level YAML key:** `dap:`
 - **Typical layer:** `config/groups/vpn-edge/`.
-- **Placement & relationships:** Top-level `dap:` mapping. Applied after `access-list`, `group-policy`, and `tunnel-group`.
+- **Placement & relationships:** Top-level `dap:` mapping. Applied after `access-list`, `group-policy`, and `tunnel-group`. Selection criteria live in `disk0:/dap.xml` on ASA flash and are uploaded via SCP followed by `dynamic-access-policy-config activate`.
 
 ### Fields
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `prune_unmanaged` | boolean | No | `True` | Configuration field `prune_unmanaged` | — |
-| `ignore` | list[string] | No | — | Configuration field `ignore` | — |
-| `dap_xml_file` | string | No | — | Local path to `dap.xml` to SCP to `disk0:/dap.xml` | `SCP -> disk0:/dap.xml` |
-| `dap_xml_content` | string | No | — | Inline XML content for `disk0:/dap.xml` | `SCP -> disk0:/dap.xml` |
-| `records` | list[object] | No | — | CLI Dynamic Access Policy records | `dynamic-access-policy-record <name>` |
-| `records[].name` | string | Yes | — | DAP record name | `dynamic-access-policy-record <name>` |
+| `prune_unmanaged` | boolean | No | `True` | Remove undeclared live DAP records from both CLI and `disk0:/dap.xml` (default `true`; `DfltAccessPolicy` is never pruned) | `no dynamic-access-policy-record <name>` |
+| `ignore` | list[string] | No | — | List of glob/prefix patterns for unmanaged DAP records to leave untouched in CLI and `disk0:/dap.xml` | — |
+| `dap_xml_file` | string | No | — | Legacy raw mode: local path to `dap.xml` to SCP to `disk0:/dap.xml` (mutually exclusive with `records[].selection`) | `SCP -> disk0:/dap.xml` |
+| `dap_xml_content` | string | No | — | Legacy raw mode: inline XML content for `disk0:/dap.xml` (mutually exclusive with `records[].selection`) | `SCP -> disk0:/dap.xml` |
+| `records` | list[object] | No | — | Dynamic Access Policy records (CLI attributes + optional structured `dap.xml` selection criteria) | `dynamic-access-policy-record <name>` |
+| `records[].name` | string | Yes | — | DAP record name (matches `<dapName><value>` in `disk0:/dap.xml`) | `dynamic-access-policy-record <name>` |
 | `records[].state` | string (`present`, `absent`) | No | — | `present` or `absent` | `no dynamic-access-policy-record <name>` |
-| `records[].description` | string | No | — | Record description | `description <text>` |
-| `records[].priority` | integer | No | — | Evaluation priority | `priority <n>` |
-| `records[].action` | string (`continue`, `terminate`, `quarantine`) | No | — | Action (`continue`, `terminate`, `quarantine`) | `action <action>` |
-| `records[].user_message` | string | No | — | Message displayed to connecting VPN user | `user-message <text>` |
-| `records[].network_acls` | list[string] | No | — | Network ACLs applied by this record | `network-acl <acl>` |
-| `records[].attributes` | list[string] | No | — | Additional DAP subcommands | `<raw line>` |
+| `records[].description` | string | No | — | Record description (automatically double-quoted for ASA CLI) | `description "<text>"` |
+| `records[].priority` | integer | No | — | Evaluation priority (higher values take precedence) | `priority <n>` |
+| `records[].action` | string (`continue`, `terminate`, `quarantine`) | No | — | Action (`continue`, `terminate`, `quarantine`; `continue` is ASA's implicit CLI default) | `action <action>` |
+| `records[].user_message` | string | No | — | Message displayed to connecting VPN user (automatically double-quoted for ASA CLI) | `user-message "<text>"` |
+| `records[].network_acls` | list[string] | No | — | Network ACLs applied by this record (validated against the `access-list` section) | `network-acl <acl>` |
+| `records[].attributes` | list[string] | No | — | Additional raw DAP CLI subcommands (for example `webvpn ...`) | `<raw line>` |
+| `records[].selection` | object | No | — | Structured `disk0:/dap.xml` selection criteria for this record (mutually exclusive with `dap_xml_file`/`dap_xml_content`) | `disk0:/dap.xml <dapRecord>` |
+| `records[].selection.logical_op` | string (`and`, `or`) | No | `'and'` | Logical relation between basic criteria and advanced Lua view (`and` or `or`, default `and`) | `<dapViewsRelation><value>and\|or</value></dapViewsRelation>` |
+| `records[].selection.criteria` | list[object] | No | — | Basic view selection blocks rendered under `<dapBasicView><dapSelection>` (defaults to `match-all` if omitted) | `<dapBasicView><dapSelection>` |
+| `records[].selection.criteria[].match` | string (`match-all`, `match-any`) | No | `'match-all'` | Whether all or any attributes in this block must match (`match-all` or `match-any`, default `match-all`) | `<dapPolicy><value>match-all\|match-any</value></dapPolicy>` |
+| `records[].selection.criteria[].attributes` | list[object] | No | — | AAA or endpoint posture attributes (e.g. `aaa.ldap.memberOf`, `aaa.cisco.grouppolicy`, `aaa.cisco.tunnelgroup`, `endpoint.anyconnect.clientversion`) | `<attr>` |
+| `records[].selection.criteria[].attributes[].name` | string | Yes | — | Cisco ASA DAP attribute name (e.g. `aaa.ldap.memberOf`, `aaa.cisco.grouppolicy`) | `<name>...</name>` |
+| `records[].selection.criteria[].attributes[].value` | string | Yes | — | Value to compare the attribute against (XML-escaped automatically) | `<value>...</value>` |
+| `records[].selection.criteria[].attributes[].operator` | string (`EQ`, `NE`, `LT`, `LE`, `GT`, `GE`) | No | `'EQ'` | Comparison operator (`EQ`, `NE`, `LT`, `LE`, `GT`, `GE`; default `EQ`) | `<operation>EQ</operation>` |
+| `records[].selection.criteria[].attributes[].type` | string (``, `string`, `caseless`, `integer`, `hex`, `version`) | No | — | Explicit comparison type (`string`, `caseless`, `integer`, `hex`, `version`, or empty string; mutually exclusive with `caseless`) | `<type>...</type>` |
+| `records[].selection.criteria[].attributes[].caseless` | boolean | No | — | Shorthand boolean: `true` emits `<type>caseless</type>` (mutually exclusive with `type`) | `<type>caseless</type>` |
+| `records[].selection.lua` | string | No | — | Optional Lua expression for `<advancedView><value>` (e.g. `EVAL(...)`) | `<advancedView><value>...</value></advancedView>` |
 
 ### Minimal example
 
@@ -610,35 +622,57 @@ dap:
 ```yaml
 dap:
   records:
-  - name: DAP_CORP_STANDARD
-    description: Standard corporate access
+  - name: DAP_VPN_ENGINEERS
+    description: Engineering VPN access
     priority: 10
     action: continue
-    user_message: Welcome to Corporate VPN.
+    user_message: Welcome to Engineering VPN.
     network_acls:
-    - ACL_VPN_CORP
+    - ACL_VPN_ENG
+    selection:
+      logical_op: and
+      criteria:
+      - match: match-all
+        attributes:
+        - name: aaa.ldap.memberOf
+          value: CN=VPN-Engineers,OU=Groups,DC=example,DC=com
+          operator: EQ
+          caseless: true
+        - name: aaa.cisco.grouppolicy
+          value: GP_CORP_VPN
+          operator: EQ
+      lua: EVAL(endpoint.anyconnect.clientversion, "GE", "5.1.0", "version")
 ```
 
 ### Generated ASA CLI (from typical example)
 
 ```text
-dynamic-access-policy-record DAP_CORP_STANDARD
- description Standard corporate access
+! DAP DAP_VPN_ENGINEERS: add record (logical_op=and, criteria[0]: match-all, 2 attr(s), lua, action=continue)
+! DAP DAP_VPN_ENGINEERS: criteria[0] add attr aaa.ldap.memberOf EQ CN=VPN-Engineers,OU=Groups,DC=example,DC=com (caseless)
+! DAP DAP_VPN_ENGINEERS: criteria[0] add attr aaa.cisco.grouppolicy EQ GP_CORP_VPN
+! DAP DfltAccessPolicy: add record (logical_op=and, criteria: match-all (default))
+! scp dap.xml -> disk0:/dap.xml (sha256:e01a5e25c4ce)
+dynamic-access-policy-config activate
+dynamic-access-policy-record DAP_VPN_ENGINEERS
+ description "Engineering VPN access"
  priority 10
- action continue
- user-message Welcome to Corporate VPN.
- network-acl ACL_VPN_CORP
+ user-message "Welcome to Engineering VPN."
+ network-acl ACL_VPN_ENG
 exit
 ```
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Authoritative by default for `dynamic-access-policy-record` blocks: undeclared live records are planned for removal (`no dynamic-access-policy-record <name>`). Built-in `DfltAccessPolicy` is never pruned. Opt out with `prune_unmanaged: false` or `ignore: [...]`.
-- **Risk flags:** Raises **`REMOVAL` (medium)** when deleting records and **`SCP_TRANSFER` (medium)** when uploading `dap_xml_file`.
+- **Removal:** Authoritative by default for both CLI `dynamic-access-policy-record` blocks and `disk0:/dap.xml` records: undeclared live records are removed from both places (`no dynamic-access-policy-record <name>` and regenerated `disk0:/dap.xml`). Built-in `DfltAccessPolicy` is always preserved. Opt out with `prune_unmanaged: false` or `ignore: [...]`.
+- **Risk flags:** Raises **`REMOVAL` (medium/high)** when deleting records and **`SCP_TRANSFER` (low)** when uploading `disk0:/dap.xml` and running `dynamic-access-policy-config activate`.
 
 ### ASA quirks & gotchas
 
-- DAP matching criteria are stored by the ASA in `disk0:/dap.xml`; use `dap_xml_file` or `dap_xml_content` when managing selection rules alongside CLI records.
+- DAP selection criteria live only in `disk0:/dap.xml` (not in running-config). CARVE generates deterministic, XML-escaped `dap.xml` from per-record `selection` blocks, diffs it record by record in `plan`, uploads via SCP (`ssh scopy enable` required), and activates it with exec-mode `dynamic-access-policy-config activate`.
+- Structured `selection` and legacy raw mode (`dap_xml_file` / `dap_xml_content`) are mutually exclusive; `carve validate` rejects mixing them and checks CLI-to-XML record consistency in raw mode.
+- ASA requires double quotes around `description` and `user-message` values containing spaces; CARVE quotes them automatically.
+- ASA omits `action continue` from `show running-config dynamic-access-policy-record` because `continue` is the default; CARVE treats it as implicit to prevent false drift.
+- `carve import` converts both CLI records and `disk0:/dap.xml` into structured YAML, falling back to `dap_xml_content` with a warning if it encounters unmodelled XML elements.
 
 ### Related sections & dependencies
 
@@ -648,6 +682,7 @@ exit
 ### Official Cisco documentation
 
 - [ASA CLI Command Reference: dynamic-access-policy-record](https://www.cisco.com/c/en/us/td/docs/security/asa/asa-cli-reference/A-H/asa-command-ref-A-H/m_dn-dz.html#wp2509344029)
+- [ASDM 7.22 VPN Configuration Guide: Dynamic Access Policies](https://www.cisco.com/c/en/us/td/docs/security/asa/asa922/asdm722/vpn/asdm-722-vpn-config/vpn-asdm-dap.html)
 
 ---
 
