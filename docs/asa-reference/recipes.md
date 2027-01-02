@@ -738,3 +738,52 @@ exit
 ```
 
 ---
+
+## Recipe 10: Manage AnyConnect client profiles and images {#recipe-10-anyconnect-client-profile-and-image-files}
+
+Upload an AnyConnect / Secure Client XML profile and client image to the root of `disk0:`, register them under `webvpn`, and bind the profile to a group policy. CARVE validates the profile XML offline and re-uploads a file when its SHA-512 differs from the device copy.
+
+**Where to put it:** `config/groups/vpn-edge/webvpn.yaml`, with the profile XML stored next to the config repo (for example `files/example-profile.xml`).
+
+**Sections used (in DAG apply order):** [`group-policy`](remote-access-vpn.md#group-policy), [`webvpn`](remote-access-vpn.md#webvpn)
+
+### Complete YAML
+
+```yaml
+webvpn:
+  enable_interfaces:
+  - outside
+  anyconnect_enable: true
+  anyconnect_images:
+  - path: disk0:/anyconnect-win.pkg
+    order: 1
+  anyconnect_profiles:
+  - name: ExampleProfile
+    path: disk0:/example-profile.xml
+group-policy:
+- name: GP_VPN_USERS
+  type: internal
+  webvpn:
+  - anyconnect profiles value ExampleProfile type user
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: group-policy ---
+group-policy GP_VPN_USERS internal
+group-policy GP_VPN_USERS attributes
+ webvpn
+  anyconnect profiles value ExampleProfile type user
+  exit
+exit
+! --- section: webvpn ---
+webvpn
+ enable outside
+ anyconnect image disk0:/anyconnect-win.pkg 1
+ anyconnect profiles ExampleProfile disk0:/example-profile.xml
+ anyconnect enable
+exit
+```
+
+---

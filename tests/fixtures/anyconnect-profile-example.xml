@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AnyConnectProfile xmlns="http://schemas.xmlsoap.org/encoding/">
+  <ServerList>
+    <HostEntry>
+      <HostName>Example VPN</HostName>
+      <HostAddress>vpn.example.com</HostAddress>
+    </HostEntry>
+  </ServerList>
+</AnyConnectProfile>
