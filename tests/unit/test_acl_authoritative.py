@@ -121,7 +121,7 @@ def test_entry_level_drift_authoritative_ordered_and_unordered():
     ]
     sp = plugin.plan(desired, live, PlanContext())
     cmds = sp.commands()
-    assert "no access-list ORD extended permit tcp any any eq ssh" in cmds
+    assert "no access-list ORD line 2 extended permit tcp any any eq ssh" in cmds
     assert "no access-list UNORD standard permit 198.51.100.0 255.255.255.0" in cmds
 
 

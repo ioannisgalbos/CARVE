@@ -634,40 +634,35 @@ def parse_access_groups(output: str) -> list[dict[str, Any]]:
     return bindings
 
 
-def _is_subsequence(small: list[str], big: list[str]) -> bool:
-    it = iter(big)
-    return all(item in it for item in small)
-
-
-def _lis_indices(seq: list[int]) -> set[int]:
-    """Return the set of values in a longest strictly increasing subsequence."""
-    if not seq:
-        return set()
-    tails: list[int] = []
-    tail_idx: list[int] = []
-    prev = [-1] * len(seq)
-    for i, val in enumerate(seq):
-        lo, hi = 0, len(tails)
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if tails[mid] < val:
-                lo = mid + 1
+def _lcs_pairs(live: list[str], want: list[str]) -> tuple[list[int], list[int]]:
+    """Match occurrences of a longest common subsequence, preserving duplicates."""
+    n, m = len(live), len(want)
+    dp = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            if live[i] == want[j]:
+                dp[i][j] = 1 + dp[i + 1][j + 1]
             else:
-                hi = mid
-        if lo == len(tails):
-            tails.append(val)
-            tail_idx.append(i)
+                dp[i][j] = max(dp[i + 1][j], dp[i][j + 1])
+    li: list[int] = []
+    wj: list[int] = []
+    i = j = 0
+    while i < n and j < m:
+        if live[i] == want[j]:
+            li.append(i)
+            wj.append(j)
+            i += 1
+            j += 1
+        elif dp[i + 1][j] >= dp[i][j + 1]:
+            i += 1
         else:
-            tails[lo] = val
-            tail_idx[lo] = i
-        if lo > 0:
-            prev[i] = tail_idx[lo - 1]
-    keep: set[int] = set()
-    k = tail_idx[-1]
-    while k != -1:
-        keep.add(seq[k])
-        k = prev[k]
-    return keep
+            j += 1
+    return li, wj
+
+
+def _is_reorder(removed: list[str], inserted: list[str]) -> bool:
+    """True when an entry kept on both sides is moved rather than only added or removed."""
+    return bool(set(removed) & set(inserted))
 
 
 class AccessListPlugin(AsaTier2Plugin):
@@ -1151,91 +1146,59 @@ class AccessListPlugin(AsaTier2Plugin):
                 )
             ]
 
-        # Pure deletions (order preserved)
-        if _is_subsequence(want, live):
-            want_counts: dict[str, int] = {}
-            for e in want:
-                want_counts[e] = want_counts.get(e, 0) + 1
-            to_del: list[str] = []
-            for e in live:
-                if want_counts.get(e, 0) > 0:
-                    want_counts[e] -= 1
-                else:
-                    to_del.append(e)
-            cmds = [f"no access-list {name} {e}" for e in to_del]
-            return [
-                self.make_change(
-                    action=ChangeAction.DELETE,
-                    section=self.name,
-                    target=f"access-list {name}",
-                    commands=cmds,
-                    before=before_lines,
-                    after=after_lines,
-                    phase="reverse",
-                    risks=[
-                        RiskFlag(
-                            code="REMOVAL",
-                            severity=RiskSeverity.MEDIUM,
-                            message=(
-                                f"Removing {len(to_del)} ACE(s) from "
-                                f"ordered access-list {name}"
-                            ),
-                            section=self.name,
-                            commands=cmds,
-                        )
-                    ],
-                )
-            ]
+        # Keep a longest common subsequence of occurrences so duplicate remarks are
+        # matched by position. The ASA removes the first textual match for
+        # "no access-list <name> <entry>", so every removal names its line number.
+        kept_live, kept_want = _lcs_pairs(live, want)
+        kept_live_set = set(kept_live)
+        kept_want_set = set(kept_want)
 
-        # Pure insertions at specific line numbers (no deletions or reorder)
-        if _is_subsequence(live, want):
-            cmds: list[str] = []
-            live_idx = 0
-            for pos, entry in enumerate(want, start=1):
-                if live_idx < len(live) and live[live_idx] == entry:
-                    live_idx += 1
-                else:
-                    cmds.append(f"access-list {name} line {pos} {entry}")
-            return [
-                self.make_change(
-                    action=ChangeAction.UPDATE,
-                    section=self.name,
-                    target=f"access-list {name}",
-                    commands=cmds,
-                    before=before_lines,
-                    after=after_lines,
-                    phase="forward",
-                )
-            ]
+        removals = [i for i in range(len(live)) if i not in kept_live_set]
+        insertions = [j for j in range(len(want)) if j not in kept_want_set]
 
-        # Mixed edits or reordering: remove stale & out-of-order entries, then insert
-        # at exact 1-based line numbers without issuing 'clear configure access-list'.
-        want_pos = {e: idx for idx, e in enumerate(want)}
-        common_live_positions = [want_pos[e] for e in live if e in want_pos]
-        kept_positions = _lis_indices(common_live_positions)
-        reordered = len(kept_positions) < len(common_live_positions)
+        cmds: list[str] = []
+        # Delete from the bottom so earlier line numbers stay valid.
+        for i in sorted(removals, reverse=True):
+            cmds.append(f"no access-list {name} line {i + 1} {live[i]}")
+        for j in insertions:
+            cmds.append(f"access-list {name} line {j + 1} {want[j]}")
 
-        kept_entries: set[str] = {want[p] for p in kept_positions}
-        cmds = []
-        for e in live:
-            if e not in kept_entries:
-                cmds.append(f"no access-list {name} {e}")
-        for pos, entry in enumerate(want, start=1):
-            if entry not in kept_entries:
-                cmds.append(f"access-list {name} line {pos} {entry}")
-
-        action = ChangeAction.REORDER if reordered else ChangeAction.UPDATE
-        risks: list[RiskFlag] = []
-        if reordered:
-            risks.append(
+        if not insertions and removals:
+            action = ChangeAction.DELETE
+            phase = "reverse"
+            risks = [
                 RiskFlag(
-                    code="ACL_REORDER",
-                    severity=RiskSeverity.HIGH,
-                    message=f"Reordering ACEs in access-list {name}",
+                    code="REMOVAL",
+                    severity=RiskSeverity.MEDIUM,
+                    message=(
+                        f"Removing {len(removals)} ACE(s) from "
+                        f"ordered access-list {name}"
+                    ),
                     section=self.name,
                     commands=cmds,
                 )
+            ]
+        elif insertions and not removals:
+            action = ChangeAction.UPDATE
+            phase = "forward"
+            risks = []
+        else:
+            reordered = _is_reorder(
+                [live[i] for i in removals], [want[j] for j in insertions]
             )
+            action = ChangeAction.REORDER if reordered else ChangeAction.UPDATE
+            phase = "forward"
+            risks = []
+            if reordered:
+                risks.append(
+                    RiskFlag(
+                        code="ACL_REORDER",
+                        severity=RiskSeverity.HIGH,
+                        message=f"Reordering ACEs in access-list {name}",
+                        section=self.name,
+                        commands=cmds,
+                    )
+                )
         return [
             self.make_change(
                 action=action,
@@ -1244,7 +1207,7 @@ class AccessListPlugin(AsaTier2Plugin):
                 commands=cmds,
                 before=before_lines,
                 after=after_lines,
-                phase="forward",
+                phase=phase,
                 risks=risks,
             )
         ]
