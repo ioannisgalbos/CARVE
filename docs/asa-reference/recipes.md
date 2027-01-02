@@ -54,7 +54,9 @@ logging:
   timestamp: true
   buffered: informational
   hosts:
-  - interface: management
+  - name: splunk-hf-01
+    collector: splunk
+    interface: management
     address: 192.0.2.40
     transport: udp/514
 aaa:
@@ -81,10 +83,10 @@ dns server-group DefaultDNS
 hostname fw-edge-01
 domain-name example.net
 ! --- section: logging ---
+logging buffered informational
 logging enable
 logging timestamp
-logging buffered informational
-logging host management 192.0.2.40 udp/514
+logging host management 192.0.2.40
 ! --- section: ntp ---
 ntp server 192.0.2.20 source management prefer
 ! --- section: ssh ---
@@ -784,6 +786,209 @@ webvpn
  anyconnect profiles ExampleProfile disk0:/example-profile.xml
  anyconnect enable
 exit
+```
+
+---
+
+## Recipe 11: Splunk over UDP 514 {#recipe-11-splunk-over-udp-514}
+
+Send standard ASA syslog to a Splunk heavy forwarder or syslog input over UDP 514, with timestamps and a device ID so Splunk can identify the firewall.
+
+**Where to put it:** `config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.
+
+**Sections used (in DAG apply order):** [`logging`](management-access.md#logging)
+
+### Complete YAML
+
+```yaml
+logging:
+  enable: true
+  timestamp: true
+  device_id:
+    type: hostname
+  trap: informational
+  hosts:
+  - name: splunk-hf-01
+    collector: splunk
+    interface: management
+    address: 192.0.2.40
+    protocol: udp
+    port: 514
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: logging ---
+logging trap informational
+logging enable
+logging timestamp
+logging device-id hostname
+logging host management 192.0.2.40
+```
+
+---
+
+## Recipe 12: Splunk over TLS {#recipe-12-splunk-over-tls}
+
+Send syslog to Splunk (or another SIEM) over TLS on TCP 6514 with `secure`, and set `permit_hostdown` so the ASA does not block traffic if the collector is down.
+
+**Where to put it:** `config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.
+
+**Sections used (in DAG apply order):** [`logging`](management-access.md#logging)
+
+### Complete YAML
+
+```yaml
+logging:
+  enable: true
+  timestamp: rfc5424
+  device_id:
+    type: hostname
+  permit_hostdown: true
+  trap: informational
+  hosts:
+  - name: splunk-hf-01
+    collector: splunk
+    interface: management
+    address: 192.0.2.40
+    protocol: tcp
+    port: 6514
+    secure: true
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: logging ---
+logging trap informational
+logging enable
+logging permit-hostdown
+logging timestamp rfc5424
+logging device-id hostname
+logging host management 192.0.2.40 6/6514 secure
+```
+
+---
+
+## Recipe 13: Two collectors with a filtered list for a SIEM vs all for an archive {#recipe-13-two-collectors-filtered-siem-and-archive}
+
+Define a filtered logging list for the SIEM and send it to the collectors. Note that logging trap is global: every syslog host receives the same set of messages, so the ASA cannot send a filtered list to one collector and everything to another. Use the list when both collectors should get the filtered set, and keep the full stream in the local buffer or on the SIEM side otherwise. ASA quirk: a named `logging list` cannot be changed while a destination uses it (`Can not modify logging list <name> while in use`). When you edit a list bound to `logging trap`, CARVE unbinds the destination, applies the list changes and rebinds it in the same change, and flags a MEDIUM `LOGGING_LIST_REBIND` risk because syslog to that destination pauses briefly.
+
+**Where to put it:** `config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.
+
+**Sections used (in DAG apply order):** [`logging`](management-access.md#logging)
+
+### Complete YAML
+
+```yaml
+logging:
+  enable: true
+  timestamp: rfc5424
+  device_id:
+    type: ipaddress
+    interface: management
+  permit_hostdown: true
+  trap: SIEM
+  lists:
+  - name: SIEM
+    level: notifications
+    messages:
+    - 302013-302018
+    - 106100
+    classes:
+    - class: auth
+      level: informational
+  hosts:
+  - name: splunk-hf-01
+    collector: splunk
+    interface: management
+    address: 192.0.2.40
+    protocol: tcp
+    port: 6514
+    secure: true
+  - name: archive-syslog
+    collector: rsyslog
+    interface: management
+    address: 192.0.2.41
+    protocol: udp
+    port: 514
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: logging ---
+logging list SIEM level notifications
+logging list SIEM level informational class auth
+logging list SIEM message 302013-302018
+logging list SIEM message 106100
+logging trap SIEM
+logging enable
+logging permit-hostdown
+logging timestamp rfc5424
+logging device-id ipaddress management
+logging host management 192.0.2.40 6/6514 secure
+logging host management 192.0.2.41
+```
+
+---
+
+## Recipe 14: Silence noisy messages and raise others {#recipe-14-silence-noisy-messages-and-raise-others}
+
+Disable noisy syslog messages, change the severity of others, and rate-limit chatty messages.
+
+**Where to put it:** `config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.
+
+**Sections used (in DAG apply order):** [`logging`](management-access.md#logging)
+
+### Complete YAML
+
+```yaml
+logging:
+  enable: true
+  timestamp: true
+  messages:
+    ignore:
+    - '325007'
+    entries:
+    - id: 111008
+      enabled: false
+    - id: 111009
+      enabled: false
+    - id: 302014
+      level: debugging
+    - id: 106023
+      level: errors
+  rate_limits:
+  - limit: 10
+    interval: 60
+    level: informational
+  - limit: 5
+    interval: 1
+    message: 106100
+  hosts:
+  - name: splunk-hf-01
+    collector: splunk
+    interface: management
+    address: 192.0.2.40
+    protocol: udp
+    port: 514
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: logging ---
+logging enable
+logging timestamp
+logging host management 192.0.2.40
+no logging message 111008
+no logging message 111009
+logging message 302014 level debugging
+logging message 106023 level errors
+logging rate-limit 10 60 level informational
+logging rate-limit 5 1 message 106100
 ```
 
 ---

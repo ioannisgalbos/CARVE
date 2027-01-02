@@ -349,13 +349,13 @@ route-map RM_STATIC_TO_OSPF permit 10
 | `networks` | list[object] | No | — | Network statements assigning interfaces to OSPF areas | `network <prefix> <netmask> area <area>` |
 | `networks[].prefix` | string | Yes | — | Network address | `network <prefix> <netmask> area <area>` |
 | `networks[].netmask` | string | Yes | — | Subnet mask (ASA uses standard netmask, not wildcard) | `network <prefix> <netmask> area <area>` |
-| `networks[].area` | integer | string | Yes | — | OSPF area ID (integer or dotted IP) | `network <prefix> <netmask> area <area>` |
+| `networks[].area` | integer \| string | Yes | — | OSPF area ID (integer or dotted IP) | `network <prefix> <netmask> area <area>` |
 | `default_information_originate` | boolean | No | — | Advertise a default route into OSPF | `default-information originate [always] [route-map <rm>]` |
 | `default_information_always` | boolean | No | — | Advertise default route even without a local default route | `default-information originate always` |
 | `default_information_route_map` | string | No | — | Route-map gating default route origination | `default-information originate route-map <rm>` |
 | `log_adj_changes` | boolean | No | — | Log OSPF neighbor adjacency state changes | `log-adj-changes` |
 | `areas` | list[object] | No | — | Per-area authentication settings | `area <area> authentication [message-digest]` |
-| `areas[].area` | integer | string | Yes | — | OSPF area ID | `area <area> ...` |
+| `areas[].area` | integer \| string | Yes | — | OSPF area ID | `area <area> ...` |
 | `areas[].authentication` | string (`message-digest`, `simple`) | No | — | `message-digest` or `simple` | `area <area> authentication [message-digest]` |
 | `redistribute` | list[object] | No | — | Redistributed routing protocols into OSPF | `redistribute <proto> [subnets] [metric <n>] [metric-type <1\|2>] [route-map <rm>]` |
 | `redistribute[].protocol` | string | Yes | — | Source protocol (`connected`, `static`, `bgp <asn>`) | `redistribute <protocol> ...` |

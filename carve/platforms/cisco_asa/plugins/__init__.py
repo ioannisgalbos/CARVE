@@ -18,6 +18,7 @@ from carve.platforms.cisco_asa.plugins.device_mode import DeviceModePlugin
 from carve.platforms.cisco_asa.plugins.failover import FailoverPlugin
 from carve.platforms.cisco_asa.plugins.group_policy import GroupPolicyPlugin
 from carve.platforms.cisco_asa.plugins.interface import InterfacePlugin
+from carve.platforms.cisco_asa.plugins.logging import LoggingPlugin
 from carve.platforms.cisco_asa.plugins.multi_context import MultiContextPlugin
 from carve.platforms.cisco_asa.plugins.multicast_routing import MulticastRoutingPlugin
 from carve.platforms.cisco_asa.plugins.nat import NatPlugin
@@ -58,6 +59,7 @@ TIER2_PLUGIN_CLASSES = (
     BootImagePlugin,
     UsernamePlugin,
     BannerPlugin,
+    LoggingPlugin,
 )
 
 
@@ -84,6 +86,7 @@ __all__ = [
     "FailoverPlugin",
     "GroupPolicyPlugin",
     "InterfacePlugin",
+    "LoggingPlugin",
     "MultiContextPlugin",
     "MulticastRoutingPlugin",
     "NatPlugin",

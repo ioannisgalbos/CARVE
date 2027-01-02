@@ -27,7 +27,7 @@ edit YAML  -->  carve validate  -->  carve plan --out plan.json  -->  human appr
 
 - **Read-only by default:** `validate`, `plan`, `verify`, `import`, `schema`, and `sections` never mutate a device.
 - **Two-phase Dependency DAG:** Additions run dependencies-first; removals run dependants-first so ASA reference locks unwind cleanly.
-- **65 Cisco ASA sections in `v1.0.0`:** Tier-0 raw-CLI base layer (`raw`) + 37 declarative Tier-1 YAML specs + 27 specialized Tier-2 Python plugins.
+- **65 Cisco ASA sections in `v1.0.0`:** Tier-0 raw-CLI base layer (`raw`) + 36 declarative Tier-1 YAML specs + 28 specialized Tier-2 Python plugins.
 - **AI-Native guardrails:** Deterministic `--json` contracts, `plan_hash` locking, automatic `<REDACTED>` secret scrubbing, and 12 MCP tools (7 core + 5 opt-in GitOps).
 
 ---

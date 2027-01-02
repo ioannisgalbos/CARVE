@@ -982,9 +982,9 @@
       ]
     },
     "logging": {
-      "purpose": "Configures ASA syslog: enabling logging, timestamps, local buffer level/size, trap level, facility, and remote syslog hosts.",
-      "layer": "`config/defaults/monitoring.yaml` for severity/timestamps, and `config/envs/<env>/` for `hosts`.",
-      "placement_note": "Top-level `logging:` mapping. `hosts[].interface` must match an `interface.nameif`.",
+      "purpose": "Configures ASA syslog for production collectors such as Splunk and other SIEMs: enabling logging, timestamps (including RFC 5424), device IDs, per-destination levels or logging lists, remote syslog hosts over UDP, TCP and TLS, message filtering, rate limits, and flash/FTP buffer wrap.",
+      "layer": "`config/defaults/monitoring.yaml` for severity, timestamps and device ID, and `config/envs/<env>/` for `hosts`.",
+      "placement_note": "Top-level `logging:` mapping managed by a Tier-2 plugin. `hosts[].interface` must match an `interface.nameif`. Each host can carry a free `name` (for example `splunk-hf-01`) and a `collector` (`splunk`, `qradar`, `sentinel`, `elastic`, `graylog`, `arcsight`, `syslog-ng`, `rsyslog`, `generic`). Both are metadata only: they emit no CLI and never cause drift.",
       "minimal": {
         "enable": true,
         "timestamp": true,
@@ -992,23 +992,57 @@
       },
       "typical": {
         "enable": true,
-        "timestamp": true,
-        "buffer_size": 65536,
+        "timestamp": "rfc5424",
+        "device_id": {
+          "type": "hostname"
+        },
+        "permit_hostdown": true,
         "buffered": "informational",
-        "trap": "warnings",
+        "trap": "SIEM",
         "facility": 20,
+        "lists": [
+          {
+            "name": "SIEM",
+            "level": "warnings",
+            "messages": [
+              106100,
+              "302013-302018"
+            ]
+          }
+        ],
         "hosts": [
           {
+            "name": "splunk-hf-01",
+            "collector": "splunk",
             "interface": "management",
             "address": "192.0.2.40",
+            "protocol": "tcp",
+            "port": 6514,
+            "secure": true
+          },
+          {
+            "name": "archive-syslog",
+            "collector": "rsyslog",
+            "interface": "management",
+            "address": "192.0.2.41",
             "transport": "udp/514"
           }
         ]
       },
-      "removal": "Removing a syslog host emits `no logging host <interface> <address>`.",
-      "risks": "No special risk flags.",
+      "removal": "`hosts`, `lists`, `messages`, `rate_limits`, `classes`, `history_rate_limits` and `recipient_addresses` are authoritative when present: an entry removed from YAML is removed from the ASA. Removing a host emits `no` followed by the exact line the ASA stores (for example `no logging host management 192.0.2.40 6/6514 secure`), because the ASA identifies a host by its full line. A list still used by a destination is detached first. Scalar keys that are omitted are left unmanaged; set a boolean to `false`, or `device_id`, `from_address`, `ftp_server` or a destination to `null`, to remove it.",
+      "risks": "MEDIUM `LOGGING_LIST_REBIND` when a plan changes a logging list that a destination uses: syslog to that destination pauses briefly while the list is updated (see ASA quirks). `carve validate` warns when a TCP syslog host is configured without `permit_hostdown: true`, because the ASA blocks new connections through it while a TCP syslog server is down.",
       "quirks": [
-        "`transport` uses `udp/<port>` or `tcp/<port>` format (for example `udp/514` or `tcp/6514`)."
+        "The ASA stores TCP hosts as `6/<port>` and non-default UDP ports as `17/<port>`; UDP/514 is omitted. `udp/514 format emblem` is stored as `format emblem`. CARVE compares the stored form, so these differences do not cause drift.",
+        "`secure` (TLS) requires TCP; `emblem` is UDP only; `reference_identity` requires `secure: true`. The ASA accepts a `reference-identity` that does not exist yet and only warns.",
+        "Secure syslog needs a trustpoint with the collector CA certificate on the ASA (`crypto ca trustpoint` / `crypto ca authenticate`). `reference_identity` refers to a `crypto ca reference-identity` object, which CARVE does not manage yet; configure it with the raw section if needed.",
+        "`show running-config logging` hides defaults (facility 20, buffer-size 4096, queue 512, asdm-buffer-size 100, `logging hide username`). CARVE compares against these defaults, so declaring a default value does not cause drift.",
+        "Per-message overrides are authoritative when `messages` is present. Defaults hidden by the ASA (for example the default-disabled message 325007) do not appear and cause no drift. Setting a message to its default level leaves no line on the ASA, so omit `level` when you want the default.",
+        "`logging list <name> ... class <class>` is only accepted together with `level`.",
+        "The ASA allows at most 16 logging hosts.",
+        "The FTP password of `logging ftp-server` is masked as `*****` on the ASA. Store it as `{{ secret:<KEY> }}`; CARVE masks it in plans and logs and treats the masked live value as matching, so a password change alone is not detected.",
+        "Collector hints: `collector: splunk` warns when timestamps are off, when `device_id` is unset, when a TCP host lacks `permit_hostdown`, and when emblem format is used (the Splunk Add-on for Cisco ASA expects standard `%ASA-` syslog). For UDP Splunk hosts it suggests TLS or Splunk Connect for Syslog / a heavy forwarder. Hints are warnings only and never change configuration.",
+        "On import, hosts get `collector: generic` and `name` set to the address.",
+        "The ASA refuses to modify or delete a named `logging list` while any destination uses it (`logging trap <list>`, `buffered`, `console`, `monitor`, `asdm`, `history` or `mail`), failing with `Can not modify logging list <name> while in use`. When a plan changes a bound list, CARVE emits one change that unbinds every destination using the list, applies the list changes, and rebinds each destination to the level or list it should end up with. Each unbound destination gets a MEDIUM `LOGGING_LIST_REBIND` risk: syslog to that destination pauses briefly while the list is updated."
       ],
       "cisco_docs": [
         "logging"
@@ -4697,6 +4731,200 @@
         "Administrative shutdown state (`false` = `no shutdown`)",
         "shutdown / no shutdown"
       ]
+    },
+    "logging": {
+      "enable": [
+        "Enable syslog generation (`logging enable`)",
+        "logging enable"
+      ],
+      "timestamp": [
+        "Add timestamps: `true` for the legacy format, `rfc5424` for RFC 5424, `false` to disable",
+        "logging timestamp [rfc5424]"
+      ],
+      "standby": [
+        "Send syslog from the standby unit of a failover pair",
+        "logging standby"
+      ],
+      "emblem": [
+        "Use EMBLEM format for syslog sent to ASDM",
+        "logging emblem"
+      ],
+      "permit_hostdown": [
+        "Keep passing traffic when a TCP syslog server is down",
+        "logging permit-hostdown"
+      ],
+      "debug_trace": [
+        "Redirect debug output to syslog",
+        "logging debug-trace"
+      ],
+      "hide_username": [
+        "Hide usernames in syslog (ASA default `true`); `false` emits `no logging hide username`",
+        "logging hide username"
+      ],
+      "flash_bufferwrap": [
+        "Save the log buffer to flash when it wraps (ASAv supported)",
+        "logging flash-bufferwrap"
+      ],
+      "ftp_bufferwrap": [
+        "Send the log buffer to the FTP server when it wraps",
+        "logging ftp-bufferwrap"
+      ],
+      "tcp_block_reduction": [
+        "Reduce blocking when TCP syslog cannot keep up",
+        "logging tcp-block-reduction"
+      ],
+      "facility": [
+        "Syslog facility 16-23 (default 20)",
+        "logging facility <n>"
+      ],
+      "buffer_size": [
+        "Log buffer size in bytes (default 4096)",
+        "logging buffer-size <bytes>"
+      ],
+      "queue": [
+        "Syslog queue length, 0-8192 (default 512, 0 = maximum)",
+        "logging queue <n>"
+      ],
+      "asdm_buffer_size": [
+        "ASDM log buffer size 100-512 (default 100)",
+        "logging asdm-buffer-size <n>"
+      ],
+      "flash_maximum_allocation": [
+        "Maximum flash space for wrapped buffers in KB (default 51200)",
+        "logging flash-maximum-allocation <KB>"
+      ],
+      "flash_minimum_free": [
+        "Minimum free flash to keep in KB (default 3076)",
+        "logging flash-minimum-free <KB>"
+      ],
+      "device_id": [
+        "Device identifier in syslog: `hostname`, `ipaddress` (+ `interface`, optional `system`), `string` (+ `value`), `context-name`, `cluster-id`; `null` removes it",
+        "logging device-id ..."
+      ],
+      "device_id.type": [
+        "One of `hostname`, `ipaddress`, `string`, `context-name`, `cluster-id`",
+        "logging device-id ..."
+      ],
+      "trap": [
+        "Syslog server (trap) level or logging list name",
+        "logging trap <level|list>"
+      ],
+      "buffered": [
+        "Buffer level or logging list name",
+        "logging buffered <level|list>"
+      ],
+      "console": [
+        "Console level or logging list name",
+        "logging console <level|list>"
+      ],
+      "monitor": [
+        "Monitor (Telnet/SSH) level or logging list name",
+        "logging monitor <level|list>"
+      ],
+      "asdm": [
+        "ASDM level or logging list name",
+        "logging asdm <level|list>"
+      ],
+      "history": [
+        "SNMP trap history level or logging list name",
+        "logging history <level|list>"
+      ],
+      "mail": [
+        "Email level or logging list name",
+        "logging mail <level|list>"
+      ],
+      "from_address": [
+        "Sender address for syslog email",
+        "logging from-address <email>"
+      ],
+      "recipient_addresses": [
+        "Email recipients, each with optional `level` (default `errors`)",
+        "logging recipient-address <email> level <level>"
+      ],
+      "history_rate_limits": [
+        "SNMP history rate limits per level",
+        "logging history rate-limit <n> <seconds> level <level>"
+      ],
+      "lists": [
+        "Logging lists (authoritative): `name`, optional `level`, `messages` (IDs or ranges), `classes` (`class` + `level`)",
+        "logging list <name> level <level> [class <class>]"
+      ],
+      "messages": [
+        "Per-message overrides (authoritative): `id`, `enabled`, `level`, `standby`. Mapping form adds `ignore` (IDs or patterns left unmanaged)",
+        "logging message <id> level <level> / no logging message <id>"
+      ],
+      "rate_limits": [
+        "Rate limits per `level` or `message`: `limit` + `interval`, or `unlimited: true`; `dynamic_block` for dynamic block-usage limiting",
+        "logging rate-limit <n> <seconds> level|message ..."
+      ],
+      "classes": [
+        "Per-class destination levels: `class`, `destination`, `level`",
+        "logging class <class> <destination> <level>"
+      ],
+      "ftp_server": [
+        "FTP server for buffer wrap: `interface`, `server`, `path`, `username`, `password` (`{{ secret:<KEY> }}`)",
+        "logging ftp-server <if> <server> <path> <user> <password>"
+      ],
+      "hosts": [
+        "Syslog hosts (authoritative). Identity is the full stored line",
+        "logging host <if> <address> ..."
+      ],
+      "hosts[].name": [
+        "Free label such as `splunk-hf-01` (metadata only, no CLI)",
+        "—"
+      ],
+      "hosts[].collector": [
+        "Collector type: `splunk`, `qradar`, `sentinel`, `elastic`, `graylog`, `arcsight`, `syslog-ng`, `rsyslog`, `generic` (metadata only, no CLI)",
+        "—"
+      ],
+      "hosts[].interface": [
+        "Interface nameif used to reach the collector",
+        "logging host <if> <address>"
+      ],
+      "hosts[].address": [
+        "Collector IPv4 or IPv6 address",
+        "logging host <if> <address>"
+      ],
+      "hosts[].transport": [
+        "Legacy form `udp/<port>` or `tcp/<port>` (still accepted)",
+        "logging host <if> <address> tcp/<port>"
+      ],
+      "hosts[].protocol": [
+        "`udp` (default) or `tcp`",
+        "logging host <if> <address> tcp/<port>"
+      ],
+      "hosts[].port": [
+        "Port (UDP default 514, TCP default 1470)",
+        "logging host <if> <address> tcp/<port>"
+      ],
+      "hosts[].secure": [
+        "TLS to the collector (TCP only)",
+        "logging host <if> <address> tcp/<port> secure"
+      ],
+      "hosts[].emblem": [
+        "EMBLEM format (UDP only)",
+        "logging host <if> <address> format emblem"
+      ],
+      "hosts[].reference_identity": [
+        "Reference identity for TLS server validation (requires `secure`)",
+        "logging host ... secure reference-identity <name>"
+      ],
+      "hosts[].analytics": [
+        "Send analytics syslog to this host",
+        "logging host ... analytics"
+      ],
+      "hosts[].lina_logging": [
+        "Include data-plane logging (requires `analytics`)",
+        "logging host ... analytics lina-logging"
+      ],
+      "hosts[].host_timestamp": [
+        "Per-host timestamp format `legacy` or `rfc5424`",
+        "logging host ... timestamp rfc5424"
+      ],
+      "ignore": [
+        "Host addresses or patterns that CARVE must not remove",
+        "—"
+      ]
     }
   },
   "recipes": [
@@ -4769,6 +4997,8 @@
           "buffered": "informational",
           "hosts": [
             {
+              "name": "splunk-hf-01",
+              "collector": "splunk",
               "interface": "management",
               "address": "192.0.2.40",
               "transport": "udp/514"
@@ -5357,6 +5587,174 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "id": "recipe-11-splunk-over-udp-514",
+      "title": "Recipe 11: Splunk over UDP 514",
+      "summary": "Send standard ASA syslog to a Splunk heavy forwarder or syslog input over UDP 514, with timestamps and a device ID so Splunk can identify the firewall.",
+      "where_to_put": "`config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.",
+      "notes": "`name` and `collector` are metadata only; they make the YAML readable and enable collector hints in `carve validate`, but emit no CLI. Keep the default ASA format: the Splunk Add-on for Cisco ASA expects standard `%ASA-` syslog, not `emblem`. UDP is unencrypted and unacknowledged; see the TLS recipe for production SIEM links.",
+      "config": {
+        "logging": {
+          "enable": true,
+          "timestamp": true,
+          "device_id": {
+            "type": "hostname"
+          },
+          "trap": "informational",
+          "hosts": [
+            {
+              "name": "splunk-hf-01",
+              "collector": "splunk",
+              "interface": "management",
+              "address": "192.0.2.40",
+              "protocol": "udp",
+              "port": 514
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-12-splunk-over-tls",
+      "title": "Recipe 12: Splunk over TLS",
+      "summary": "Send syslog to Splunk (or another SIEM) over TLS on TCP 6514 with `secure`, and set `permit_hostdown` so the ASA does not block traffic if the collector is down.",
+      "where_to_put": "`config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.",
+      "notes": "TLS syslog requires the collector's CA certificate to be installed in an ASA trustpoint before the host can connect. Optionally add `reference_identity` to check the server certificate identity. The ASA stores this host as `logging host management 192.0.2.40 6/6514 secure`.",
+      "config": {
+        "logging": {
+          "enable": true,
+          "timestamp": "rfc5424",
+          "device_id": {
+            "type": "hostname"
+          },
+          "permit_hostdown": true,
+          "trap": "informational",
+          "hosts": [
+            {
+              "name": "splunk-hf-01",
+              "collector": "splunk",
+              "interface": "management",
+              "address": "192.0.2.40",
+              "protocol": "tcp",
+              "port": 6514,
+              "secure": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-13-two-collectors-filtered-siem-and-archive",
+      "title": "Recipe 13: Two collectors with a filtered list for a SIEM vs all for an archive",
+      "summary": "Define a filtered logging list for the SIEM and send it to the collectors. Note that logging trap is global: every syslog host receives the same set of messages, so the ASA cannot send a filtered list to one collector and everything to another. Use the list when both collectors should get the filtered set, and keep the full stream in the local buffer or on the SIEM side otherwise. ASA quirk: a named `logging list` cannot be changed while a destination uses it (`Can not modify logging list <name> while in use`). When you edit a list bound to `logging trap`, CARVE unbinds the destination, applies the list changes and rebinds it in the same change, and flags a MEDIUM `LOGGING_LIST_REBIND` risk because syslog to that destination pauses briefly.",
+      "where_to_put": "`config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.",
+      "notes": "A logging list can combine a level, message IDs or ranges, and classes (`logging list SIEM level notifications class auth`). `logging trap SIEM` sends only the list contents to syslog hosts. Because trap is global, the filtered list reaches both collectors. If the archive must keep everything, set trap to debugging and filter in the SIEM. Changing a list that a destination uses is planned as unbind, list changes, rebind, with a MEDIUM risk because syslog to that destination pauses briefly.",
+      "config": {
+        "logging": {
+          "enable": true,
+          "timestamp": "rfc5424",
+          "device_id": {
+            "type": "ipaddress",
+            "interface": "management"
+          },
+          "permit_hostdown": true,
+          "trap": "SIEM",
+          "lists": [
+            {
+              "name": "SIEM",
+              "level": "notifications",
+              "messages": [
+                "302013-302018",
+                106100
+              ],
+              "classes": [
+                {
+                  "class": "auth",
+                  "level": "informational"
+                }
+              ]
+            }
+          ],
+          "hosts": [
+            {
+              "name": "splunk-hf-01",
+              "collector": "splunk",
+              "interface": "management",
+              "address": "192.0.2.40",
+              "protocol": "tcp",
+              "port": 6514,
+              "secure": true
+            },
+            {
+              "name": "archive-syslog",
+              "collector": "rsyslog",
+              "interface": "management",
+              "address": "192.0.2.41",
+              "protocol": "udp",
+              "port": 514
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "recipe-14-silence-noisy-messages-and-raise-others",
+      "title": "Recipe 14: Silence noisy messages and raise others",
+      "summary": "Disable noisy syslog messages, change the severity of others, and rate-limit chatty messages.",
+      "where_to_put": "`config/defaults/monitoring.yaml` for shared settings and `config/envs/<env>/logging.yaml` for collectors.",
+      "notes": "`messages` is authoritative: message overrides on the ASA that are not listed are reset to their defaults, except IDs matched by `ignore`. Defaults that the ASA hides, such as the default-disabled message 325007, do not appear in `show running-config logging` and cause no drift. If you set a message to its default level, the ASA stores no line, so omit `level` when you want the default. `no logging message <id>` disables the message globally; it is unrelated to removing a message from a logging list.",
+      "config": {
+        "logging": {
+          "enable": true,
+          "timestamp": true,
+          "messages": {
+            "ignore": [
+              "325007"
+            ],
+            "entries": [
+              {
+                "id": 111008,
+                "enabled": false
+              },
+              {
+                "id": 111009,
+                "enabled": false
+              },
+              {
+                "id": 302014,
+                "level": "debugging"
+              },
+              {
+                "id": 106023,
+                "level": "errors"
+              }
+            ]
+          },
+          "rate_limits": [
+            {
+              "limit": 10,
+              "interval": 60,
+              "level": "informational"
+            },
+            {
+              "limit": 5,
+              "interval": 1,
+              "message": 106100
+            }
+          ],
+          "hosts": [
+            {
+              "name": "splunk-hf-01",
+              "collector": "splunk",
+              "interface": "management",
+              "address": "192.0.2.40",
+              "protocol": "udp",
+              "port": 514
+            }
+          ]
+        }
       }
     }
   ]

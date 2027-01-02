@@ -143,10 +143,10 @@ ntp:
 logging:
   enable: true
   timestamp: true
-  buffered:
-    level: warnings
-  trap:
-    level: informational
+  device_id:
+    type: hostname
+  buffered: warnings
+  trap: informational
 ```
 
 ```yaml
@@ -197,20 +197,29 @@ object-group-network:
 ```yaml
 # config/envs/staging/logging.yaml
 logging:
-  trap:
-    level: debugging
+  trap: debugging
   hosts:
-    - interface: inside
+    - name: staging-syslog
+      collector: generic
+      interface: inside
       address: 10.10.20.50
 ```
 
 ```yaml
 # config/envs/production/logging.yaml
 logging:
+  permit_hostdown: true
   hosts:
-    - interface: inside
+    - name: splunk-hf-01
+      collector: splunk
+      interface: inside
       address: 10.10.10.50
-    - interface: inside
+      protocol: tcp
+      port: 6514
+      secure: true
+    - name: archive-syslog
+      collector: rsyslog
+      interface: inside
       address: 10.10.10.51
 ```
 

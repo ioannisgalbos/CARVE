@@ -126,7 +126,7 @@ asdm image disk0:/asdm-7202.bin
 def test_all_tier2_plugins_registered_and_dag_valid():
     reg = default_registry()
     tier2 = [p for p in reg.list("cisco_asa") if p.tier == 2]
-    assert len(tier2) == len(TIER2_PLUGIN_CLASSES) == 27
+    assert len(tier2) == len(TIER2_PLUGIN_CLASSES) == 28
     expected_names = {
         "interface",
         "access-list",
@@ -151,6 +151,7 @@ def test_all_tier2_plugins_registered_and_dag_valid():
         "boot-image",
         "username",
         "banner",
+        "logging",
         "cluster",
         "device-mode",
         "multi-context",
