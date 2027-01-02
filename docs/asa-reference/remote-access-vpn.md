@@ -494,11 +494,15 @@ exit
 | `anyconnect_images` | list[object] | No | — | AnyConnect client package images on `disk0:` | `webvpn / anyconnect image <path> [<order>]` |
 | `anyconnect_images[].path` | string | Yes | — | Device path (e.g. `disk0:/anyconnect.pkg`) | `anyconnect image <path> <order>` |
 | `anyconnect_images[].order` | integer | No | — | Load order integer | `anyconnect image <path> <order>` |
-| `anyconnect_images[].local_path` | string | No | — | Local file path to upload via SCP | `SCP -> <path>` |
+| `anyconnect_images[].local_path` | string | No | — | Local image to upload via SCP. Uploaded when missing on the device or when its SHA-512 differs from `verify /sha-512`; a changed image is an update with a HIGH risk flag | `SCP -> <path>` |
+| `anyconnect_images[].state` | string (`present`, `absent`) | No | — | `present` (default) or `absent` to remove the registration | `no anyconnect image ...` |
+| `anyconnect_images[].delete_file` | boolean | No | — | With `state: absent`, also delete the file from the device (default `false`). Requires confirmation, e.g. `--confirm webvpn:<filename>` | `delete /noconfirm <path>` |
 | `anyconnect_profiles` | list[object] | No | — | AnyConnect XML client profiles | `webvpn / anyconnect profiles <name> <path>` |
 | `anyconnect_profiles[].name` | string | Yes | — | Profile name | `anyconnect profiles <name> <path>` |
 | `anyconnect_profiles[].path` | string | Yes | — | Device path on `disk0:` | `anyconnect profiles <name> <path>` |
-| `anyconnect_profiles[].local_path` | string | No | — | Local XML file path to upload via SCP | `SCP -> <path>` |
+| `anyconnect_profiles[].local_path` | string | No | — | Local AnyConnect profile XML to upload via SCP. Validated offline (well-formed XML, `<AnyConnectProfile>` root, host entries). Uploaded when missing or when its SHA-512 differs; a changed profile is an update with a MEDIUM risk flag. Omit it to manage the registration only | `SCP -> <path>` |
+| `anyconnect_profiles[].state` | string (`present`, `absent`) | No | — | `present` (default) or `absent` to remove the registration | `no anyconnect profiles ...` |
+| `anyconnect_profiles[].delete_file` | boolean | No | — | With `state: absent`, also delete the file from the device (default `false`). Requires confirmation, e.g. `--confirm webvpn:<filename>` | `delete /noconfirm <path>` |
 | `certificate_group_maps` | list[object] | No | — | Map X.509 `cert-map` rules to tunnel groups | `webvpn / certificate-group-map <cert_map> <priority> <tunnel_group>` |
 | `certificate_group_maps[].cert_map` | string | Yes | — | Certificate map name | `certificate-group-map <cert_map> ...` |
 | `certificate_group_maps[].priority` | integer | Yes | — | Map priority integer | `... <priority> ...` |

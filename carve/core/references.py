@@ -71,7 +71,8 @@ def extract_declared_names(
     items: Any = desired
     if isinstance(desired, Mapping):
         for list_key in (
-            "acls", "policies", "groups", "records", "bindings", "interfaces", "trustpoints"
+            "acls", "policies", "groups", "records", "bindings", "interfaces", "trustpoints",
+            "anyconnect_profiles"
         ):
             if list_key in desired and isinstance(desired[list_key], list):
                 items = desired[list_key]

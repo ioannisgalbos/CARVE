@@ -239,6 +239,9 @@ _GP_EXTRA_ACL_RE = re.compile(
 )
 
 
+_GP_PROFILE_RE = re.compile(r"^anyconnect\s+profiles\s+value\s+(\S+)")
+
+
 def _extract_group_policy_acl_refs(desired: Any) -> list[ExtractedReference]:
     if not isinstance(desired, (list, dict)):
         return []
@@ -273,6 +276,46 @@ def _extract_group_policy_acl_refs(desired: Any) -> list[ExtractedReference]:
     return out
 
 
+
+def _extract_group_policy_profile_refs(desired: Any) -> list[ExtractedReference]:
+    if not isinstance(desired, (list, dict)):
+        return []
+    items, _, _ = unpack_authoritative(desired, "policies")
+    out: list[ExtractedReference] = []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict) or item.get("state", "present") == "absent":
+            continue
+        gp_name = str(item.get("name") or f"[{idx}]")
+        for fld in ("webvpn", "extra_attributes"):
+            for lidx, line in enumerate(item.get(fld) or []):
+                if not isinstance(line, str):
+                    continue
+                m = _GP_PROFILE_RE.match(line.strip())
+                if m and m.group(1) != "none":
+                    out.append(
+                        ExtractedReference(
+                            value=m.group(1),
+                            item=gp_name,
+                            field=fld,
+                            path=f"[{idx}].{fld}[{lidx}]",
+                        )
+                    )
+    return out
+
+
+
+def _is_profile_binding(line: str) -> bool:
+    """True for 'anyconnect profiles value <name> ...', which needs a registered profile."""
+    parts = line.split()
+    return (
+        len(parts) >= 4
+        and parts[0] == "anyconnect"
+        and parts[1] == "profiles"
+        and parts[2] == "value"
+        and parts[3] != "none"
+    )
+
+
 class GroupPolicyPlugin(AsaTier2Plugin):
     """Tier-2 plugin for Cisco ASA group-policy configuration."""
 
@@ -280,6 +323,7 @@ class GroupPolicyPlugin(AsaTier2Plugin):
     depends_on: tuple[str, ...] = ("access-list", "ip-local-pool")
     field_references = (
         FieldReference(target_section="access-list", extractor=_extract_group_policy_acl_refs),
+        FieldReference(target_section="webvpn", extractor=_extract_group_policy_profile_refs),
     )
 
     def schema(self) -> dict[str, Any]:
@@ -393,6 +437,7 @@ class GroupPolicyPlugin(AsaTier2Plugin):
         items, prune_unmanaged, ignore_patterns = unpack_authoritative(desired, "policies")
         live_refs = current.references if isinstance(current, GroupPolicyDeviceState) else {}
         changes: list[Change] = []
+        deferred_bindings: list[tuple[str, list[str]]] = []
         blocked: dict[str, list[str]] = {}
         declared_names: set[str] = set()
 
@@ -440,6 +485,10 @@ class GroupPolicyPlugin(AsaTier2Plugin):
             want_attrs, want_webvpn = _desired_attribute_lines(item)
 
             if live is None:
+                bind_later = [w for w in want_webvpn if _is_profile_binding(w)]
+                want_webvpn = [w for w in want_webvpn if not _is_profile_binding(w)]
+                if bind_later:
+                    deferred_bindings.append((name, bind_later))
                 cmds = [f"group-policy {name} {ptype}"]
                 if want_attrs or want_webvpn:
                     cmds.append(f"group-policy {name} attributes")
@@ -489,9 +538,15 @@ class GroupPolicyPlugin(AsaTier2Plugin):
             for old_w in live_webvpn:
                 if old_w not in want_webvpn:
                     webvpn_cmds.append(f"  no {old_w}")
+            bind_later = []
             for new_w in want_webvpn:
                 if new_w not in live_webvpn:
-                    webvpn_cmds.append(f"  {new_w}")
+                    if _is_profile_binding(new_w):
+                        bind_later.append(new_w)
+                    else:
+                        webvpn_cmds.append(f"  {new_w}")
+            if bind_later:
+                deferred_bindings.append((name, bind_later))
 
             if sub_cmds or webvpn_cmds:
                 cmds.append(f"group-policy {name} attributes")
@@ -554,6 +609,22 @@ class GroupPolicyPlugin(AsaTier2Plugin):
                         ],
                     )
                 )
+
+        for name, lines_ in deferred_bindings:
+            cmds = [f"group-policy {name} attributes", " webvpn"]
+            cmds.extend(f"  {w}" for w in lines_)
+            cmds.extend(["  exit", "exit"])
+            changes.append(
+                self.make_change(
+                    action=ChangeAction.UPDATE,
+                    section=self.name,
+                    target=f"group-policy {name} profile binding",
+                    commands=cmds,
+                    before=[],
+                    after=cmds,
+                    phase="reverse",
+                )
+            )
 
         if blocked:
             lines = []

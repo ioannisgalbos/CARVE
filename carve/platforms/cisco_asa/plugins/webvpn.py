@@ -7,10 +7,18 @@ profile/image files onto disk0: via SCP before referencing them in CLI.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from carve.core.confirmations import (
+    GuardedOperation,
+    check_confirmation,
+    format_guarded_error,
+)
+from carve.core.errors import CarveError
 from carve.core.models import (
     Change,
     ChangeAction,
@@ -25,6 +33,128 @@ from carve.core.plugin import PlanContext, ValidationContext
 from carve.core.references import ExtractedReference, FieldReference
 from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_indented_blocks
 from carve.transport.session import SessionProtocol
+
+_ANYCONNECT_NS = "http://schemas.xmlsoap.org/encoding/"
+_SHA512_RE = re.compile(r"verify\s+/SHA-512\s+\([^)]*\)\s*=\s*([0-9a-fA-F]{128})")
+_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+
+
+def _local_sha512(path: str) -> str | None:
+    """SHA-512 of a local file, cached by path, mtime and size."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    key = (str(Path(path).resolve()), st.st_mtime_ns, st.st_size)
+    cached = _HASH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    digest = hashlib.sha512()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    value = digest.hexdigest()
+    _HASH_CACHE[key] = value
+    return value
+
+
+def _parse_sha512(output: str) -> str | None:
+    m = _SHA512_RE.search(output or "")
+    return m.group(1).lower() if m else None
+
+
+def _local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def validate_profile_xml(text: str) -> tuple[list[str], list[str], list[str]]:
+    """Validate an AnyConnect/Secure Client profile.
+
+    Returns (errors, warnings, usergroups).
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    groups: list[str] = []
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as exc:
+        return [f"profile is not well-formed XML: {exc}"], warnings, groups
+    if root.tag != f"{{{_ANYCONNECT_NS}}}AnyConnectProfile":
+        errors.append(
+            "root element must be <AnyConnectProfile> in namespace "
+            f"{_ANYCONNECT_NS} (got {root.tag!r})"
+        )
+    names: dict[str, int] = {}
+    for entry in root.iter():
+        if _local_name(entry.tag) != "HostEntry":
+            continue
+        children = {_local_name(c.tag): c for c in entry}
+        for field in ("HostName", "HostAddress"):
+            child = children.get(field)
+            if child is None or not (child.text or "").strip():
+                errors.append(f"HostEntry is missing a non-empty <{field}>")
+        for field in ("HostAddress", "HostName", "UserGroup"):
+            child = children.get(field)
+            if child is None or child.text is None:
+                continue
+            if child.text != child.text.strip():
+                errors.append(f"<{field}> has leading or trailing whitespace: {child.text!r}")
+        host = children.get("HostName")
+        if host is not None and (host.text or "").strip():
+            key = host.text.strip()
+            names[key] = names.get(key, 0) + 1
+        ug = children.get("UserGroup")
+        if ug is not None and (ug.text or "").strip():
+            groups.append(ug.text.strip())
+    for name, count in names.items():
+        if count > 1:
+            warnings.append(f"duplicate HostName {name!r} ({count} entries)")
+    return errors, warnings, groups
+
+
+def _declared_group_names(sections: dict[str, Any]) -> set[str] | None:
+    tg = sections.get("tunnel-group") if sections else None
+    if tg is None:
+        return None
+    items = tg
+    if isinstance(tg, dict):
+        items = tg.get("tunnel_groups") or tg.get("groups") or []
+    names: set[str] = set()
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            for key in ("group_aliases", "group_urls"):
+                for val in item.get(key) or []:
+                    if isinstance(val, str) and val.strip():
+                        names.add(val.strip())
+                        names.add(val.strip().rstrip("/").rsplit("/", 1)[-1])
+    return names
+
+
+def _parent_dir(path: str) -> str | None:
+    rest = path.split(":/", 1)[-1].lstrip("/")
+    if "/" not in rest:
+        return None
+    fs = path.split(":", 1)[0] if ":" in path else "disk0"
+    return f"{fs}:/{rest.rsplit('/', 1)[0]}"
+
+
+def _file_on_device(path: str, current: dict[str, Any]) -> bool:
+    """True when the declared file is present in the fetched disk listings."""
+    name = _disk_basename(path)
+    hashes = current.get("file_hashes") or {}
+    if path in hashes or name in hashes:
+        return True
+    parent = _parent_dir(path)
+    listings = current.get("dir_listings") or {}
+    listing = listings.get(parent, "") if parent else (current.get("disk_listing") or "")
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) >= 6 and parts[-1] == name:
+            return True
+    return False
+
 
 _IMAGE_RE = re.compile(r"^anyconnect\s+image\s+(\S+)(?:\s+(\d+))?$")
 _PROFILE_RE = re.compile(r"^anyconnect\s+profiles\s+(\S+)\s+(\S+)$")
@@ -141,6 +271,8 @@ class WebvpnPlugin(AsaTier2Plugin):
                             "path": {"type": "string", "minLength": 1},
                             "order": {"type": "integer", "minimum": 1},
                             "local_path": {"type": "string"},
+                            "state": {"type": "string", "enum": ["present", "absent"]},
+                            "delete_file": {"type": "boolean"},
                         },
                     },
                 },
@@ -154,6 +286,8 @@ class WebvpnPlugin(AsaTier2Plugin):
                             "name": {"type": "string", "minLength": 1},
                             "path": {"type": "string", "minLength": 1},
                             "local_path": {"type": "string"},
+                            "state": {"type": "string", "enum": ["present", "absent"]},
+                            "delete_file": {"type": "boolean"},
                         },
                     },
                 },
@@ -180,8 +314,11 @@ class WebvpnPlugin(AsaTier2Plugin):
         if not isinstance(desired, dict):
             return [ValidationIssue(section=self.name, message="webvpn section must be a mapping")]
 
+        known_groups = _declared_group_names(getattr(context, "sections", {}) or {})
         for field in ("anyconnect_images", "anyconnect_profiles"):
             for idx, item in enumerate(desired.get(field) or []):
+                if not isinstance(item, dict):
+                    continue
                 path = item.get("path", "")
                 if not (path.startswith("disk0:/") or path.startswith("flash:/")):
                     issues.append(
@@ -195,7 +332,9 @@ class WebvpnPlugin(AsaTier2Plugin):
                         )
                     )
                 local_path = item.get("local_path")
-                if local_path and not Path(local_path).exists():
+                if not local_path:
+                    continue
+                if not Path(local_path).is_file():
                     issues.append(
                         ValidationIssue(
                             section=self.name,
@@ -203,13 +342,89 @@ class WebvpnPlugin(AsaTier2Plugin):
                             message=f"Local file not found for SCP staging: {local_path}",
                         )
                     )
+                    continue
+                if field != "anyconnect_profiles":
+                    continue
+                try:
+                    text = Path(local_path).read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError) as exc:
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"{field}[{idx}].local_path",
+                            message=f"Cannot read profile XML: {exc}",
+                        )
+                    )
+                    continue
+                errors, warnings, groups = validate_profile_xml(text)
+                for msg in errors:
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"{field}[{idx}].local_path",
+                            message=msg,
+                        )
+                    )
+                for msg in warnings:
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name,
+                            path=f"{field}[{idx}].local_path",
+                            message=msg,
+                            severity="warning",
+                        )
+                    )
+                if known_groups is not None:
+                    for group in groups:
+                        if group not in known_groups:
+                            issues.append(
+                                ValidationIssue(
+                                    section=self.name,
+                                    path=f"{field}[{idx}].local_path",
+                                    message=(
+                                        f"UserGroup {group!r} does not match a declared "
+                                        "tunnel-group group-alias or group-url"
+                                    ),
+                                    severity="warning",
+                                )
+                            )
         return issues
 
     def fetch(self, session: SessionProtocol) -> dict[str, Any]:
-        webvpn_out = session.send_command("show running-config webvpn")
+        webvpn_out = session.send_command("show running-config all webvpn")
         state = parse_webvpn(webvpn_out)
         dir_out = session.send_command("dir disk0:", check=False)
         state["disk_listing"] = dir_out or ""
+        state["dir_listings"] = {"disk0:": dir_out or ""}
+        hashes: dict[str, str] = {}
+        dirs: list[str] = []
+
+        def _scan(prefix: str, listing: str) -> None:
+            for line in (listing or "").splitlines():
+                parts = line.split()
+                if len(parts) < 6:
+                    continue
+                name = parts[-1]
+                if parts[1].startswith("d"):
+                    dirs.append(f"{prefix}/{name}")
+                    continue
+                if not parts[1].startswith("-"):
+                    continue
+                full = f"{prefix}/{name}"
+                out = session.send_command(f"verify /sha-512 {full}", check=False)
+                digest = _parse_sha512(out or "")
+                if digest:
+                    hashes[full] = digest
+                    if prefix == "disk0:":
+                        hashes[name] = digest
+
+        _scan("disk0:", dir_out or "")
+        for directory in list(dirs):
+            sub = session.send_command(f"dir {directory}", check=False) or ""
+            state["dir_listings"][directory] = sub
+            _scan(directory, sub)
+        state["directories"] = dirs
+        state["file_hashes"] = hashes
         return state
 
     def plan(
@@ -225,38 +440,78 @@ class WebvpnPlugin(AsaTier2Plugin):
         changes: list[Change] = []
         disk_listing = current.get("disk_listing") or ""
 
-        # Stage any local files not yet present on disk0:
+        # Stage local files that are missing on disk0: or whose SHA-512 differs.
+        hashes = current.get("file_hashes") or {}
+        listings = current.get("dir_listings") or {}
         for field in ("anyconnect_images", "anyconnect_profiles"):
             for item in desired.get(field) or []:
+                if not isinstance(item, dict) or item.get("state", "present") == "absent":
+                    continue
+                parent = _parent_dir(item.get("path", ""))
+                if parent:
+                    known_dirs = current.get("directories") or []
+                    if parent not in known_dirs and parent not in listings:
+                        raise CarveError(
+                            f"Declared path {item['path']} is in {parent}, "
+                            "which does not exist on the device"
+                        )
                 local_path = item.get("local_path")
-                if not local_path:
+                if not local_path or not Path(local_path).is_file():
                     continue
                 remote_name = _disk_basename(item["path"])
-                if remote_name not in disk_listing:
-                    self._pending_uploads.append((local_path, remote_name))
-                    cmd = f"! scp {local_path} -> {item['path']}"
-                    changes.append(
-                        self.make_change(
-                            action=ChangeAction.ADD,
-                            section=self.name,
-                            target=item["path"],
-                            commands=[cmd],
-                            before=[],
-                            after=[item["path"]],
-                            phase="forward",
-                            risks=[
-                                RiskFlag(
-                                    code="SCP_TRANSFER",
-                                    severity=RiskSeverity.LOW,
-                                    message=f"Staging {remote_name} to disk0: via SCP",
-                                    section=self.name,
-                                    commands=[cmd],
-                                )
-                            ],
-                        )
+                local_hash = _local_sha512(local_path)
+                remote_hash = hashes.get(item["path"]) or hashes.get(remote_name)
+                if parent:
+                    listing = listings.get(parent) or ""
+                    present = remote_hash is not None or remote_name in listing
+                else:
+                    present = remote_hash is not None or remote_name in disk_listing
+                if present and remote_hash and local_hash and remote_hash == local_hash:
+                    continue
+                if present and remote_hash is None and remote_name in disk_listing:
+                    # Hash unavailable: keep previous missing-only behaviour.
+                    continue
+                if present and local_hash and remote_hash and remote_hash != local_hash:
+                    action = ChangeAction.UPDATE
+                    reason = "content differs"
+                elif not present:
+                    action = ChangeAction.ADD
+                    reason = "missing on device"
+                else:
+                    continue
+                cmd = f"! scp {local_path} -> {item['path']}"
+                severity = (
+                    RiskSeverity.HIGH if field == "anyconnect_images" else RiskSeverity.MEDIUM
+                )
+                if action == ChangeAction.ADD and field == "anyconnect_profiles":
+                    severity = RiskSeverity.LOW
+                if action == ChangeAction.ADD and field == "anyconnect_images":
+                    severity = RiskSeverity.HIGH
+                changes.append(
+                    self.make_change(
+                        action=action,
+                        section=self.name,
+                        target=item["path"],
+                        commands=[cmd],
+                        before=[item["path"]] if present else [],
+                        after=[item["path"]],
+                        phase="forward",
+                        risks=[
+                            RiskFlag(
+                                code="SCP_TRANSFER",
+                                severity=severity,
+                                message=(
+                                    f"Uploading {remote_name} to disk0: via SCP ({reason})"
+                                ),
+                                section=self.name,
+                                commands=[cmd],
+                            )
+                        ],
                     )
+                )
 
         # Compute webvpn CLI delta
+        absent_files: list[tuple[str, str]] = []
         sub_cmds: list[str] = []
         if "enable_interfaces" in desired:
             want_if = set(desired["enable_interfaces"] or [])
@@ -270,7 +525,12 @@ class WebvpnPlugin(AsaTier2Plugin):
             want_imgs = [
                 (i["path"], int(i.get("order", idx + 1)))
                 for idx, i in enumerate(desired["anyconnect_images"] or [])
+                if isinstance(i, dict) and i.get("state", "present") != "absent"
             ]
+            for i in desired["anyconnect_images"] or []:
+                if isinstance(i, dict) and i.get("state") == "absent" and i.get("delete_file"):
+                    if _file_on_device(i["path"], current):
+                        absent_files.append(("image", i["path"]))
             live_imgs = [
                 (i["path"], int(i.get("order", 1)))
                 for i in (current.get("anyconnect_images") or [])
@@ -283,7 +543,15 @@ class WebvpnPlugin(AsaTier2Plugin):
                     sub_cmds.append(f" anyconnect image {path} {order}")
 
         if "anyconnect_profiles" in desired:
-            want_profs = [(p["name"], p["path"]) for p in (desired["anyconnect_profiles"] or [])]
+            want_profs = [
+                (p["name"], p["path"])
+                for p in (desired["anyconnect_profiles"] or [])
+                if isinstance(p, dict) and p.get("state", "present") != "absent"
+            ]
+            for p in desired["anyconnect_profiles"] or []:
+                if isinstance(p, dict) and p.get("state") == "absent" and p.get("delete_file"):
+                    if _file_on_device(p["path"], current):
+                        absent_files.append(("profile", p["path"]))
             live_profs = [
                 (p["name"], p["path"]) for p in (current.get("anyconnect_profiles") or [])
             ]
@@ -346,21 +614,74 @@ class WebvpnPlugin(AsaTier2Plugin):
                 )
             )
 
+        if absent_files:
+            confirmations = context.confirm_removals if context else {}
+            matched = context.matched_confirmations if context else None
+            unconfirmed: list[GuardedOperation] = []
+            del_cmds: list[str] = []
+            for kind, path in absent_files:
+                item_name = _disk_basename(path)
+                cmd = f"! delete /noconfirm {path}"
+                del_cmds.append(cmd)
+                if not check_confirmation(confirmations, self.name, item_name, matched):
+                    unconfirmed.append(
+                        GuardedOperation(
+                            section=self.name,
+                            item=item_name,
+                            reason=f"Deleting {kind} file {path} from the device",
+                            commands=(cmd,),
+                        )
+                    )
+            if unconfirmed:
+                raise CarveError(format_guarded_error([], unconfirmed))
+            changes.append(
+                self.make_change(
+                    action=ChangeAction.DELETE,
+                    section=self.name,
+                    target="disk0 files",
+                    commands=del_cmds,
+                    before=del_cmds,
+                    after=[],
+                    phase="reverse",
+                    risks=[
+                        RiskFlag(
+                            code="FILE_DELETE",
+                            severity=RiskSeverity.HIGH,
+                            message="Deleting AnyConnect image or profile files from disk0:",
+                            section=self.name,
+                            commands=del_cmds,
+                        )
+                    ],
+                )
+            )
+
         return SectionPlan(section=self.name, tier=2, changes=changes)
 
     def apply(self, plan: SectionPlan, session: SessionProtocol) -> SectionApplyResult:
         cli_cmds: list[str] = []
+        uploads: list[tuple[str, str]] = []
+        deletes: list[str] = []
         for change in plan.changes:
-            if not any(cmd.startswith("! scp ") for cmd in change.commands):
-                cli_cmds.extend(change.commands)
+            for cmd in change.commands:
+                if cmd.startswith("! scp "):
+                    spec = cmd[len("! scp ") :]
+                    local_path, remote = spec.split(" -> ", 1)
+                    uploads.append((local_path, remote))
+                elif cmd.startswith("! delete "):
+                    deletes.append(cmd[len("! ") :])
+                else:
+                    cli_cmds.append(cmd)
         try:
-            for local_path, remote_name in self._pending_uploads:
+            for local_path, remote in uploads:
+                dest = remote.split(":/", 1)[-1].lstrip("/")
                 session.file_transfer(
                     source_file=local_path,
-                    dest_file=remote_name,
+                    dest_file=dest,
                     direction="put",
                 )
             output = session.send_config(cli_cmds) if cli_cmds else ""
+            for cmd in deletes:
+                session.send_command(cmd, check=False)
         except Exception as exc:  # noqa: BLE001
             return SectionApplyResult(
                 section=plan.section,

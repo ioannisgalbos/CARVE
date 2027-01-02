@@ -4254,7 +4254,7 @@
         "anyconnect image <path> <order>"
       ],
       "anyconnect_images[].local_path": [
-        "Local file path to upload via SCP",
+        "Local image to upload via SCP. Uploaded when missing on the device or when its SHA-512 differs from `verify /sha-512`; a changed image is an update with a HIGH risk flag",
         "SCP -> <path>"
       ],
       "anyconnect_profiles": [
@@ -4270,7 +4270,7 @@
         "anyconnect profiles <name> <path>"
       ],
       "anyconnect_profiles[].local_path": [
-        "Local XML file path to upload via SCP",
+        "Local AnyConnect profile XML to upload via SCP. Validated offline (well-formed XML, `<AnyConnectProfile>` root, host entries). Uploaded when missing or when its SHA-512 differs; a changed profile is an update with a MEDIUM risk flag. Omit it to manage the registration only",
         "SCP -> <path>"
       ],
       "certificate_group_maps": [
@@ -4288,6 +4288,22 @@
       "certificate_group_maps[].tunnel_group": [
         "Target tunnel-group name",
         "... <tunnel_group>"
+      ],
+      "anyconnect_images[].state": [
+        "`present` (default) or `absent` to remove the registration",
+        "no anyconnect image ..."
+      ],
+      "anyconnect_images[].delete_file": [
+        "With `state: absent`, also delete the file from the device (default `false`). Requires confirmation, e.g. `--confirm webvpn:<filename>`",
+        "delete /noconfirm <path>"
+      ],
+      "anyconnect_profiles[].state": [
+        "`present` (default) or `absent` to remove the registration",
+        "no anyconnect profiles ..."
+      ],
+      "anyconnect_profiles[].delete_file": [
+        "With `state: absent`, also delete the file from the device (default `false`). Requires confirmation, e.g. `--confirm webvpn:<filename>`",
+        "delete /noconfirm <path>"
       ]
     },
     "policy-map": {
@@ -5305,6 +5321,42 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "recipe-10-anyconnect-client-profile-and-image-files",
+      "title": "Recipe 10: Manage AnyConnect client profiles and images",
+      "summary": "Upload an AnyConnect / Secure Client XML profile and client image to the root of `disk0:`, register them under `webvpn`, and bind the profile to a group policy. CARVE validates the profile XML offline and re-uploads a file when its SHA-512 differs from the device copy.",
+      "where_to_put": "`config/groups/vpn-edge/webvpn.yaml`, with the profile XML stored next to the config repo (for example `files/example-profile.xml`).",
+      "notes": "Profile files are stored in the root of `disk0:` by default. `carve validate` checks that a local profile is well-formed XML, that the root is `<AnyConnectProfile>` in namespace `http://schemas.xmlsoap.org/encoding/`, that every `<HostEntry>` has a `<HostName>` and `<HostAddress>`, and that `<HostName>`, `<HostAddress>` and `<UserGroup>` have no leading or trailing whitespace. Duplicate `<HostName>` values and a `<UserGroup>` that matches no declared tunnel-group `group-alias` or `group-url` are warnings. `group-policy` lines `anyconnect profiles value <name> ...` must name a profile declared in `webvpn.anyconnect_profiles`. Group-policy changes run before `webvpn` changes in the forward phase, so a profile is unbound before its registration is removed. Removing a registration keeps the file unless the entry sets `state: absent` and `delete_file: true`, which needs `--confirm webvpn:<filename>`. Add `local_path` to upload a file; the path is relative to the directory where CARVE runs. Example profile XML (`files/example-profile.xml`):\n\n```xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<AnyConnectProfile xmlns=\"http://schemas.xmlsoap.org/encoding/\">\n  <ServerList>\n    <HostEntry>\n      <HostName>Example VPN</HostName>\n      <HostAddress>vpn.example.com</HostAddress>\n      <UserGroup>Employees</UserGroup>\n    </HostEntry>\n  </ServerList>\n</AnyConnectProfile>\n```",
+      "config": {
+        "webvpn": {
+          "enable_interfaces": [
+            "outside"
+          ],
+          "anyconnect_enable": true,
+          "anyconnect_images": [
+            {
+              "path": "disk0:/anyconnect-win.pkg",
+              "order": 1
+            }
+          ],
+          "anyconnect_profiles": [
+            {
+              "name": "ExampleProfile",
+              "path": "disk0:/example-profile.xml"
+            }
+          ]
+        },
+        "group-policy": [
+          {
+            "name": "GP_VPN_USERS",
+            "type": "internal",
+            "webvpn": [
+              "anyconnect profiles value ExampleProfile type user"
+            ]
+          }
+        ]
       }
     }
   ]

@@ -4,6 +4,8 @@ All notable changes to CARVE are summarized below.
 
 ## Unreleased (Post-`v1.0.0` Docs & GitOps Enhancements)
 
+- **ASA AnyConnect images and profiles:** Local profile XML files are validated offline (well-formed XML, `<AnyConnectProfile>` root and namespace, host entries, whitespace, duplicate host names). Files with `local_path` are compared with the device by SHA-512 (`verify /sha-512`) and re-uploaded when the content differs; a changed image is a HIGH-risk update and a changed profile a MEDIUM-risk update. Group-policy `anyconnect profiles value <name>` must reference a declared `webvpn` profile. A registration removed with `state: absent` can also delete the file with `delete_file: true`, which requires confirmation.
+
 - **ASA nameif removal:** Removing a nameif now also removes the interface's security level with `no security-level`, so no explicit `security-level` remains. The interface documentation now describes which omitted fields preserve live settings.
 
 - **ASA default MTU:** When `mtu` is managed, CARVE no longer treats an undeclared interface at the ASA default `mtu <nameif> 1500` as drift. Removing a custom MTU from YAML now resets it with `mtu <nameif> 1500`. Removing a nameif drops its MTU changes, and renaming one redirects them to the new name.
