@@ -2,7 +2,7 @@
 
 # Cisco ASA Configuration Reference
 
-This reference documents all **65 Cisco ASA configuration sections** supported by CARVE (1 Tier-0 raw-CLI base layer, 37 Tier-1 declarative YAML specs, and 27 Tier-2 plugins), organised in the same order as Cisco's official ASA 9.20 CLI Configuration Guides.
+This reference documents all **65 Cisco ASA configuration sections** supported by CARVE (1 Tier-0 raw-CLI base layer, 36 Tier-1 declarative YAML specs, and 28 Tier-2 plugins), organised in the same order as Cisco's official ASA 9.20 CLI Configuration Guides.
 
 For every section you will find:
 

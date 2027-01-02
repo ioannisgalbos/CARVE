@@ -19,6 +19,7 @@ from carve.platforms.cisco_asa.plugins.crypto_pki import (
     find_trustpoint_references,
 )
 from carve.platforms.cisco_asa.plugins.interface import InterfacePlugin
+from carve.platforms.cisco_asa.plugins.logging import LoggingPlugin
 from carve.platforms.cisco_asa.raw import build_asa_raw_profile
 from carve.transport.mock import MockSession
 
@@ -160,7 +161,7 @@ license smart
         "logging": {"enable": True},
     }
     for section, desired in expected.items():
-        plugin = SpecDrivenPlugin(SPECS[section])
+        plugin = LoggingPlugin() if section == "logging" else SpecDrivenPlugin(SPECS[section])
         current = plugin.fetch(MockSession(running_config=live))
         assert plugin.export_state(current)[0] == desired
         assert commands(plugin.plan(desired, current, PlanContext())) == []

@@ -91,7 +91,7 @@ The matrix lists each feature with its status, CARVE section (linked to the full
 | SSH management access | Done | [`ssh`](../asa-reference/management-access.md#ssh) (Tier 1) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
 | HTTPS / ASDM access | Done | [`http`](../asa-reference/management-access.md#http) (Tier 1) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
 | SSL/TLS settings | Done | [`ssl`](../asa-reference/management-access.md#ssl) (Tier 1) | [Management Access](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/admin-management.html) |
-| Syslog logging | Done | [`logging`](../asa-reference/management-access.md#logging) (Tier 1) | [Logging](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/monitor-syslog.html) |
+| Syslog logging (UDP, TCP, TLS, lists, message filters, collectors such as Splunk) | Done | [`logging`](../asa-reference/management-access.md#logging) (plugin) | [Logging](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/monitor-syslog.html) |
 | SNMP | Done | [`snmp`](../asa-reference/management-access.md#snmp) (Tier 1) | [SNMP](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/monitor-snmp.html) |
 | Connection timeouts | Done | [`timeout`](../asa-reference/system-day0.md#timeout) (Tier 1) | [Connection Settings](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/firewall/asa-920-firewall-config/conns-connlimits.html) |
 | Same-security traffic | Done | [`same-security-traffic`](../asa-reference/interfaces.md#same-security-traffic) (Tier 1) | [Routed and Transparent Mode Interfaces](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/configuration/general/asa-920-general-config/interface-routed-tfw.html) |
@@ -271,12 +271,14 @@ These examples use the real `v1.0.0` syntax. Addresses come from the documentati
     logging:
       enable: true
       timestamp: true
-      buffered:
-        level: warnings
-      trap:
-        level: informational
+      device_id:
+        type: hostname
+      buffered: warnings
+      trap: informational
       hosts:
-        - interface: inside
+        - name: splunk-hf-01
+          collector: splunk
+          interface: inside
           address: 192.0.2.50
 
     snmp:

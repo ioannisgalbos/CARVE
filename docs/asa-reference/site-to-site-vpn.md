@@ -120,7 +120,7 @@ crypto ikev1 enable outside
 | `policies[].priority` | integer | Yes | — | Policy evaluation priority (1–65535) | `crypto ikev2 policy <priority>` |
 | `policies[].encryption` | list[string] | No | — | List of IKEv2 encryption algorithms | `encryption <algos...>` |
 | `policies[].integrity` | list[string] | No | — | List of IKEv2 integrity algorithms | `integrity <algos...>` |
-| `policies[].group` | list[integer | string] | No | — | List of Diffie-Hellman groups | `group <groups...>` |
+| `policies[].group` | list[integer \| string] | No | — | List of Diffie-Hellman groups | `group <groups...>` |
 | `policies[].prf` | list[string] | No | — | List of pseudo-random function algorithms | `prf <algos...>` |
 | `policies[].lifetime` | integer | No | — | SA lifetime in seconds | `lifetime seconds <seconds>` |
 | `policies[].state` | string (`present`, `absent`) | No | — | `present` or `absent` | `no crypto ikev2 policy <priority>` |
@@ -323,7 +323,7 @@ exit
 | `maps[].set_peer` | list[string] | No | — | Peer IPv4 addresses (primary and optional backups) | `crypto map <name> <seq> set peer <ips...>` |
 | `maps[].ikev2_ipsec_proposal` | list[string] | No | — | IKEv2 IPsec proposal names | `crypto map <name> <seq> set ikev2 ipsec-proposal <names...>` |
 | `maps[].ikev1_transform_set` | list[string] | No | — | IKEv1 transform set names | `crypto map <name> <seq> set ikev1 transform-set <names...>` |
-| `maps[].pfs` | string | boolean | No | — | Perfect Forward Secrecy group (e.g. `group14`) or `true`/`false` | `crypto map <name> <seq> set pfs [<group>]` |
+| `maps[].pfs` | string \| boolean | No | — | Perfect Forward Secrecy group (e.g. `group14`) or `true`/`false` | `crypto map <name> <seq> set pfs [<group>]` |
 | `maps[].lifetime_seconds` | integer | No | — | SA lifetime in seconds | `crypto map <name> <seq> set security-association lifetime seconds <n>` |
 | `maps[].lifetime_kilobytes` | integer | No | — | SA lifetime in kilobytes | `crypto map <name> <seq> set security-association lifetime kilobytes <n>` |
 | `maps[].reverse_route` | boolean | No | — | Inject reverse route for remote crypto subnets | `crypto map <name> <seq> set reverse-route` |

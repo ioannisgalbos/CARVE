@@ -419,30 +419,87 @@ snmp-server host management 192.0.2.30 poll trap community ******** version 2c
 
 ## `logging` {#logging}
 
-**Tier:** Tier 1 (Declarative YAML Spec)
+**Tier:** Tier 2 (Specialized Plugin)
 
-**Purpose:** Configures ASA syslog: enabling logging, timestamps, local buffer level/size, trap level, facility, and remote syslog hosts.
+**Purpose:** Configures ASA syslog for production collectors such as Splunk and other SIEMs: enabling logging, timestamps (including RFC 5424), device IDs, per-destination levels or logging lists, remote syslog hosts over UDP, TCP and TLS, message filtering, rate limits, and flash/FTP buffer wrap.
 
 ### Where it goes
 
 - **Top-level YAML key:** `logging:`
-- **Typical layer:** `config/defaults/monitoring.yaml` for severity/timestamps, and `config/envs/<env>/` for `hosts`.
-- **Placement & relationships:** Top-level `logging:` mapping. `hosts[].interface` must match an `interface.nameif`.
+- **Typical layer:** `config/defaults/monitoring.yaml` for severity, timestamps and device ID, and `config/envs/<env>/` for `hosts`.
+- **Placement & relationships:** Top-level `logging:` mapping managed by a Tier-2 plugin. `hosts[].interface` must match an `interface.nameif`. Each host can carry a free `name` (for example `splunk-hf-01`) and a `collector` (`splunk`, `qradar`, `sentinel`, `elastic`, `graylog`, `arcsight`, `syslog-ng`, `rsyslog`, `generic`). Both are metadata only: they emit no CLI and never cause drift.
 
 ### Fields
 
 | Field | Type | Required | Default | Description | ASA CLI |
 |---|---|---|---|---|---|
-| `enable` | boolean | No | — | Maps to `logging enable` | `logging enable` |
-| `timestamp` | boolean | No | — | Maps to `logging timestamp` | `logging timestamp` |
-| `buffer_size` | integer | No | — | Maps to `logging buffer-size {bytes}` | `logging buffer-size {bytes}` |
-| `buffered` | string (`emergencies`, `alerts`, `critical`, `errors`, `warnings`, `notifications`, ...) | No | — | Maps to `logging buffered {level}` | `logging buffered {level}` |
-| `trap` | string (`emergencies`, `alerts`, `critical`, `errors`, `warnings`, `notifications`, ...) | No | — | Maps to `logging trap {level}` | `logging trap {level}` |
-| `facility` | integer | No | — | Maps to `logging facility {facility}` | `logging facility {facility}` |
-| `hosts` | list[object] | No | — | Maps to `logging host {interface} {address} [{transport}]` | `logging host {interface} {address} [{transport}]` |
-| `hosts[].interface` | string | Yes | — | Parameter `interface` in `logging host {interface} {address} [{transport}]` (references `interface.nameif`) | `logging host {interface} {address} [{transport}]` |
-| `hosts[].address` | string | Yes | — | Parameter `address` in `logging host {interface} {address} [{transport}]` | `logging host {interface} {address} [{transport}]` |
-| `hosts[].transport` | string | No | — | Parameter `transport` in `logging host {interface} {address} [{transport}]` | `logging host {interface} {address} [{transport}]` |
+| `enable` | boolean | No | — | Enable syslog generation (`logging enable`) | `logging enable` |
+| `timestamp` | boolean or string (`rfc5424`) | No | — | Add timestamps: `true` for the legacy format, `rfc5424` for RFC 5424, `false` to disable | `logging timestamp [rfc5424]` |
+| `standby` | boolean | No | — | Send syslog from the standby unit of a failover pair | `logging standby` |
+| `emblem` | boolean | No | — | Use EMBLEM format for syslog sent to ASDM | `logging emblem` |
+| `permit_hostdown` | boolean | No | — | Keep passing traffic when a TCP syslog server is down | `logging permit-hostdown` |
+| `debug_trace` | boolean | No | — | Redirect debug output to syslog | `logging debug-trace` |
+| `hide_username` | boolean | No | — | Hide usernames in syslog (ASA default `true`); `false` emits `no logging hide username` | `logging hide username` |
+| `flash_bufferwrap` | boolean | No | — | Save the log buffer to flash when it wraps (ASAv supported) | `logging flash-bufferwrap` |
+| `ftp_bufferwrap` | boolean | No | — | Send the log buffer to the FTP server when it wraps | `logging ftp-bufferwrap` |
+| `tcp_block_reduction` | boolean | No | — | Reduce blocking when TCP syslog cannot keep up | `logging tcp-block-reduction` |
+| `facility` | integer | No | — | Syslog facility 16-23 (default 20) | `logging facility <n>` |
+| `buffer_size` | integer | No | — | Log buffer size in bytes (default 4096) | `logging buffer-size <bytes>` |
+| `queue` | integer | No | — | Syslog queue length, 0-8192 (default 512, 0 = maximum) | `logging queue <n>` |
+| `asdm_buffer_size` | integer | No | — | ASDM log buffer size 100-512 (default 100) | `logging asdm-buffer-size <n>` |
+| `flash_maximum_allocation` | integer | No | — | Maximum flash space for wrapped buffers in KB (default 51200) | `logging flash-maximum-allocation <KB>` |
+| `flash_minimum_free` | integer | No | — | Minimum free flash to keep in KB (default 3076) | `logging flash-minimum-free <KB>` |
+| `device_id` | object | No | — | Device identifier in syslog: `hostname`, `ipaddress` (+ `interface`, optional `system`), `string` (+ `value`), `context-name`, `cluster-id`; `null` removes it | `logging device-id ...` |
+| `console` | string \| integer | No | — | Console level or logging list name | `logging console <level\|list>` |
+| `monitor` | string \| integer | No | — | Monitor (Telnet/SSH) level or logging list name | `logging monitor <level\|list>` |
+| `buffered` | string \| integer | No | — | Buffer level or logging list name | `logging buffered <level\|list>` |
+| `trap` | string \| integer | No | — | Syslog server (trap) level or logging list name | `logging trap <level\|list>` |
+| `history` | string \| integer | No | — | SNMP trap history level or logging list name | `logging history <level\|list>` |
+| `asdm` | string \| integer | No | — | ASDM level or logging list name | `logging asdm <level\|list>` |
+| `mail` | string \| integer | No | — | Email level or logging list name | `logging mail <level\|list>` |
+| `from_address` | string | No | — | Sender address for syslog email | `logging from-address <email>` |
+| `recipient_addresses` | list[object] | No | — | Email recipients, each with optional `level` (default `errors`) | `logging recipient-address <email> level <level>` |
+| `recipient_addresses[].address` | string | Yes | — | Configuration field `recipient_addresses[].address` | — |
+| `recipient_addresses[].level` | string \| integer | No | — | Configuration field `recipient_addresses[].level` | — |
+| `history_rate_limits` | list[object] | No | — | SNMP history rate limits per level | `logging history rate-limit <n> <seconds> level <level>` |
+| `history_rate_limits[].limit` | integer | No | — | Configuration field `history_rate_limits[].limit` | — |
+| `history_rate_limits[].interval` | integer | No | — | Configuration field `history_rate_limits[].interval` | — |
+| `history_rate_limits[].level` | string \| integer | Yes | — | Configuration field `history_rate_limits[].level` | — |
+| `lists` | list[object] | No | — | Logging lists (authoritative): `name`, optional `level`, `messages` (IDs or ranges), `classes` (`class` + `level`) | `logging list <name> level <level> [class <class>]` |
+| `lists[].name` | string | Yes | — | Configuration field `lists[].name` | — |
+| `lists[].level` | string \| integer | No | — | Configuration field `lists[].level` | — |
+| `lists[].messages` | list[string \| integer] | No | — | Configuration field `lists[].messages` | — |
+| `lists[].classes` | list[object] | No | — | Configuration field `lists[].classes` | — |
+| `lists[].classes[].class` | string | Yes | — | Configuration field `lists[].classes[].class` | — |
+| `lists[].classes[].level` | string \| integer | Yes | — | Configuration field `lists[].classes[].level` | — |
+| `messages` | list[block] or object | No | — | Per-message overrides (authoritative): `id`, `enabled`, `level`, `standby`. Mapping form adds `ignore` (IDs or patterns left unmanaged) | `logging message <id> level <level> / no logging message <id>` |
+| `rate_limits` | list[object] | No | — | Rate limits per `level` or `message`: `limit` + `interval`, or `unlimited: true`; `dynamic_block` for dynamic block-usage limiting | `logging rate-limit <n> <seconds> level\|message ...` |
+| `rate_limits[].limit` | integer | No | — | Configuration field `rate_limits[].limit` | — |
+| `rate_limits[].interval` | integer | No | — | Configuration field `rate_limits[].interval` | — |
+| `rate_limits[].unlimited` | boolean | No | — | Configuration field `rate_limits[].unlimited` | — |
+| `rate_limits[].dynamic_block` | integer | No | — | Configuration field `rate_limits[].dynamic_block` | — |
+| `rate_limits[].level` | string \| integer | No | — | Configuration field `rate_limits[].level` | — |
+| `rate_limits[].message` | integer | No | — | Configuration field `rate_limits[].message` | — |
+| `classes` | list[object] | No | — | Per-class destination levels: `class`, `destination`, `level` | `logging class <class> <destination> <level>` |
+| `classes[].class` | string | Yes | — | Configuration field `classes[].class` | — |
+| `classes[].destination` | string (`console`, `monitor`, `buffered`, `trap`, `history`, `asdm`, ...) | Yes | — | Configuration field `classes[].destination` | — |
+| `classes[].level` | string \| integer | Yes | — | Configuration field `classes[].level` | — |
+| `ftp_server` | object | No | — | FTP server for buffer wrap: `interface`, `server`, `path`, `username`, `password` (`{{ secret:<KEY> }}`) | `logging ftp-server <if> <server> <path> <user> <password>` |
+| `hosts` | list[object] | No | — | Syslog hosts (authoritative). Identity is the full stored line | `logging host <if> <address> ...` |
+| `hosts[].name` | string | No | — | Free label such as `splunk-hf-01` (metadata only, no CLI) | — |
+| `hosts[].collector` | string (`splunk`, `qradar`, `sentinel`, `elastic`, `graylog`, `arcsight`, ...) | No | `'generic'` | Collector type: `splunk`, `qradar`, `sentinel`, `elastic`, `graylog`, `arcsight`, `syslog-ng`, `rsyslog`, `generic` (metadata only, no CLI) | — |
+| `hosts[].interface` | string | Yes | — | Interface nameif used to reach the collector | `logging host <if> <address>` |
+| `hosts[].address` | string | Yes | — | Collector IPv4 or IPv6 address | `logging host <if> <address>` |
+| `hosts[].transport` | string | No | — | Legacy form `udp/<port>` or `tcp/<port>` (still accepted) | `logging host <if> <address> tcp/<port>` |
+| `hosts[].protocol` | string (`udp`, `tcp`) | No | — | `udp` (default) or `tcp` | `logging host <if> <address> tcp/<port>` |
+| `hosts[].port` | integer | No | — | Port (UDP default 514, TCP default 1470) | `logging host <if> <address> tcp/<port>` |
+| `hosts[].secure` | boolean | No | `False` | TLS to the collector (TCP only) | `logging host <if> <address> tcp/<port> secure` |
+| `hosts[].emblem` | boolean | No | `False` | EMBLEM format (UDP only) | `logging host <if> <address> format emblem` |
+| `hosts[].reference_identity` | string | No | — | Reference identity for TLS server validation (requires `secure`) | `logging host ... secure reference-identity <name>` |
+| `hosts[].analytics` | boolean | No | `False` | Send analytics syslog to this host | `logging host ... analytics` |
+| `hosts[].lina_logging` | boolean | No | `False` | Include data-plane logging (requires `analytics`) | `logging host ... analytics lina-logging` |
+| `hosts[].host_timestamp` | string (`legacy`, `rfc5424`) | No | — | Per-host timestamp format `legacy` or `rfc5424` | `logging host ... timestamp rfc5424` |
+| `ignore` | list[string] | No | — | Host addresses or patterns that CARVE must not remove | — |
 
 ### Minimal example
 
@@ -458,37 +515,68 @@ logging:
 ```yaml
 logging:
   enable: true
-  timestamp: true
-  buffer_size: 65536
+  timestamp: rfc5424
+  device_id:
+    type: hostname
+  permit_hostdown: true
   buffered: informational
-  trap: warnings
+  trap: SIEM
   facility: 20
+  lists:
+  - name: SIEM
+    level: warnings
+    messages:
+    - 106100
+    - 302013-302018
   hosts:
-  - interface: management
+  - name: splunk-hf-01
+    collector: splunk
+    interface: management
     address: 192.0.2.40
+    protocol: tcp
+    port: 6514
+    secure: true
+  - name: archive-syslog
+    collector: rsyslog
+    interface: management
+    address: 192.0.2.41
     transport: udp/514
 ```
 
 ### Generated ASA CLI (from typical example)
 
 ```text
-logging enable
-logging timestamp
-logging buffer-size 65536
+logging list SIEM level warnings
+logging list SIEM message 106100
+logging list SIEM message 302013-302018
 logging buffered informational
-logging trap warnings
-logging facility 20
-logging host management 192.0.2.40 udp/514
+logging trap SIEM
+logging enable
+logging permit-hostdown
+logging timestamp rfc5424
+logging device-id hostname
+logging host management 192.0.2.40 6/6514 secure
+logging host management 192.0.2.41
 ```
 
 ### Removal behaviour & risk flags
 
-- **Removal:** Removing a syslog host emits `no logging host <interface> <address>`.
-- **Risk flags:** No special risk flags.
+- **Removal:** `hosts`, `lists`, `messages`, `rate_limits`, `classes`, `history_rate_limits` and `recipient_addresses` are authoritative when present: an entry removed from YAML is removed from the ASA. Removing a host emits `no` followed by the exact line the ASA stores (for example `no logging host management 192.0.2.40 6/6514 secure`), because the ASA identifies a host by its full line. A list still used by a destination is detached first. Scalar keys that are omitted are left unmanaged; set a boolean to `false`, or `device_id`, `from_address`, `ftp_server` or a destination to `null`, to remove it.
+- **Risk flags:** MEDIUM `LOGGING_LIST_REBIND` when a plan changes a logging list that a destination uses: syslog to that destination pauses briefly while the list is updated (see ASA quirks). `carve validate` warns when a TCP syslog host is configured without `permit_hostdown: true`, because the ASA blocks new connections through it while a TCP syslog server is down.
 
 ### ASA quirks & gotchas
 
-- `transport` uses `udp/<port>` or `tcp/<port>` format (for example `udp/514` or `tcp/6514`).
+- The ASA stores TCP hosts as `6/<port>` and non-default UDP ports as `17/<port>`; UDP/514 is omitted. `udp/514 format emblem` is stored as `format emblem`. CARVE compares the stored form, so these differences do not cause drift.
+- `secure` (TLS) requires TCP; `emblem` is UDP only; `reference_identity` requires `secure: true`. The ASA accepts a `reference-identity` that does not exist yet and only warns.
+- Secure syslog needs a trustpoint with the collector CA certificate on the ASA (`crypto ca trustpoint` / `crypto ca authenticate`). `reference_identity` refers to a `crypto ca reference-identity` object, which CARVE does not manage yet; configure it with the raw section if needed.
+- `show running-config logging` hides defaults (facility 20, buffer-size 4096, queue 512, asdm-buffer-size 100, `logging hide username`). CARVE compares against these defaults, so declaring a default value does not cause drift.
+- Per-message overrides are authoritative when `messages` is present. Defaults hidden by the ASA (for example the default-disabled message 325007) do not appear and cause no drift. Setting a message to its default level leaves no line on the ASA, so omit `level` when you want the default.
+- `logging list <name> ... class <class>` is only accepted together with `level`.
+- The ASA allows at most 16 logging hosts.
+- The FTP password of `logging ftp-server` is masked as `*****` on the ASA. Store it as `{{ secret:<KEY> }}`; CARVE masks it in plans and logs and treats the masked live value as matching, so a password change alone is not detected.
+- Collector hints: `collector: splunk` warns when timestamps are off, when `device_id` is unset, when a TCP host lacks `permit_hostdown`, and when emblem format is used (the Splunk Add-on for Cisco ASA expects standard `%ASA-` syslog). For UDP Splunk hosts it suggests TLS or Splunk Connect for Syslog / a heavy forwarder. Hints are warnings only and never change configuration.
+- On import, hosts get `collector: generic` and `name` set to the address.
+- The ASA refuses to modify or delete a named `logging list` while any destination uses it (`logging trap <list>`, `buffered`, `console`, `monitor`, `asdm`, `history` or `mail`), failing with `Can not modify logging list <name> while in use`. When a plan changes a bound list, CARVE emits one change that unbinds every destination using the list, applies the list changes, and rebinds each destination to the level or list it should end up with. Each unbound destination gets a MEDIUM `LOGGING_LIST_REBIND` risk: syslog to that destination pauses briefly while the list is updated.
 
 ### Related sections & dependencies
 

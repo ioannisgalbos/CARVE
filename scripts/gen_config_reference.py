@@ -227,10 +227,11 @@ def render_section_md(
         "|---|---|---|---|---|---|",
     ]
     for field_col, type_col, req_col, def_col, desc_col, cli_col in rows:
+        safe_type = type_col.replace("|", "\\|")
         safe_desc = desc_col.replace("|", "\\|")
         safe_cli = cli_col.replace("|", "\\|")
         table_lines.append(
-            f"| {field_col} | {type_col} | {req_col} | {def_col} | {safe_desc} | {safe_cli} |"
+            f"| {field_col} | {safe_type} | {req_col} | {def_col} | {safe_desc} | {safe_cli} |"
         )
 
     deps = list(plugin.depends_on)

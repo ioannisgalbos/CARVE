@@ -4,6 +4,13 @@ All notable changes to CARVE are documented in this file.
 
 ## [1.0.0] - 2026-12-22
 
+### Cisco ASA Logging Coverage
+- `logging` moved from a Tier-1 spec to a Tier-2 plugin covering production syslog scenarios: `logging host` over UDP, TCP and TLS (`secure`), `format emblem`, `reference-identity`, `analytics` and per-host timestamps, IPv4 and IPv6, `permit-hostdown`, `device-id`, `timestamp rfc5424` (boolean still accepted), destinations by level or logging list, logging lists, per-message overrides, rate limits, classes, mail addresses, standby, hide username, debug-trace, flash/FTP buffer wrap (FTP password via `{{ secret:<KEY> }}`, always masked)
+- Optional host metadata `name` and `collector` (`splunk`, `qradar`, `sentinel`, `elastic`, `graylog`, `arcsight`, `syslog-ng`, `rsyslog`, `generic`) emit no CLI and never cause drift; `collector: splunk` adds validation warnings (timestamps off, missing device-id, TCP without `permit-hostdown`, emblem format, UDP suggestion)
+- Fixes false drift for hosts stored with `secure` or `format emblem`, and for TCP hosts stored as `6/<port>`
+- A logging list bound to a destination (`trap`, `buffered`, `console`, `monitor`, `asdm`, `history`, `mail`) cannot be modified on the ASA. CARVE unbinds every destination using the list, applies the list changes and rebinds each destination to its desired level or list, and raises a MEDIUM `LOGGING_LIST_REBIND` risk because syslog to that destination pauses briefly
+- Recipes: Splunk over UDP 514, Splunk over TLS, two collectors with a filtered list, silence noisy messages and raise others
+
 ### Operator Reporting, Deploy Logging & Deployment Models
 - Operator-friendly terminal reporting (`carve/reporting.py`) across `validate`, `plan`, `apply`, `verify`, `import`, and `snapshot` with aligned summary tables, status badges, elapsed duration, snapshot/restore footers, bold final status banners, and automatic ANSI stripping when piped
 - `carve plan --out <file>` to display the operator summary table while saving the redacted, hash-verified plan JSON to disk

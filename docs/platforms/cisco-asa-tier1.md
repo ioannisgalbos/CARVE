@@ -23,7 +23,7 @@ Each spec is used for all of the following, so there is only one description of 
 
 | Mode | Shape on the ASA | Examples |
 |---|---|---|
-| `flat_lines` | Independent global command lines, optionally repeated | `ntp server ...`, `ssh ...`, `logging ...`, `route ...`, `timeout ...` |
+| `flat_lines` | Independent global command lines, optionally repeated | `ntp server ...`, `ssh ...`, `snmp-server ...`, `route ...`, `timeout ...` |
 | `hierarchical_block` | A named parent line followed by indented sub-commands | `object network X`, `object-group ...`, `class-map ...`, `priority-queue ...`, `aaa-server ...`, `crypto ca certificate map ...` |
 
 ## Keyword Protection
@@ -53,7 +53,6 @@ The following 35 sections are implemented as Tier-1 declarative YAML specs in `v
 - `http`
 - `ip-local-pool`
 - `ldap`
-- `logging`
 - `ntp`
 - `object-group-icmp-type`
 - `object-group-network`
@@ -94,7 +93,6 @@ Run `carve sections` for the live list with exact DAG dependencies, or `carve sc
 | **Tier 1** | `ssh` | flat_lines | interface | Management access; removals raise `MGMT_ACCESS` risk |
 | **Tier 1** | `http` | flat_lines | interface | ASDM/HTTPS management access |
 | **Tier 1** | `ssl` | flat_lines | – | TLS versions, ciphers, DH group |
-| **Tier 1** | `logging` | flat_lines | interface | Buffered, host, trap levels, logging lists |
 | **Tier 1** | `snmp` | flat_lines | interface | Hosts, groups, users; community strings masked |
 | **Tier 1** | `dns` | hierarchical_block (`dns server-group`) + flat_lines | interface | Domain lookup per interface |
 | **Tier 1** | `timeout` | flat_lines | – | Connection and session timeouts |
