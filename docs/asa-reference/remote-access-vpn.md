@@ -595,10 +595,27 @@ exit
 | `records[].user_message` | string | No | — | Message displayed to connecting VPN user (automatically double-quoted for ASA CLI) | `user-message "<text>"` |
 | `records[].network_acls` | list[string] | No | — | Network ACLs applied by this record (validated against the `access-list` section) | `network-acl <acl>` |
 | `records[].attributes` | list[string] | No | — | Additional raw DAP CLI subcommands (for example `webvpn ...`) | `<raw line>` |
+| `records[].webvpn` | object | No | — | Structured DAP 'webvpn' sub-mode block | `webvpn` |
+| `records[].webvpn.appl_acls` | list[string] | No | — | Web-type ACLs applied by this record (validated against 'access-list') | `appl-acl <acl>` |
+| `records[].webvpn.url_list` | object | No | — | Bookmark lists: 'none: true' or 'values: [<url-list>...]' | `url-list none \| url-list value <list>` |
+| `records[].webvpn.url_list.none` | boolean | No | — | Configuration field `records[].webvpn.url_list.none` | — |
+| `records[].webvpn.url_list.values` | list[string] | No | — | Configuration field `records[].webvpn.url_list.values` | — |
+| `records[].webvpn.port_forward` | object | No | — | Port forwarding: mode enable/disable/auto-start plus 'lists' | `port-forward [enable\|auto-start <list> \| disable]` |
+| `records[].webvpn.port_forward.mode` | string (`enable`, `disable`, `auto-start`) | No | — | Configuration field `records[].webvpn.port_forward.mode` | — |
+| `records[].webvpn.port_forward.lists` | list[string] | No | — | Configuration field `records[].webvpn.port_forward.lists` | — |
+| `records[].webvpn.file_browsing` | string (`enable`, `disable`) | No | — | CIFS file browsing (enable/disable) | `file-browsing enable\|disable` |
+| `records[].webvpn.file_entry` | string (`enable`, `disable`) | No | — | File server entry (enable/disable) | `file-entry enable\|disable` |
+| `records[].webvpn.http_proxy` | string (`enable`, `disable`, `auto-start`) | No | — | HTTP proxy (enable/disable/auto-start) | `http-proxy enable\|disable\|auto-start` |
+| `records[].webvpn.url_entry` | string (`enable`, `disable`) | No | — | URL entry on the portal (enable/disable) | `url-entry enable\|disable` |
+| `records[].webvpn.svc_ask` | object | No | — | Secure Client download prompt: mode enable/none, optional default svc/webvpn | `svc ask enable\|none [default svc\|webvpn]` |
+| `records[].webvpn.svc_ask.mode` | string (`enable`, `none`) | No | — | Configuration field `records[].webvpn.svc_ask.mode` | — |
+| `records[].webvpn.svc_ask.default` | string (`svc`, `webvpn`) | No | — | Configuration field `records[].webvpn.svc_ask.default` | — |
+| `records[].webvpn.always_on_vpn` | string (`disable`, `profile-setting`) | No | — | Always-on VPN flag (disable/profile-setting) | `always-on-vpn disable\|profile-setting` |
+| `records[].webvpn.attributes` | list[string] | No | — | Other raw lines inside the DAP webvpn block | `<raw line>` |
 | `records[].selection` | object | No | — | Structured `disk0:/dap.xml` selection criteria for this record (mutually exclusive with `dap_xml_file`/`dap_xml_content`) | `disk0:/dap.xml <dapRecord>` |
 | `records[].selection.logical_op` | string (`and`, `or`) | No | `'and'` | Logical relation between basic criteria and advanced Lua view (`and` or `or`, default `and`) | `<dapViewsRelation><value>and\|or</value></dapViewsRelation>` |
 | `records[].selection.criteria` | list[object] | No | — | Basic view selection blocks rendered under `<dapBasicView><dapSelection>` (defaults to `match-all` if omitted) | `<dapBasicView><dapSelection>` |
-| `records[].selection.criteria[].match` | string (`match-all`, `match-any`) | No | `'match-all'` | Whether all or any attributes in this block must match (`match-all` or `match-any`, default `match-all`) | `<dapPolicy><value>match-all\|match-any</value></dapPolicy>` |
+| `records[].selection.criteria[].match` | string (`match-all`, `match-any`, `match-none`) | No | `'match-all'` | Whether all, any, or none of the attributes must match (match-all, match-any, match-none; default match-all) | `<dapPolicy><value>match-all\|match-any\|match-none</value></dapPolicy>` |
 | `records[].selection.criteria[].attributes` | list[object] | No | — | AAA or endpoint posture attributes (e.g. `aaa.ldap.memberOf`, `aaa.cisco.grouppolicy`, `aaa.cisco.tunnelgroup`, `endpoint.anyconnect.clientversion`) | `<attr>` |
 | `records[].selection.criteria[].attributes[].name` | string | Yes | — | Cisco ASA DAP attribute name (e.g. `aaa.ldap.memberOf`, `aaa.cisco.grouppolicy`) | `<name>...</name>` |
 | `records[].selection.criteria[].attributes[].value` | string | Yes | — | Value to compare the attribute against (XML-escaped automatically) | `<value>...</value>` |
@@ -673,6 +690,9 @@ exit
 - ASA requires double quotes around `description` and `user-message` values containing spaces; CARVE quotes them automatically.
 - ASA omits `action continue` from `show running-config dynamic-access-policy-record` because `continue` is the default; CARVE treats it as implicit to prevent false drift.
 - `carve import` converts both CLI records and `disk0:/dap.xml` into structured YAML, falling back to `dap_xml_content` with a warning if it encounters unmodelled XML elements.
+- The DAP record 'webvpn' block (appl-acl, url-list, port-forward, file-browsing, file-entry, http-proxy, url-entry, svc ask, always-on-vpn) is managed with the structured 'records[].webvpn' mapping; see the DAP coverage table in the recipes page.
+- ASDM offers match-none for a selection block; CARVE accepts 'match: match-none' alongside match-all and match-any.
+- 'action quarantine' is shown in the running config and written to dap.xml as <action><value>quarantine</value></action>.
 
 ### Related sections & dependencies
 

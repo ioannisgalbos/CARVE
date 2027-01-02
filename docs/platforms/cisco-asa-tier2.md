@@ -106,3 +106,38 @@ An interface declared with only `name` and `shutdown: true` is shut down, but it
 
 - Build a custom Tier-2 plugin in [Writing Tier-2 Plugins & Platforms](../developer/writing-plugins.md).
 - Inspect section schemas dynamically via `carve schema <section>`.
+
+
+## DAP Coverage (disk0:/dap.xml and CLI) {#dap-coverage}
+
+CARVE manages both places where Cisco ASA Dynamic Access Policy configuration lives: the `dynamic-access-policy-record` CLI blocks and the selection criteria in `disk0:/dap.xml`. The table compares Cisco's documented DAP options with CARVE.
+
+| DAP option | Where it lives | CARVE | Notes |
+|---|---|---|---|
+| Record name, `description`, `priority` (0–2147483647) | CLI | Supported | `description` is quoted automatically |
+| `action continue \| terminate \| quarantine` | CLI (and `<action>` in dap.xml) | Supported | Default `continue` is hidden by the ASA; `quarantine` verified on 9.20(4) |
+| `user-message` | CLI | Supported | Quoted automatically |
+| `network-acl` (multiple) | CLI | Supported | References checked against `access-list` |
+| `webvpn` block: `appl-acl`, `url-list none \| value`, `port-forward enable \| auto-start \| disable`, `file-browsing`, `file-entry`, `http-proxy`, `url-entry`, `svc ask`, `always-on-vpn` | CLI (`webvpn` sub-mode) | Supported | `records[].webvpn`; updates enter the sub-mode; `appl_acls` references checked |
+| Secure Client custom attributes on a DAP | ASDM only | Not in CLI | Not offered by the ASA 9.20 DAP CLI (`?` lists only the commands above) |
+| `smart-tunnel` in DAP webvpn | — | Not in CLI | Rejected by ASA 9.20 (`Unrecognized command`) |
+| Basic view criteria, `match-all` / `match-any` / `match-none` | dap.xml `<dapPolicy>` | Supported | `match-none` added after this audit |
+| Multiple `<dapSelection>` blocks or several `<dapPolicy>` groups | dap.xml | Supported | One `criteria[]` entry each |
+| `dapViewsRelation` `and` / `or` | dap.xml | Supported | `selection.logical_op` |
+| `advancedView` Lua, including `EVAL` and `CheckAndMsg` | dap.xml | Supported | Free text in `selection.lua`, XML-escaped |
+| Operators `EQ NE LT LE GT GE` | dap.xml `<operation>` | Supported | |
+| Types `string`, `caseless`, `integer`, `hex`, `version` | dap.xml `<type>` | Supported | `caseless: true` shorthand |
+| AAA attributes `aaa.cisco.grouppolicy`, `ipaddress`, `ipv6address`, `tunnelgroup`, `username` | dap.xml | Supported | Generic attribute entries |
+| `aaa.ldap.<attribute>`, `aaa.radius.<id>`, `aaa.saml.<attribute>` (e.g. `memberOf`, `cisco_group_policy`) | dap.xml | Supported | Semicolon-separated multi-values are kept as one value |
+| Endpoint families: `anyconnect` (clientversion, platform, platformversion, devicetype, deviceuniqueid, macaddress), `application.clienttype`, `device` (hostname, MAC, id, port, protection_version, protection_extension), `os` (version, servicepack, windows.hotfix), `policy.location`, `nac.status`, `vlan.type`, `am`, `pfw`, `file`, `process`, `registry`, `cert[n]` | dap.xml | Supported | Any name is accepted; undocumented names give a validation warning |
+| Legacy AV/AS endpoint attributes (HostScan before 4.6) | dap.xml | Supported (generic) | Accepted as-is with a warning |
+| Unknown XML elements | dap.xml | Partial | Import falls back to raw `dap_xml_content` with a warning |
+| `dynamic-access-policy-config activate` | exec CLI | Supported | Run after each dap.xml upload |
+| `test dynamic-access-policy-record`, `debug dap trace` | exec CLI | Not managed | Operational commands, not configuration |
+| `DfltAccessPolicy` | CLI + dap.xml | Supported | Never pruned |
+
+Official Cisco documentation:
+
+- [ASDM 7.22 VPN Configuration Guide: Dynamic Access Policies](https://www.cisco.com/c/en/us/td/docs/security/asa/asa922/asdm722/vpn/asdm-722-vpn-config/vpn-asdm-dap.html)
+- [ASDM 7.20 VPN Configuration Guide: Dynamic Access Policies](https://www.cisco.com/c/en/us/td/docs/security/asa/asa920/asdm720/vpn/asdm-720-vpn-config/vpn-asdm-dap.html)
+- [ASA CLI Command Reference: dynamic-access-policy-record](https://www.cisco.com/c/en/us/td/docs/security/asa/asa-cli-reference/A-H/asa-command-ref-A-H/m_dn-dz.html)

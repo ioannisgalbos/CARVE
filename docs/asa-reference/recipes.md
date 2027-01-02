@@ -675,6 +675,12 @@ dap:
         - name: aaa.cisco.grouppolicy
           value: GP_CORP_VPN
           operator: EQ
+    webvpn:
+      file_browsing: enable
+      url_entry: enable
+      svc_ask:
+        mode: enable
+        default: svc
   - name: DAP_VPN_OPS
     description: Operations VPN access
     priority: 20
@@ -718,6 +724,11 @@ dynamic-access-policy-record DAP_VPN_ENG
  priority 10
  user-message "Welcome to Engineering VPN"
  network-acl ACL_VPN_ENG
+ webvpn
+  file-browsing enable
+  url-entry enable
+  svc ask enable default svc
+ exit
 exit
 dynamic-access-policy-record DAP_VPN_OPS
  description "Operations VPN access"

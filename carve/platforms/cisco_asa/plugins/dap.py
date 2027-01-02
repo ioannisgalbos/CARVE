@@ -38,17 +38,43 @@ from carve.core.references import (
     FieldReference,
     matches_ignore_pattern,
 )
-from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin, parse_indented_blocks
+from carve.platforms.cisco_asa.plugins._common import AsaTier2Plugin
 from carve.transport.session import SessionProtocol
 
 _BUILTIN_DAP_RECORDS = frozenset({"DfltAccessPolicy"})
 _DAP_ATTR_ACL_RE = re.compile(r"^network-acl\s+(\S+)$")
 
 _VALID_LOGICAL_OPS = frozenset({"and", "or"})
-_VALID_MATCH_MODES = frozenset({"match-all", "match-any"})
+_VALID_MATCH_MODES = frozenset({"match-all", "match-any", "match-none"})
 _VALID_OPERATORS = frozenset({"EQ", "NE", "LT", "LE", "GT", "GE"})
 _VALID_ATTR_TYPES = frozenset({"", "string", "caseless", "integer", "hex", "version"})
 _VALID_ACTIONS = frozenset({"continue", "terminate", "quarantine"})
+
+# DAP selection attribute names documented by Cisco (ASDM VPN guide, DAP chapters).
+_KNOWN_ATTR_NAME_RE = re.compile(
+    r"^(?:"
+    r"aaa\.cisco\.(?:grouppolicy|ipaddress|ipv6address|tunnelgroup|username)"
+    r"|aaa\.ldap\.[^.\s]+"
+    r"|aaa\.radius\.[^.\s]+"
+    r"|aaa\.saml\.[^.\s]+"
+    r"|endpoint\.anyconnect\.(?:clientversion|platform|platformversion|devicetype"
+    r"|deviceuniqueid|macaddress)"
+    r"|endpoint\.application\.clienttype"
+    r"|endpoint\.device\.(?:hostname|MAC|id|port|protection_version|protection_extension)"
+    r"|endpoint\.os\.(?:version|servicepack)"
+    r"|endpoint\.os\.windows\.hotfix\[.+\]"
+    r"|endpoint\.policy\.location"
+    r"|endpoint\.nac\.status"
+    r"|endpoint\.vlan\.type"
+    r"|endpoint\.(?:am|pfw|file|process|registry)\[.+\]\.[A-Za-z0-9.]+"
+    r"|endpoint\.cert\[\d+\]\..+"
+    r")$"
+)
+
+
+def _known_attribute_name(name: str) -> bool:
+    return bool(_KNOWN_ATTR_NAME_RE.match(name.strip()))
+
 
 _KNOWN_RECORD_TAGS = frozenset(
     {"dapName", "dapViewsRelation", "advancedView", "dapBasicView", "action"}
@@ -124,13 +150,155 @@ def _sha256_short(text: str) -> str:
 
 
 def parse_dap_records(output: str) -> dict[str, list[str]]:
-    """Parse 'show running-config dynamic-access-policy-record'."""
+    """Parse 'show running-config dynamic-access-policy-record'.
+
+    Lines are whitespace-normalised, except that children of the nested
+    'webvpn' block keep a two-space prefix so the nesting survives.
+    """
     records: dict[str, list[str]] = {}
-    for header, children in parse_indented_blocks(output, "dynamic-access-policy-record "):
-        name = header[len("dynamic-access-policy-record ") :].strip()
-        if name:
-            records[name] = [_norm(c) for c in children]
+    prefix = "dynamic-access-policy-record "
+    current: str | None = None
+    in_webvpn = False
+    for raw in (output or "").splitlines():
+        if not raw.strip() or raw.strip() == "!":
+            continue
+        indent = len(raw) - len(raw.lstrip())
+        text = _norm(raw)
+        if indent == 0:
+            current = text[len(prefix) :].strip() if text.startswith(prefix) else None
+            in_webvpn = False
+            if current:
+                records.setdefault(current, [])
+            continue
+        if current is None:
+            continue
+        if indent <= 1:
+            in_webvpn = text == "webvpn"
+            records[current].append(text)
+        else:
+            records[current].append(("  " + text) if in_webvpn else text)
     return records
+
+
+def _is_webvpn_child(line: str) -> bool:
+    return line.startswith("  ")
+
+
+def _split_cli_lines(lines: list[str]) -> tuple[list[str], list[str]]:
+    """Split parsed record lines into (record-level lines, webvpn child lines)."""
+    top: list[str] = []
+    web: list[str] = []
+    for ln in lines or []:
+        if _is_webvpn_child(ln):
+            web.append(ln.strip())
+        elif ln.strip() != "webvpn":
+            top.append(ln.strip())
+    return top, web
+
+
+def _webvpn_from_yaml(wv: dict[str, Any]) -> list[str]:
+    """Render a structured 'webvpn' mapping into DAP webvpn sub-mode lines."""
+    out: list[str] = []
+    for acl in wv.get("appl_acls") or []:
+        out.append(f"appl-acl {acl}")
+    ul = wv.get("url_list")
+    if isinstance(ul, dict):
+        if ul.get("none"):
+            out.append("url-list none")
+        for name in ul.get("values") or []:
+            out.append(f"url-list value {name}")
+    pf = wv.get("port_forward")
+    if isinstance(pf, dict) and pf.get("mode"):
+        mode = str(pf["mode"])
+        lists = list(pf.get("lists") or [])
+        if mode == "disable" or not lists:
+            out.append(f"port-forward {mode}")
+        else:
+            for name in lists:
+                out.append(f"port-forward {mode} {name}")
+    for key, cmd in (
+        ("file_browsing", "file-browsing"),
+        ("file_entry", "file-entry"),
+        ("http_proxy", "http-proxy"),
+        ("url_entry", "url-entry"),
+    ):
+        if wv.get(key):
+            out.append(f"{cmd} {wv[key]}")
+    svc = wv.get("svc_ask")
+    if isinstance(svc, dict) and svc.get("mode"):
+        line = f"svc ask {svc['mode']}"
+        if svc.get("default"):
+            line += f" default {svc['default']}"
+        out.append(line)
+    if wv.get("always_on_vpn"):
+        out.append(f"always-on-vpn {wv['always_on_vpn']}")
+    for extra in wv.get("attributes") or []:
+        out.append(_norm(str(extra)))
+    return out
+
+
+def _webvpn_to_yaml(children: list[str]) -> dict[str, Any]:
+    """Convert live DAP webvpn sub-mode lines into the structured 'webvpn' mapping."""
+    wv: dict[str, Any] = {}
+    extra: list[str] = []
+    pf_modes = {"enable", "disable", "auto-start"}
+    for raw in children:
+        ln = _norm(raw)
+        parts = ln.split()
+        if not parts:
+            continue
+        head = parts[0]
+        if head == "appl-acl" and len(parts) == 2:
+            wv.setdefault("appl_acls", []).append(parts[1])
+        elif head == "url-list" and len(parts) == 2 and parts[1] == "none":
+            wv.setdefault("url_list", {})["none"] = True
+        elif head == "url-list" and len(parts) == 3 and parts[1] == "value":
+            wv.setdefault("url_list", {}).setdefault("values", []).append(parts[2])
+        elif head == "port-forward" and len(parts) in {2, 3} and parts[1] in pf_modes:
+            pf = wv.setdefault("port_forward", {"mode": parts[1]})
+            if pf.get("mode") != parts[1]:
+                extra.append(ln)
+            elif len(parts) == 3:
+                pf.setdefault("lists", []).append(parts[2])
+        elif (
+            head in {"file-browsing", "file-entry", "url-entry"}
+            and len(parts) == 2
+            and parts[1] in {"enable", "disable"}
+        ):
+            wv[head.replace("-", "_")] = parts[1]
+        elif head == "http-proxy" and len(parts) == 2 and parts[1] in pf_modes:
+            wv["http_proxy"] = parts[1]
+        elif head == "svc" and len(parts) >= 3 and parts[1] == "ask":
+            svc: dict[str, Any] = {"mode": parts[2]}
+            if len(parts) == 5 and parts[3] == "default":
+                svc["default"] = parts[4]
+            if len(parts) in {3, 5}:
+                wv["svc_ask"] = svc
+            else:
+                extra.append(ln)
+        elif head == "always-on-vpn" and len(parts) == 2:
+            wv["always_on_vpn"] = parts[1]
+        else:
+            extra.append(ln)
+    if extra:
+        wv["attributes"] = extra
+    return wv
+
+
+def _webvpn_negation(line: str) -> str:
+    parts = line.split()
+    if not parts:
+        return "no " + line
+    if parts[0] in {"appl-acl", "url-list"}:
+        return "no " + line
+    if parts[0] == "svc":
+        return "no svc ask"
+    if parts[0] in {"file-browsing", "file-entry", "http-proxy", "url-entry"}:
+        # ASA 9.20 rejects the bare 'no <cmd>'; the current value is required.
+        return "no " + line
+    if parts[0] in {"port-forward", "always-on-vpn"}:
+        return "no " + parts[0]
+    return "no " + line
 
 
 def _text_of(elem: ET.Element | None) -> str | None:
@@ -511,9 +679,67 @@ def _canonical_cli_set(lines: list[str]) -> set[str]:
     """Return comparable CLI lines, omitting ASA's implicit default 'action continue'."""
     out: set[str] = set()
     for raw in lines:
+        nested = _is_webvpn_child(raw)
         ln = _canonical_cli_line(raw)
-        if ln and ln != "action continue":
-            out.add(ln)
+        if not ln or ln == "action continue" or ln == "webvpn":
+            continue
+        out.add(("  " + ln) if nested else ln)
+    return out
+
+
+def _cli_update_commands(name: str, live: list[str], want: list[str]) -> list[str]:
+    """Build record update commands, handling the nested webvpn sub-mode."""
+    live_top, live_web = _split_cli_lines(live)
+    want_top, want_web = _split_cli_lines(want)
+    live_top_set = _canonical_cli_set(live_top)
+    want_top_set = _canonical_cli_set(want_top)
+    sub: list[str] = []
+    for old in live_top:
+        old_c = _canonical_cli_line(old)
+        if old_c == "action continue":
+            continue
+        if old_c not in want_top_set:
+            sub.append(f" no {old_c}")
+    for new in want_top:
+        new_c = _canonical_cli_line(new)
+        if new_c not in live_top_set:
+            sub.append(f" {new_c}")
+
+    live_web_set = {_norm(x) for x in live_web}
+    want_web_set = {_norm(x) for x in want_web}
+    if live_web_set != want_web_set:
+        if not want_web:
+            sub.append(" no webvpn")
+        else:
+            sub.append(" webvpn")
+            for old in live_web:
+                if _norm(old) not in want_web_set:
+                    sub.append("  " + _webvpn_negation(_norm(old)))
+            for new in want_web:
+                if _norm(new) not in live_web_set:
+                    sub.append("  " + _norm(new))
+            sub.append(" exit")
+    return [f"dynamic-access-policy-record {name}", *sub, "exit"]
+
+
+def _cli_add_commands(name: str, want: list[str]) -> list[str]:
+    top, web = _split_cli_lines(want)
+    cmds = [f"dynamic-access-policy-record {name}", *[f" {ln}" for ln in top]]
+    if web:
+        cmds.append(" webvpn")
+        cmds.extend(f"  {ln}" for ln in web)
+        cmds.append(" exit")
+    cmds.append("exit")
+    return cmds
+
+
+def _cli_display_lines(lines: list[str]) -> list[str]:
+    top, web = _split_cli_lines(lines)
+    out = [f" {ln}" for ln in top]
+    if web:
+        out.append(" webvpn")
+        out.extend(f"  {ln}" for ln in web)
+        out.append(" exit")
     return out
 
 
@@ -533,6 +759,12 @@ def _build_record_lines(rec: dict[str, Any]) -> list[str]:
         lines.append(f"network-acl {acl}")
     for extra in rec.get("attributes") or []:
         lines.append(_norm(extra))
+    wv = rec.get("webvpn")
+    if isinstance(wv, dict):
+        web_lines = _webvpn_from_yaml(wv)
+        if web_lines:
+            lines.append("webvpn")
+            lines.extend("  " + ln for ln in web_lines)
     return lines
 
 
@@ -567,6 +799,18 @@ def _extract_dap_acl_refs(desired: Any) -> list[ExtractedReference]:
                         path=f"records[{idx}].attributes[{lidx}]",
                     )
                 )
+        wv = rec.get("webvpn")
+        if isinstance(wv, dict):
+            for widx, acl in enumerate(wv.get("appl_acls") or []):
+                if isinstance(acl, str) and acl:
+                    out.append(
+                        ExtractedReference(
+                            value=acl,
+                            item=rname,
+                            field="webvpn.appl_acls",
+                            path=f"records[{idx}].webvpn.appl_acls[{widx}]",
+                        )
+                    )
     return out
 
 
@@ -575,7 +819,10 @@ def _parse_cli_record_to_yaml(name: str, lines: list[str]) -> dict[str, Any]:
     entry: dict[str, Any] = {"name": name}
     network_acls: list[str] = []
     extra_attrs: list[str] = []
-    for raw in lines:
+    top, web = _split_cli_lines(lines)
+    if web or any(ln.strip() == "webvpn" for ln in lines):
+        entry["webvpn"] = _webvpn_to_yaml(web)
+    for raw in top:
         ln = _norm(raw)
         if not ln:
             continue
@@ -675,6 +922,73 @@ class DapPlugin(AsaTier2Plugin):
                             "user_message": {"type": "string"},
                             "network_acls": {"type": "array", "items": {"type": "string"}},
                             "attributes": {"type": "array", "items": {"type": "string"}},
+                            "webvpn": {
+                                "type": "object",
+                                "additionalProperties": False,
+                                "properties": {
+                                    "appl_acls": {
+                                        "type": "array",
+                                        "items": {"type": "string", "minLength": 1},
+                                    },
+                                    "url_list": {
+                                        "type": "object",
+                                        "additionalProperties": False,
+                                        "properties": {
+                                            "none": {"type": "boolean"},
+                                            "values": {
+                                                "type": "array",
+                                                "items": {"type": "string", "minLength": 1},
+                                            },
+                                        },
+                                    },
+                                    "port_forward": {
+                                        "type": "object",
+                                        "additionalProperties": False,
+                                        "properties": {
+                                            "mode": {
+                                                "type": "string",
+                                                "enum": ["enable", "disable", "auto-start"],
+                                            },
+                                            "lists": {
+                                                "type": "array",
+                                                "items": {"type": "string", "minLength": 1},
+                                            },
+                                        },
+                                    },
+                                    "file_browsing": {
+                                        "type": "string",
+                                        "enum": ["enable", "disable"],
+                                    },
+                                    "file_entry": {
+                                        "type": "string",
+                                        "enum": ["enable", "disable"],
+                                    },
+                                    "http_proxy": {
+                                        "type": "string",
+                                        "enum": ["enable", "disable", "auto-start"],
+                                    },
+                                    "url_entry": {
+                                        "type": "string",
+                                        "enum": ["enable", "disable"],
+                                    },
+                                    "svc_ask": {
+                                        "type": "object",
+                                        "additionalProperties": False,
+                                        "properties": {
+                                            "mode": {"type": "string", "enum": ["enable", "none"]},
+                                            "default": {
+                                                "type": "string",
+                                                "enum": ["svc", "webvpn"],
+                                            },
+                                        },
+                                    },
+                                    "always_on_vpn": {
+                                        "type": "string",
+                                        "enum": ["disable", "profile-setting"],
+                                    },
+                                    "attributes": {"type": "array", "items": {"type": "string"}},
+                                },
+                            },
                             "selection": {
                                 "type": "object",
                                 "additionalProperties": False,
@@ -692,7 +1006,11 @@ class DapPlugin(AsaTier2Plugin):
                                             "properties": {
                                                 "match": {
                                                     "type": "string",
-                                                    "enum": ["match-all", "match-any"],
+                                                    "enum": [
+                            "match-all",
+                            "match-any",
+                            "match-none",
+                        ],
                                                     "default": "match-all",
                                                 },
                                                 "attributes": {
@@ -836,6 +1154,87 @@ class DapPlugin(AsaTier2Plugin):
                 )
             if state != "absent":
                 present_cli_names.add(name)
+
+            wv = rec.get("webvpn")
+            if wv is not None:
+                wpath = f"records[{idx}].webvpn"
+                if not isinstance(wv, dict):
+                    issues.append(
+                        ValidationIssue(
+                            section=self.name, path=wpath, message="webvpn must be a mapping"
+                        )
+                    )
+                else:
+                    ul = wv.get("url_list")
+                    if isinstance(ul, dict) and ul.get("none") and ul.get("values"):
+                        issues.append(
+                            ValidationIssue(
+                                section=self.name,
+                                path=f"{wpath}.url_list",
+                                message="url_list: 'none' and 'values' are mutually exclusive",
+                            )
+                        )
+                    pf = wv.get("port_forward")
+                    if isinstance(pf, dict):
+                        if pf.get("lists") and pf.get("mode") not in {"enable", "auto-start"}:
+                            issues.append(
+                                ValidationIssue(
+                                    section=self.name,
+                                    path=f"{wpath}.port_forward",
+                                    message=(
+                                        "port_forward lists require mode 'enable' or 'auto-start'"
+                                    ),
+                                )
+                            )
+                        if pf.get("mode") in {"enable", "auto-start"} and not pf.get("lists"):
+                            issues.append(
+                                ValidationIssue(
+                                    section=self.name,
+                                    path=f"{wpath}.port_forward",
+                                    message=(
+                                        "port_forward mode 'enable'/'auto-start' needs at least "
+                                        "one list in 'lists' (the ASA rejects it otherwise)"
+                                    ),
+                                )
+                            )
+                    for extra in rec.get("attributes") or []:
+                        if isinstance(extra, str) and extra.strip() == "webvpn":
+                            issues.append(
+                                ValidationIssue(
+                                    section=self.name,
+                                    path=f"records[{idx}].attributes",
+                                    message=(
+                                        "Declare the DAP webvpn block under 'webvpn', not in "
+                                        "raw 'attributes'"
+                                    ),
+                                )
+                            )
+
+            sel_chk = rec.get("selection")
+            if isinstance(sel_chk, dict):
+                for cidx, crit in enumerate(sel_chk.get("criteria") or []):
+                    if not isinstance(crit, dict):
+                        continue
+                    for aidx, attr in enumerate(crit.get("attributes") or []):
+                        if not isinstance(attr, dict) or not attr.get("name"):
+                            continue
+                        aname = str(attr["name"])
+                        if not _known_attribute_name(aname):
+                            issues.append(
+                                ValidationIssue(
+                                    section=self.name,
+                                    severity="warning",
+                                    path=(
+                                        f"records[{idx}].selection.criteria[{cidx}]"
+                                        f".attributes[{aidx}].name"
+                                    ),
+                                    message=(
+                                        f"DAP attribute {aname!r} is not in the documented "
+                                        "Cisco AAA/endpoint attribute list; it is still "
+                                        "written to disk0:/dap.xml as-is"
+                                    ),
+                                )
+                            )
 
             sel = rec.get("selection")
             if sel is not None:
@@ -1115,7 +1514,7 @@ class DapPlugin(AsaTier2Plugin):
                         section=self.name,
                         target=f"dynamic-access-policy-record {name}",
                         commands=cmds,
-                        before=[f"dynamic-access-policy-record {name}", *[f" {c}" for c in live]],
+                        before=[f"dynamic-access-policy-record {name}", *_cli_display_lines(live)],
                         after=[],
                         phase="reverse",
                         risks=[
@@ -1133,11 +1532,7 @@ class DapPlugin(AsaTier2Plugin):
 
             want_lines = _build_record_lines(rec)
             if live is None:
-                cmds = [
-                    f"dynamic-access-policy-record {name}",
-                    *[f" {ln}" for ln in want_lines],
-                    "exit",
-                ]
+                cmds = _cli_add_commands(name, want_lines)
                 changes.append(
                     self.make_change(
                         action=ChangeAction.ADD,
@@ -1150,30 +1545,20 @@ class DapPlugin(AsaTier2Plugin):
                     )
                 )
             elif _canonical_cli_set(want_lines) != _canonical_cli_set(live):
-                want_canon_set = _canonical_cli_set(want_lines)
-                live_canon_set = _canonical_cli_set(live)
-                sub_cmds: list[str] = []
-                for old in live:
-                    old_c = _canonical_cli_line(old)
-                    if old_c == "action continue":
-                        continue
-                    if old_c not in want_canon_set:
-                        sub_cmds.append(f" no {old_c}")
-                for new in want_lines:
-                    new_c = _canonical_cli_line(new)
-                    if new_c not in live_canon_set:
-                        sub_cmds.append(f" {new_c}")
-                cmds = [f"dynamic-access-policy-record {name}", *sub_cmds, "exit"]
+                cmds = _cli_update_commands(name, live, want_lines)
                 changes.append(
                     self.make_change(
                         action=ChangeAction.UPDATE,
                         section=self.name,
                         target=f"dynamic-access-policy-record {name}",
                         commands=cmds,
-                        before=[f"dynamic-access-policy-record {name}", *[f" {c}" for c in live]],
+                        before=[
+                            f"dynamic-access-policy-record {name}",
+                            *_cli_display_lines(live),
+                        ],
                         after=[
                             f"dynamic-access-policy-record {name}",
-                            *[f" {c}" for c in want_lines],
+                            *_cli_display_lines(want_lines),
                         ],
                         phase="forward",
                     )
@@ -1196,7 +1581,7 @@ class DapPlugin(AsaTier2Plugin):
                         section=self.name,
                         target=f"dynamic-access-policy-record {name}",
                         commands=cmds,
-                        before=[f"dynamic-access-policy-record {name}", *[f" {c}" for c in live]],
+                        before=[f"dynamic-access-policy-record {name}", *_cli_display_lines(live)],
                         after=[],
                         phase="reverse",
                         risks=[
