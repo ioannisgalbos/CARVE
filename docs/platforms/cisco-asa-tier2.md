@@ -22,7 +22,7 @@ These sections get dedicated Tier-2 plugins that still implement the same `Secti
 | `nat` | Manual/twice NAT and auto-NAT precedence rules | Tracks section order (before/after-auto) and references to network/service objects |
 | `group-policy` | AnyConnect/VPN group policies with inherited attributes | Protects built-in `DfltGrpPolicy` from deletion |
 | `tunnel-group` | Remote-access & site-to-site (`ipsec-l2l`) VPN connection profiles & pre-shared keys | Protects built-in `DefaultWEBVPNGroup`, `DefaultRAGroup`, and `DefaultL2LGroup`; masks IKEv1/IKEv2 PSKs and compares against ASA `*****` with zero drift |
-| `dap` | Dynamic Access Policies backed by `dap.xml` on `disk0:` | Manages out-of-band SCP upload and checksum verification |
+| `dap` | Dynamic Access Policies (`dynamic-access-policy-record` CLI + `disk0:/dap.xml` selection criteria) | Generates deterministic XML from YAML `selection` criteria (`aaa.ldap.memberOf`, `aaa.cisco.grouppolicy`, Lua `EVAL`), shows per-record diffs, uploads via SCP + `dynamic-access-policy-config activate`, prunes both CLI and XML, and imports live `dap.xml` into YAML |
 | `webvpn` | AnyConnect packages, client profiles, and portal settings | Coordinates SCP file transfers and XML profiles |
 | `crypto-pki` | Trustpoints, public CA & SAML IdP certificates, and SSL bindings | Rejects private keys in YAML; detects X.509 serial drift; unbinds/rebinds active `webvpn` SAML IdP & `ssl trust-point` references |
 | `failover` | Active/Standby HA configuration | Defaults to **plan-only** guard so HA changes require explicit confirmation |

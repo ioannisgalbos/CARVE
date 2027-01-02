@@ -634,3 +634,96 @@ service-policy PM_QOS_OUTSIDE interface outside
 ```
 
 ---
+
+## Recipe 9: Dynamic Access Policies with structured disk0:/dap.xml {#recipe-9-dynamic-access-policies-with-structured-dap-xml}
+
+Authorize remote-access VPN users by LDAP group (`aaa.ldap.memberOf`), Cisco group policy (`aaa.cisco.grouppolicy`), and AnyConnect client version (`EVAL(...)`) in pure YAML. CARVE reconciles both the CLI `dynamic-access-policy-record` blocks and `disk0:/dap.xml` (uploaded via SCP and activated with `dynamic-access-policy-config activate`).
+
+**Where to put it:** `config/groups/vpn-edge/dap.yaml` (paired with `access-list` definitions in `config/groups/vpn-edge/access-list.yaml`).
+
+**Sections used (in DAG apply order):** [`access-list`](access-control.md#access-list), [`dap`](remote-access-vpn.md#dap)
+
+### Complete YAML
+
+```yaml
+access-list:
+- name: ACL_VPN_ENG
+  entries:
+  - extended permit tcp any 10.20.0.0 255.255.0.0 eq 443
+  - extended permit tcp any 10.20.0.0 255.255.0.0 eq 22
+- name: ACL_VPN_OPS
+  entries:
+  - extended permit ip any 10.30.0.0 255.255.0.0
+dap:
+  records:
+  - name: DAP_VPN_ENG
+    description: Engineering VPN access
+    priority: 10
+    action: continue
+    user_message: Welcome to Engineering VPN
+    network_acls:
+    - ACL_VPN_ENG
+    selection:
+      logical_op: and
+      criteria:
+      - match: match-all
+        attributes:
+        - name: aaa.ldap.memberOf
+          value: CN=VPN-Engineers,OU=Groups,DC=example,DC=com
+          operator: EQ
+          caseless: true
+        - name: aaa.cisco.grouppolicy
+          value: GP_CORP_VPN
+          operator: EQ
+  - name: DAP_VPN_OPS
+    description: Operations VPN access
+    priority: 20
+    action: continue
+    network_acls:
+    - ACL_VPN_OPS
+    selection:
+      logical_op: and
+      criteria:
+      - match: match-any
+        attributes:
+        - name: aaa.ldap.memberOf
+          value: CN=VPN-Ops,OU=Groups,DC=example,DC=com
+          operator: EQ
+          caseless: true
+        - name: aaa.cisco.tunnelgroup
+          value: TG_OPS_VPN
+          operator: EQ
+      lua: EVAL(endpoint.anyconnect.clientversion, "GE", "5.1.0", "version")
+```
+
+### Generated ASA CLI
+
+```text
+! --- section: access-list ---
+access-list ACL_VPN_ENG extended permit tcp any 10.20.0.0 255.255.0.0 eq 443
+access-list ACL_VPN_ENG extended permit tcp any 10.20.0.0 255.255.0.0 eq 22
+access-list ACL_VPN_OPS extended permit ip any 10.30.0.0 255.255.0.0
+! --- section: dap ---
+! DAP DAP_VPN_ENG: add record (logical_op=and, criteria[0]: match-all, 2 attr(s), action=continue)
+! DAP DAP_VPN_ENG: criteria[0] add attr aaa.ldap.memberOf EQ CN=VPN-Engineers,OU=Groups,DC=example,DC=com (caseless)
+! DAP DAP_VPN_ENG: criteria[0] add attr aaa.cisco.grouppolicy EQ GP_CORP_VPN
+! DAP DAP_VPN_OPS: add record (logical_op=and, criteria[0]: match-any, 2 attr(s), lua, action=continue)
+! DAP DAP_VPN_OPS: criteria[0] add attr aaa.ldap.memberOf EQ CN=VPN-Ops,OU=Groups,DC=example,DC=com (caseless)
+! DAP DAP_VPN_OPS: criteria[0] add attr aaa.cisco.tunnelgroup EQ TG_OPS_VPN
+! DAP DfltAccessPolicy: add record (logical_op=and, criteria: match-all (default))
+! scp dap.xml -> disk0:/dap.xml (sha256:c4c2c1a52505)
+dynamic-access-policy-config activate
+dynamic-access-policy-record DAP_VPN_ENG
+ description "Engineering VPN access"
+ priority 10
+ user-message "Welcome to Engineering VPN"
+ network-acl ACL_VPN_ENG
+exit
+dynamic-access-policy-record DAP_VPN_OPS
+ description "Operations VPN access"
+ priority 20
+ network-acl ACL_VPN_OPS
+exit
+```
+
+---
