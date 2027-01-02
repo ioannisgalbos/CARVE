@@ -304,3 +304,40 @@ class NetmikoSession:
             check_asa_response(output, f"delete {name}")
             deleted.append(f"{self.filesystem}/{name}")
         return deleted
+
+    def schedule_reload(self, minutes: int, reason: str = "") -> str:
+        """Schedule an ASA reload in minutes without saving running-config.
+
+        If the ASA prompts 'System config has been modified. Save? [Y]es/[N]o:',
+        CARVE explicitly answers 'n' so unconfirmed changes are never written to
+        startup-config.
+        """
+        if minutes < 1:
+            raise ValueError("reload minutes must be >= 1")
+        clean_reason = " ".join(reason.split())[:120]
+        cmd = f"reload in {minutes} noconfirm"
+        if clean_reason:
+            cmd += f" reason {clean_reason}"
+        conn = self._require()
+        output = conn.send_command_timing(cmd, read_timeout=30)
+        for _ in range(4):
+            low = output.lower()
+            if "save?" in low or "[y]es/[n]o" in low:
+                output += conn.send_command_timing("n\n", read_timeout=30)
+            elif "proceed with reload" in low or "[confirm]" in low:
+                output += conn.send_command_timing("\n", read_timeout=30)
+            else:
+                break
+        check_asa_response(output, cmd)
+        return output
+
+    def cancel_reload(self) -> str:
+        """Cancel any scheduled ASA reload."""
+        conn = self._require()
+        output = conn.send_command_timing("reload cancel", read_timeout=30)
+        check_asa_response(output, "reload cancel")
+        return output
+
+    def show_reload(self) -> str:
+        """Return 'show reload' output."""
+        return self.send_command("show reload", check=False)

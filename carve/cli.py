@@ -20,9 +20,12 @@ from carve.core.secrets import redact_structure
 from carve.reporting import (
     make_console,
     render_apply,
+    render_confirm,
     render_error,
+    render_history,
     render_import,
     render_plan,
+    render_rollback,
     render_snapshot,
     render_validate,
     render_verify,
@@ -184,6 +187,67 @@ def plan(
 
 
 # --------------------------------------------------------------------- apply
+def _run_apply(
+    config_dir: Path,
+    env: str | None,
+    host: list[str] | None,
+    section: list[str] | None,
+    confirm: list[str] | None,
+    json_output: bool,
+    dry_run: bool,
+    plan_file: Path | None,
+    no_snapshot: bool,
+    no_save: bool,
+    log_dir: Path | None,
+    on_error: str | None,
+    confirm_timeout: str | None,
+    reload_fallback: bool,
+    transactional_commit: str | None,
+    no_connectivity_check: bool,
+    history_dir: Path | None,
+) -> None:
+    t0 = time.monotonic()
+    try:
+        if plan_file is not None:
+            load_plan_file(plan_file)
+        engine = Engine(config_dir)
+        results = engine.apply(
+            env=env,
+            host=host,
+            sections=section,
+            dry_run=dry_run,
+            plan_file=plan_file,
+            snapshot=not no_snapshot,
+            write_memory=not no_save,
+            confirm=confirm,
+            on_error=on_error,  # type: ignore[arg-type]
+            confirm_timeout=confirm_timeout,
+            reload_fallback=True if reload_fallback else None,
+            transactional_commit=transactional_commit,
+            connectivity_check=False if no_connectivity_check else None,
+            history_dir=history_dir,
+        )
+    except CarveError as exc:
+        _fail(exc, json_output)
+    elapsed = time.monotonic() - t0
+    secrets = engine.secret_values()
+
+    log_path: Path | None = None
+    if log_dir is not None:
+        log_path = write_apply_log(results, log_dir, elapsed_s=elapsed, secrets=secrets)
+
+    ok = all(r.success for r in results)
+    if json_output:
+        emit_json([r.model_dump(mode="json") for r in results], secrets)
+    else:
+        console = _console(False)
+        for idx, r in enumerate(results):
+            if idx > 0:
+                console.print("")
+            render_apply(r, console, elapsed_s=elapsed, log_file=log_path)
+    raise typer.Exit(code=0 if ok else 1)
+
+
 @app.command()
 def apply(
     config_dir: ConfigDir = Path("."),
@@ -214,42 +278,311 @@ def apply(
             help="Directory for plain-text timestamped deploy logs (no ANSI, secrets redacted).",
         ),
     ] = None,
+    on_error: Annotated[
+        str | None,
+        typer.Option(
+            "--on-error",
+            help="Error policy: stop-and-rollback (default), stop, or continue.",
+        ),
+    ] = None,
+    confirm_timeout: Annotated[
+        str | None,
+        typer.Option(
+            "--confirm-timeout",
+            help=(
+                "Commit-confirmed timer (e.g. 10m, 120s). "
+                "Defers write memory; reverts if unconfirmed."
+            ),
+        ),
+    ] = None,
+    reload_fallback: Annotated[
+        bool,
+        typer.Option(
+            "--reload-fallback",
+            help=(
+                "Opt-in on-device 'reload in' fallback for --confirm-timeout "
+                "(reboots the ASA if SSH is lost; causes an outage)."
+            ),
+        ),
+    ] = False,
+    transactional_commit: Annotated[
+        str | None,
+        typer.Option(
+            "--transactional-commit",
+            help="ASA transactional commit mode: off, deploy (temporary), or persistent.",
+        ),
+    ] = None,
+    no_connectivity_check: Annotated[
+        bool,
+        typer.Option(
+            "--no-connectivity-check",
+            help="Skip the post-deploy fresh SSH connectivity check.",
+        ),
+    ] = False,
+    history_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--history-dir",
+            help="Override local deployment history directory (default: .carve/deployments).",
+        ),
+    ] = None,
 ) -> None:
-    """Snapshot, two-phase apply, verify, write memory."""
-    t0 = time.monotonic()
+    """Snapshot, two-phase apply (with auto-rollback), verify, write memory."""
+    _run_apply(
+        config_dir=config_dir,
+        env=env,
+        host=host,
+        section=section,
+        confirm=confirm,
+        json_output=json_output,
+        dry_run=dry_run,
+        plan_file=plan_file,
+        no_snapshot=no_snapshot,
+        no_save=no_save,
+        log_dir=log_dir,
+        on_error=on_error,
+        confirm_timeout=confirm_timeout,
+        reload_fallback=reload_fallback,
+        transactional_commit=transactional_commit,
+        no_connectivity_check=no_connectivity_check,
+        history_dir=history_dir,
+    )
+
+
+@app.command("deploy")
+def deploy_alias(
+    config_dir: ConfigDir = Path("."),
+    env: EnvOpt = None,
+    host: HostOpt = None,
+    section: SectionOpt = None,
+    confirm: ConfirmOpt = None,
+    json_output: JsonOpt = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show commands without changing the device.")
+    ] = False,
+    plan_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--plan-file", "--plan", help="Apply exactly this reviewed plan JSON (hash-verified)."
+        ),
+    ] = None,
+    no_snapshot: Annotated[
+        bool, typer.Option("--no-snapshot", help="Skip the pre-deploy snapshot.")
+    ] = False,
+    no_save: Annotated[
+        bool, typer.Option("--no-save", help="Do not run write memory afterwards.")
+    ] = False,
+    log_dir: Annotated[
+        Path | None,
+        typer.Option("--log-dir", help="Directory for plain-text timestamped deploy logs."),
+    ] = None,
+    on_error: Annotated[
+        str | None,
+        typer.Option("--on-error", help="Error policy: stop-and-rollback, stop, or continue."),
+    ] = None,
+    confirm_timeout: Annotated[
+        str | None,
+        typer.Option("--confirm-timeout", help="Commit-confirmed timer (e.g. 10m, 120s)."),
+    ] = None,
+    reload_fallback: Annotated[
+        bool,
+        typer.Option(
+            "--reload-fallback",
+            help="Opt-in on-device 'reload in' fallback for --confirm-timeout (causes outage).",
+        ),
+    ] = False,
+    transactional_commit: Annotated[
+        str | None,
+        typer.Option(
+            "--transactional-commit",
+            help="ASA transactional commit mode: off, deploy (temporary), or persistent.",
+        ),
+    ] = None,
+    no_connectivity_check: Annotated[
+        bool,
+        typer.Option("--no-connectivity-check", help="Skip post-deploy SSH connectivity check."),
+    ] = False,
+    history_dir: Annotated[
+        Path | None,
+        typer.Option("--history-dir", help="Override local deployment history directory."),
+    ] = None,
+) -> None:
+    """Alias for 'carve apply'."""
+    _run_apply(
+        config_dir=config_dir,
+        env=env,
+        host=host,
+        section=section,
+        confirm=confirm,
+        json_output=json_output,
+        dry_run=dry_run,
+        plan_file=plan_file,
+        no_snapshot=no_snapshot,
+        no_save=no_save,
+        log_dir=log_dir,
+        on_error=on_error,
+        confirm_timeout=confirm_timeout,
+        reload_fallback=reload_fallback,
+        transactional_commit=transactional_commit,
+        no_connectivity_check=no_connectivity_check,
+        history_dir=history_dir,
+    )
+
+
+# ------------------------------------------------------------------- confirm
+@app.command("confirm")
+def confirm_cmd(
+    deployment_id: Annotated[
+        str | None,
+        typer.Argument(help="Deployment ID to confirm (omit when using --host or single pending)."),
+    ] = None,
+    config_dir: ConfigDir = Path("."),
+    host: Annotated[
+        str | None, typer.Option("--host", "-H", help="Confirm latest pending deployment for host.")
+    ] = None,
+    no_save: Annotated[
+        bool, typer.Option("--no-save", help="Cancel timers without running write memory.")
+    ] = False,
+    history_dir: Annotated[
+        Path | None, typer.Option("--history-dir", help="Override deployment history directory.")
+    ] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """Confirm a pending commit-confirmed deployment and save to startup-config."""
     try:
-        if plan_file is not None:
-            load_plan_file(plan_file)
         engine = Engine(config_dir)
-        results = engine.apply(
-            env=env,
+        res = engine.confirm(
+            deployment_id=deployment_id,
             host=host,
-            sections=section,
-            dry_run=dry_run,
-            plan_file=plan_file,
-            snapshot=not no_snapshot,
             write_memory=not no_save,
-            confirm=confirm,
+            history_dir=history_dir,
         )
     except CarveError as exc:
         _fail(exc, json_output)
-    elapsed = time.monotonic() - t0
-    secrets = engine.secret_values()
-
-    log_path: Path | None = None
-    if log_dir is not None:
-        log_path = write_apply_log(results, log_dir, elapsed_s=elapsed, secrets=secrets)
-
-    ok = all(r.success for r in results)
     if json_output:
-        emit_json([r.model_dump(mode="json") for r in results], secrets)
+        emit_json(res.model_dump(mode="json"), engine.secret_values())
+    else:
+        render_confirm(res, _console(False))
+    raise typer.Exit(code=0 if res.confirmed else 1)
+
+
+# ------------------------------------------------------------------ rollback
+@app.command("rollback")
+def rollback_cmd(
+    deployment_id: Annotated[str, typer.Argument(help="Deployment ID from 'carve history'.")],
+    config_dir: ConfigDir = Path("."),
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show the reverse-delta plan without applying.")
+    ] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            "-y",
+            help="Confirm applying the rollback plan (required for non-dry-run execution).",
+        ),
+    ] = False,
+    no_save: Annotated[
+        bool, typer.Option("--no-save", help="Do not run write memory after rollback.")
+    ] = False,
+    history_dir: Annotated[
+        Path | None, typer.Option("--history-dir", help="Override deployment history directory.")
+    ] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """Revert a past deployment through CARVE's diff engine (shows plan first)."""
+    try:
+        engine = Engine(config_dir)
+        if dry_run or not yes:
+            record, reverse_plan, rb = engine.rollback(
+                deployment_id,
+                dry_run=True,
+                write_memory=not no_save,
+                history_dir=history_dir,
+            )
+            if not dry_run and not yes:
+                # Show the plan first and require explicit --yes confirmation.
+                if json_output:
+                    emit_json(
+                        {
+                            "deployment_id": record.id,
+                            "host": record.host,
+                            "confirmation_required": True,
+                            "plan": reverse_plan.model_dump(mode="json"),
+                            "message": "Re-run with --yes to execute this rollback.",
+                        },
+                        engine.secret_values(),
+                    )
+                else:
+                    console = _console(False)
+                    render_plan(reverse_plan, console)
+                    console.print("")
+                    render_rollback(record, rb, console, dry_run=True)
+                raise typer.Exit(code=0 if reverse_plan.is_empty else 2)
+        else:
+            record, reverse_plan, rb = engine.rollback(
+                deployment_id,
+                dry_run=False,
+                write_memory=not no_save,
+                history_dir=history_dir,
+            )
+    except CarveError as exc:
+        _fail(exc, json_output)
+
+    if json_output:
+        emit_json(
+            {
+                "deployment_id": record.id,
+                "host": record.host,
+                "dry_run": dry_run,
+                "plan": reverse_plan.model_dump(mode="json"),
+                "rollback": rb.model_dump(mode="json"),
+            },
+            engine.secret_values(),
+        )
     else:
         console = _console(False)
-        for idx, r in enumerate(results):
-            if idx > 0:
-                console.print("")
-            render_apply(r, console, elapsed_s=elapsed, log_file=log_path)
-    raise typer.Exit(code=0 if ok else 1)
+        if dry_run:
+            render_plan(reverse_plan, console)
+            console.print("")
+        render_rollback(record, rb, console, dry_run=dry_run)
+    raise typer.Exit(code=0 if rb.success else 1)
+
+
+# ------------------------------------------------------------------- history
+@app.command("history")
+def history_cmd(
+    config_dir: ConfigDir = Path("."),
+    host: Annotated[str | None, typer.Option("--host", "-H", help="Filter by host.")] = None,
+    limit: Annotated[int, typer.Option("--limit", "-n", help="Max records to show.")] = 20,
+    history_dir: Annotated[
+        Path | None, typer.Option("--history-dir", help="Override deployment history directory.")
+    ] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """List local deployment history records."""
+    try:
+        engine = Engine(config_dir)
+        records = engine.list_deployments(host=host, limit=limit, history_dir=history_dir)
+    except CarveError as exc:
+        _fail(exc, json_output)
+    if json_output:
+        emit_json([r.model_dump(mode="json") for r in records], engine.secret_values())
+    else:
+        render_history(records, _console(False))
+    raise typer.Exit(code=0)
+
+
+# ------------------------------------------------------------- _confirm-watch
+@app.command("_confirm-watch", hidden=True)
+def confirm_watch_cmd(
+    deployment_id: Annotated[str, typer.Option("--deployment-id")],
+    config_dir: ConfigDir = Path("."),
+    history_dir: Annotated[Path | None, typer.Option("--history-dir")] = None,
+) -> None:
+    """Internal detached watcher for commit-confirmed deployments."""
+    engine = Engine(config_dir)
+    engine.run_confirm_watcher(deployment_id, history_dir=history_dir)
 
 
 # -------------------------------------------------------------------- verify

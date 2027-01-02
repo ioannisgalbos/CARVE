@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import math
 import re
+import time
 from collections.abc import Callable, Iterable, Mapping
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,11 +23,24 @@ from carve.core.confirmations import (
     find_stale_confirmations,
 )
 from carve.core.dag import DependencyDAG
+from carve.core.deployments import (
+    DeploymentSettings,
+    DeploymentStore,
+    OnErrorPolicy,
+    empty_desired_for_rollback,
+    generate_deployment_id,
+    parse_asp_transactional_commit,
+    resolve_deployment_settings,
+    spawn_confirm_watcher,
+    stop_watcher_process,
+)
 from carve.core.errors import CarveError, ConfigError, PlanIntegrityError, SecretError
 from carve.core.models import (
     ApplyResult,
     Change,
     ChangeAction,
+    ConfirmResult,
+    DeploymentRecord,
     DeviceConfig,
     ImportedSecret,
     ImportResult,
@@ -31,6 +48,7 @@ from carve.core.models import (
     Plan,
     RiskFlag,
     RiskSeverity,
+    RollbackResult,
     SectionApplyResult,
     SectionImportResult,
     SectionInfo,
@@ -48,7 +66,7 @@ from carve.core.plugin import (
     default_registry,
 )
 from carve.core.references import validate_cross_references
-from carve.core.secrets import contains_secret_ref, resolver_from_settings
+from carve.core.secrets import contains_secret_ref, redact_structure, resolver_from_settings
 from carve.transport.session import NetmikoSession, SessionProtocol
 
 SessionFactory = Callable[[DeviceConfig], SessionProtocol]
@@ -414,6 +432,52 @@ class Engine:
                         )
                     )
             try:
+                dep_settings = resolve_deployment_settings(
+                    self.repo.settings, device.settings
+                )
+                if dep_settings.confirm_reload_fallback and dep_settings.confirm_timeout is None:
+                    report.issues.append(
+                        ValidationIssue(
+                            section="deployment",
+                            severity="error",
+                            message=(
+                                "deployment.confirm_reload_fallback requires "
+                                "deployment.confirm_timeout to be set."
+                            ),
+                            host=hostname,
+                        )
+                    )
+                elif dep_settings.confirm_reload_fallback:
+                    report.issues.append(
+                        ValidationIssue(
+                            section="deployment",
+                            severity="warning",
+                            message=(
+                                "deployment.confirm_reload_fallback is enabled: if management "
+                                "connectivity is lost during commit-confirmed, the ASA will "
+                                "reload and cause a brief outage."
+                            ),
+                            host=hostname,
+                        )
+                    )
+                if dep_settings.transactional_commit.mode == "persistent":
+                    report.issues.append(
+                        ValidationIssue(
+                            section="deployment",
+                            severity="warning",
+                            message=(
+                                "deployment.transactional_commit.mode is 'persistent': "
+                                "asp rule-engine transactional-commit stays enabled on the ASA "
+                                "(review against DISA STIG requirements if applicable)."
+                            ),
+                            host=hostname,
+                        )
+                    )
+            except CarveError as exc:
+                report.issues.append(
+                    ValidationIssue(section="deployment", message=str(exc), host=hostname)
+                )
+            try:
                 confirmations = collect_device_confirmations(device, confirm)
             except CarveError as exc:
                 report.issues.append(
@@ -587,6 +651,35 @@ class Engine:
                         section=csec,
                     )
                 )
+        try:
+            dep_settings = resolve_deployment_settings(self.repo.settings, device.settings)
+        except CarveError:
+            dep_settings = DeploymentSettings()
+        if dep_settings.confirm_reload_fallback:
+            plan.risks.append(
+                RiskFlag(
+                    code="RELOAD_FALLBACK",
+                    severity=RiskSeverity.HIGH,
+                    message=(
+                        "Opt-in on-device 'reload in' fallback is enabled for commit-confirmed: "
+                        "an unconfirmed deploy with lost SSH connectivity will reboot the ASA."
+                    ),
+                    section="deployment",
+                )
+            )
+        if dep_settings.transactional_commit.mode != "off":
+            targets = ", ".join(dep_settings.transactional_commit.active_targets())
+            plan.risks.append(
+                RiskFlag(
+                    code="TRANSACTIONAL_COMMIT",
+                    severity=RiskSeverity.LOW,
+                    message=(
+                        f"ASA transactional commit ({targets}) configured in "
+                        f"'{dep_settings.transactional_commit.mode}' mode."
+                    ),
+                    section="deployment",
+                )
+            )
         plan.meta = {"generated_at": utc_now_iso(), "sources": list(device.sources)}
         if stale_warnings:
             plan.meta["warnings"] = stale_warnings
@@ -636,6 +729,207 @@ class Engine:
         return results
 
     # --------------------------------------------------------------- apply
+    def _history_dir(
+        self,
+        settings: DeploymentSettings | None = None,
+        override: str | Path | None = None,
+    ) -> Path:
+        raw = override if override is not None else (
+            settings.history_dir if settings is not None else ".carve/deployments"
+        )
+        p = Path(raw)
+        return p if p.is_absolute() else (self.repo.root / p)
+
+    def _deployment_store(
+        self,
+        settings: DeploymentSettings | None = None,
+        override: str | Path | None = None,
+    ) -> DeploymentStore:
+        return DeploymentStore(self._history_dir(settings, override))
+
+    def _capture_pre_state(
+        self,
+        device: DeviceConfig,
+        session: SessionProtocol,
+        touched_sections: list[str],
+    ) -> dict[str, Any]:
+        """Read and export live state for every section a plan will touch."""
+        platform = device.metadata.platform
+        pre_state: dict[str, Any] = {}
+        for name in touched_sections:
+            plugin = self.registry.get(platform, name)
+            current = plugin.fetch(session)
+            export_fn = getattr(plugin, "export_state", None)
+            if export_fn is not None:
+                exported, _, _ = export_fn(current, host=device.metadata.hostname)
+                pre_state[name] = exported
+            else:
+                pre_state[name] = None
+        return pre_state
+
+    def _enable_transactional_commit(
+        self,
+        session: SessionProtocol,
+        settings: DeploymentSettings,
+    ) -> tuple[list[str], list[str]]:
+        """Enable ASA transactional commit targets.
+
+        Returns (targets_active, targets_to_restore) where targets_to_restore
+        lists targets that CARVE enabled temporarily (for mode == "deploy").
+        """
+        targets = settings.transactional_commit.active_targets()
+        if not targets:
+            return [], []
+        asp_out = session.send_command("show running-config asp", check=False)
+        before = parse_asp_transactional_commit(asp_out)
+        to_enable = [t for t in targets if not before.get(t, False)]
+        if to_enable:
+            cmds = [f"asp rule-engine transactional-commit {t}" for t in to_enable]
+            session.send_config(cmds)
+        to_restore = to_enable if settings.transactional_commit.mode == "deploy" else []
+        return targets, to_restore
+
+    def _restore_transactional_commit(
+        self,
+        session: SessionProtocol,
+        targets_to_restore: list[str],
+    ) -> None:
+        if not targets_to_restore:
+            return
+        cmds = [f"no asp rule-engine transactional-commit {t}" for t in targets_to_restore]
+        try:
+            session.send_config(cmds)
+        except Exception:  # noqa: BLE001 - best-effort cleanup
+            pass
+
+    def _check_connectivity(
+        self,
+        device: DeviceConfig,
+        current_session: SessionProtocol,
+    ) -> tuple[bool, str | None]:
+        """Verify that a fresh SSH connection to the device still succeeds."""
+        try:
+            probe = self.session_factory(device)
+            if probe is current_session:
+                probe.send_command("show version | include Version", check=False)
+            else:
+                with probe:
+                    probe.send_command("show version | include Version", check=False)
+            return True, None
+        except Exception as exc:  # noqa: BLE001
+            return False, f"Post-deploy SSH connectivity check failed: {exc}"
+
+    @staticmethod
+    def _rollback_confirmations(
+        touched_sections: list[str],
+        post_desired: Mapping[str, Any],
+    ) -> dict[str, list[str]]:
+        """Auto-confirm removal of items that were declared in the rolled-back deploy."""
+        confirms: dict[str, list[str]] = {}
+        for sec in touched_sections:
+            val = post_desired.get(sec)
+            names: list[str] = []
+            items: list[Any] = []
+            if isinstance(val, list):
+                items = val
+            elif isinstance(val, Mapping):
+                for sub in val.values():
+                    if isinstance(sub, list):
+                        items.extend(sub)
+            for item in items:
+                if isinstance(item, Mapping):
+                    for key in ("name", "id", "interface", "nameif", "profile", "path"):
+                        cand = item.get(key)
+                        if isinstance(cand, str) and cand:
+                            names.append(cand)
+                            break
+                elif isinstance(item, str) and item:
+                    names.append(item)
+            if names:
+                confirms[sec] = sorted(set(names))
+        return confirms
+
+    def _build_rollback_device(
+        self,
+        device: DeviceConfig,
+        touched_sections: list[str],
+        pre_state: Mapping[str, Any],
+        post_desired: Mapping[str, Any],
+    ) -> DeviceConfig:
+        platform = device.metadata.platform
+        rollback_sections: dict[str, Any] = {}
+        for sec in touched_sections:
+            pre_val = pre_state.get(sec)
+            if pre_val is not None:
+                rollback_sections[sec] = copy.deepcopy(pre_val)
+            else:
+                plugin = self.registry.get(platform, sec)
+                rollback_sections[sec] = empty_desired_for_rollback(
+                    plugin.schema(), post_desired.get(sec)
+                )
+        return DeviceConfig(
+            metadata=device.metadata,
+            sections=rollback_sections,
+            settings={k: v for k, v in device.settings.items() if k != "confirm_removals"},
+            sources=["<pre-deploy-snapshot>"],
+        )
+
+    def _execute_rollback(
+        self,
+        device: DeviceConfig,
+        session: SessionProtocol,
+        touched_sections: list[str],
+        pre_state: Mapping[str, Any],
+        post_desired: Mapping[str, Any],
+        *,
+        write_memory: bool = False,
+    ) -> tuple[Plan, RollbackResult]:
+        """Compute and apply a reverse delta through CARVE's own diff engine.
+
+        Never uses 'copy <file> running-config' (which merges on ASA and
+        duplicates ACL remarks). Verifies post-rollback state against pre-state.
+        """
+        rb = RollbackResult(attempted=True)
+        platform = device.metadata.platform
+        rollback_device = self._build_rollback_device(
+            device, touched_sections, pre_state, post_desired
+        )
+        auto_confirm = self._rollback_confirmations(touched_sections, post_desired)
+        reverse_plan = self.build_plan(
+            rollback_device,
+            session,
+            sections=touched_sections,
+            confirm=auto_confirm,
+        )
+        rb.plan_hash = reverse_plan.plan_hash
+        try:
+            for phase in ("forward", "reverse"):
+                for sp in [s for s in reverse_plan.sections if s.phase == phase]:
+                    plugin = self.registry.get(platform, sp.section)
+                    sr = plugin.apply(sp, session)
+                    sr.section, sr.phase = sp.section, sp.phase
+                    rb.sections.append(sr)
+                    if not sr.success:
+                        rb.errors.append(
+                            f"Rollback section {sp.section!r} ({phase}) failed: {sr.error}"
+                        )
+            verify = self.verify_device(rollback_device, session, sections=touched_sections)
+            rb.verified = verify.in_sync
+            if not verify.in_sync:
+                rb.remaining_drift = [s.section for s in verify.sections if not s.in_sync]
+                rb.errors.append(
+                    "Post-rollback verification found remaining drift in: "
+                    + ", ".join(rb.remaining_drift)
+                )
+            rb.success = (not rb.errors) and bool(rb.verified)
+            if rb.success and write_memory:
+                session.write_memory()
+                rb.saved = True
+        except Exception as exc:  # noqa: BLE001
+            rb.success = False
+            rb.errors.append(str(exc))
+        return reverse_plan, rb
+
     def apply_plan(
         self,
         device: DeviceConfig,
@@ -645,9 +939,37 @@ class Engine:
         snapshot: bool = True,
         write_memory: bool = True,
         snapshot_keep: int = 10,
+        *,
+        on_error: OnErrorPolicy | None = None,
+        confirm_timeout: str | int | None = None,
+        reload_fallback: bool | None = None,
+        transactional_commit: str | bool | Mapping[str, Any] | None = None,
+        connectivity_check: bool | None = None,
+        history_dir: str | Path | None = None,
+        record_history: bool = True,
+        spawn_watcher: bool = True,
     ) -> ApplyResult:
+        settings = resolve_deployment_settings(
+            self.repo.settings,
+            device.settings,
+            on_error=on_error,
+            confirm_timeout=confirm_timeout,
+            reload_fallback=reload_fallback,
+            transactional_commit=transactional_commit,
+            connectivity_check=connectivity_check,
+            history_dir=history_dir,
+        )
+        timeout_s = settings.confirm_timeout_seconds()
+        if settings.confirm_reload_fallback and timeout_s is None:
+            raise ConfigError(
+                "confirm_reload_fallback requires confirm_timeout to be set."
+            )
+
         result = ApplyResult(
-            host=device.metadata.hostname, dry_run=dry_run, plan_hash=plan.plan_hash
+            host=device.metadata.hostname,
+            dry_run=dry_run,
+            plan_hash=plan.plan_hash,
+            on_error=settings.on_error,
         )
         platform = device.metadata.platform
         if dry_run:
@@ -661,36 +983,208 @@ class Engine:
         if plan.is_empty:
             result.verified = True
             return result
+
+        deploy_id = generate_deployment_id()
+        result.deployment_id = deploy_id
+        touched_sections = list(dict.fromkeys(sp.section for sp in plan.sections if sp.has_changes))
+        post_desired = {sec: copy.deepcopy(device.sections.get(sec)) for sec in touched_sections}
+        pre_state: dict[str, Any] = {}
+        tx_to_restore: list[str] = []
+        reload_armed = False
+        deploy_error: str | None = None
+
         try:
             if snapshot:
                 result.snapshot = session.create_snapshot()
-            phases: list[str] = ["forward", "reverse"]
-            for phase in phases:
+
+            # Capture structured pre-deploy state for reverse-delta rollback & history.
+            pre_state = self._capture_pre_state(device, session, touched_sections)
+
+            # Opt-in ASA transactional commit (access-group / nat).
+            if platform == "cisco_asa" and settings.transactional_commit.mode != "off":
+                tx_active, tx_to_restore = self._enable_transactional_commit(session, settings)
+                result.transactional_commit_used = tx_active
+
+            # Opt-in on-device reload fallback for commit-confirmed (armed before push!).
+            if timeout_s is not None and settings.confirm_reload_fallback:
+                # Give the detached watcher +1 minute to attempt a non-disruptive rollback first.
+                reload_mins = max(1, math.ceil(timeout_s / 60) + 1)
+                sched_fn = getattr(session, "schedule_reload", None)
+                if sched_fn is None:
+                    raise CarveError("Session does not support on-device schedule_reload")
+                sched_fn(reload_mins, reason=f"CARVE commit-confirmed {deploy_id}")
+                reload_armed = True
+                result.reload_fallback_armed = True
+
+            # Two-phase push honouring on_error policy.
+            section_failed = False
+            for phase in ("forward", "reverse"):
                 for sp in [s for s in plan.sections if s.phase == phase]:
                     plugin = self.registry.get(platform, sp.section)
                     sr = plugin.apply(sp, session)
                     sr.section, sr.phase = sp.section, sp.phase
                     result.sections.append(sr)
                     if not sr.success:
-                        raise CarveError(f"Section {sp.section!r} ({phase}) failed: {sr.error}")
-            verify = self.verify_device(device, session)
-            result.verified = verify.in_sync
-            if not verify.in_sync:
-                drift = [s.section for s in verify.sections if not s.in_sync]
-                raise CarveError("Post-deploy verification found drift in: " + ", ".join(drift))
-            if write_memory:
-                session.write_memory()
-                result.saved = True
-            if snapshot and result.snapshot:
-                session.prune_snapshots(keep=snapshot_keep)
-        except Exception as exc:  # noqa: BLE001 - fail fast and report
+                        msg = f"Section {sp.section!r} ({phase}) failed: {sr.error}"
+                        result.errors.append(msg)
+                        section_failed = True
+                        if settings.on_error in ("stop", "stop-and-rollback"):
+                            deploy_error = msg
+                            break
+                if deploy_error is not None:
+                    break
+
+            # Connectivity check after push (if push didn't stop early).
+            if deploy_error is None and settings.connectivity_check:
+                conn_ok, conn_err = self._check_connectivity(device, session)
+                result.connectivity_ok = conn_ok
+                if not conn_ok:
+                    deploy_error = conn_err or "Post-deploy SSH connectivity check failed"
+                    result.errors.append(deploy_error)
+
+            # Post-deploy config verification.
+            if deploy_error is None:
+                verify = self.verify_device(device, session, sections=touched_sections)
+                result.verified = verify.in_sync
+                if not verify.in_sync:
+                    drift = [s.section for s in verify.sections if not s.in_sync]
+                    msg = "Post-deploy verification found drift in: " + ", ".join(drift)
+                    result.errors.append(msg)
+                    section_failed = True
+                    if settings.on_error != "continue":
+                        deploy_error = msg
+
+            # Handle failure according to on_error policy.
+            if deploy_error is not None or section_failed:
+                result.success = False
+                if settings.on_error == "stop-and-rollback" and pre_state:
+                    _, rb = self._execute_rollback(
+                        device,
+                        session,
+                        touched_sections,
+                        pre_state,
+                        post_desired,
+                        write_memory=False,
+                    )
+                    result.rollback = rb
+                    if rb.success and reload_armed:
+                        cancel_fn = getattr(session, "cancel_reload", None)
+                        if cancel_fn is not None:
+                            try:
+                                cancel_fn()
+                                reload_armed = False
+                                result.reload_fallback_armed = False
+                            except Exception:  # noqa: BLE001
+                                pass
+                    if not rb.success and result.snapshot:
+                        result.restore_hint = (
+                            f"copy {result.snapshot} startup-config && reload  "
+                            "(restoring to running-config would merge rather than replace)"
+                        )
+                elif result.snapshot:
+                    result.restore_hint = (
+                        f"copy {result.snapshot} startup-config && reload  "
+                        "(restoring to running-config would merge rather than replace)"
+                    )
+            else:
+                # Push + connectivity check + verify all succeeded!
+                if timeout_s is not None:
+                    # Commit-confirmed: do NOT write memory yet.
+                    deadline_dt = datetime.now(UTC).replace(microsecond=0) + timedelta(
+                        seconds=timeout_s
+                    )
+                    result.saved = False
+                    result.confirm_pending = True
+                    result.confirm_deadline = deadline_dt.isoformat()
+                else:
+                    if write_memory:
+                        session.write_memory()
+                        result.saved = True
+                    if snapshot and result.snapshot:
+                        session.prune_snapshots(keep=snapshot_keep)
+        except Exception as exc:  # noqa: BLE001 - fail fast, attempt rollback if configured
             result.success = False
             result.errors.append(str(exc))
-            if result.snapshot:
+            if settings.on_error == "stop-and-rollback" and pre_state:
+                try:
+                    _, rb = self._execute_rollback(
+                        device,
+                        session,
+                        touched_sections,
+                        pre_state,
+                        post_desired,
+                        write_memory=False,
+                    )
+                    result.rollback = rb
+                    if rb.success and reload_armed:
+                        cancel_fn = getattr(session, "cancel_reload", None)
+                        if cancel_fn is not None:
+                            try:
+                                cancel_fn()
+                                reload_armed = False
+                                result.reload_fallback_armed = False
+                            except Exception:  # noqa: BLE001
+                                pass
+                except Exception as rb_exc:  # noqa: BLE001
+                    result.rollback = RollbackResult(
+                        attempted=True, success=False, errors=[str(rb_exc)]
+                    )
+            if result.snapshot and not (result.rollback and result.rollback.success):
                 result.restore_hint = (
                     f"copy {result.snapshot} startup-config && reload  "
                     "(restoring to running-config would merge rather than replace)"
                 )
+        finally:
+            if tx_to_restore:
+                self._restore_transactional_commit(session, tx_to_restore)
+
+        # Persist deployment history record (secrets redacted).
+        if record_history:
+            store = self._deployment_store(settings)
+            secrets_set = self.secret_values()
+            if result.success and result.confirm_pending:
+                status: Any = "pending_confirm"
+            elif result.success:
+                status = "succeeded"
+            elif result.rollback and result.rollback.attempted:
+                status = "rolled_back" if result.rollback.success else "rollback_failed"
+            else:
+                status = "failed"
+
+            cmds_sent = [cmd for sr in result.sections for cmd in sr.commands_sent]
+            record = DeploymentRecord(
+                id=deploy_id,
+                timestamp=utc_now_iso(),
+                host=device.metadata.hostname,
+                environment=device.metadata.environment,
+                platform=platform,
+                status=status,
+                on_error=settings.on_error,
+                plan_hash=plan.plan_hash,
+                snapshot=result.snapshot,
+                touched_sections=touched_sections,
+                delta_summary=plan.summary,
+                commands_sent=(
+                    redact_structure(cmds_sent, secrets_set) if secrets_set else cmds_sent
+                ),
+                pre_state=redact_structure(pre_state, secrets_set) if secrets_set else pre_state,
+                post_desired=(
+                    redact_structure(post_desired, secrets_set) if secrets_set else post_desired
+                ),
+                transactional_commit=settings.transactional_commit.model_dump(mode="json"),
+                confirm_timeout_s=timeout_s,
+                confirm_deadline=result.confirm_deadline,
+                reload_fallback_armed=result.reload_fallback_armed,
+                rollback=result.rollback,
+                errors=list(result.errors),
+            )
+            store.save(record)
+            if result.confirm_pending and spawn_watcher:
+                pid = spawn_confirm_watcher(self.repo.root, deploy_id, store.directory)
+                record.watcher_pid = pid
+                store.save(record)
+            store.prune(device.metadata.hostname, keep=settings.history_keep)
+
         return result
 
     def apply(
@@ -703,6 +1197,15 @@ class Engine:
         snapshot: bool = True,
         write_memory: bool = True,
         confirm: Mapping[str, Any] | Iterable[str] | None = None,
+        *,
+        on_error: OnErrorPolicy | None = None,
+        confirm_timeout: str | int | None = None,
+        reload_fallback: bool | None = None,
+        transactional_commit: str | bool | Mapping[str, Any] | None = None,
+        connectivity_check: bool | None = None,
+        history_dir: str | Path | None = None,
+        record_history: bool = True,
+        spawn_watcher: bool = True,
     ) -> list[ApplyResult]:
         approved: Plan | None = load_plan_file(plan_file) if plan_file else None
         results = []
@@ -741,9 +1244,245 @@ class Engine:
                         snapshot=snapshot,
                         write_memory=write_memory,
                         snapshot_keep=keep,
+                        on_error=on_error,
+                        confirm_timeout=confirm_timeout,
+                        reload_fallback=reload_fallback,
+                        transactional_commit=transactional_commit,
+                        connectivity_check=connectivity_check,
+                        history_dir=history_dir,
+                        record_history=record_history,
+                        spawn_watcher=spawn_watcher,
                     )
                 )
         return results
+
+    # ---------------------------------------------- confirm / rollback / history
+    def list_deployments(
+        self,
+        host: str | None = None,
+        limit: int = 20,
+        history_dir: str | Path | None = None,
+    ) -> list[DeploymentRecord]:
+        settings = resolve_deployment_settings(self.repo.settings, history_dir=history_dir)
+        return self._deployment_store(settings).list(host=host, limit=limit)
+
+    def confirm(
+        self,
+        deployment_id: str | None = None,
+        *,
+        host: str | None = None,
+        write_memory: bool = True,
+        history_dir: str | Path | None = None,
+    ) -> ConfirmResult:
+        """Confirm a pending commit-confirmed deployment, cancel timers and save config."""
+        settings = resolve_deployment_settings(self.repo.settings, history_dir=history_dir)
+        store = self._deployment_store(settings)
+        if deployment_id is not None:
+            record = store.load(deployment_id)
+        elif host is not None:
+            found = store.latest_pending(host)
+            if found is None:
+                raise CarveError(f"No pending commit-confirmed deployment found for host {host!r}")
+            record = found
+        else:
+            pending = [r for r in store.list(limit=200) if r.status == "pending_confirm"]
+            if len(pending) == 1:
+                record = pending[0]
+            elif not pending:
+                raise CarveError("No pending commit-confirmed deployments found")
+            else:
+                ids = ", ".join(r.id for r in pending[:5])
+                raise CarveError(
+                    f"Multiple pending deployments ({ids}); pass a deployment id or --host."
+                )
+
+        if record.status != "pending_confirm":
+            raise CarveError(
+                f"Deployment {record.id!r} is in status {record.status!r}, not 'pending_confirm'"
+            )
+
+        # Transition atomically before touching the device so the watcher backs off.
+        record.status = "confirming"
+        store.save(record)
+        watcher_stopped = stop_watcher_process(record.watcher_pid)
+
+        res = ConfirmResult(
+            deployment_id=record.id,
+            host=record.host,
+            watcher_stopped=watcher_stopped,
+        )
+        device = self._device(record.host)
+        try:
+            with self.session_factory(device) as session:
+                if record.reload_fallback_armed:
+                    cancel_fn = getattr(session, "cancel_reload", None)
+                    if cancel_fn is not None:
+                        cancel_fn()
+                        res.reload_cancelled = True
+                if write_memory:
+                    session.write_memory()
+                    res.saved = True
+            res.confirmed = True
+            res.confirmed_at = utc_now_iso()
+            record.status = "confirmed"
+            record.confirmed_at = res.confirmed_at
+            record.reload_fallback_armed = False
+            store.save(record)
+        except Exception as exc:  # noqa: BLE001
+            res.confirmed = False
+            res.errors.append(str(exc))
+            record.status = "pending_confirm"
+            record.errors.append(f"confirm failed: {exc}")
+            store.save(record)
+        return res
+
+    def plan_rollback(
+        self,
+        deployment_id: str,
+        *,
+        history_dir: str | Path | None = None,
+    ) -> tuple[DeploymentRecord, Plan]:
+        """Compute the reverse-delta plan to roll back a past deployment (read-only)."""
+        settings = resolve_deployment_settings(self.repo.settings, history_dir=history_dir)
+        store = self._deployment_store(settings)
+        record = store.load(deployment_id)
+        if not record.touched_sections:
+            raise CarveError(f"Deployment {deployment_id!r} has no recorded sections to roll back")
+        device = self._device(record.host)
+        rollback_device = self._build_rollback_device(
+            device, record.touched_sections, record.pre_state, record.post_desired
+        )
+        auto_confirm = self._rollback_confirmations(record.touched_sections, record.post_desired)
+        with self.session_factory(device) as session:
+            reverse_plan = self.build_plan(
+                rollback_device,
+                session,
+                sections=record.touched_sections,
+                confirm=auto_confirm,
+            )
+        return record, reverse_plan
+
+    def rollback(
+        self,
+        deployment_id: str,
+        *,
+        dry_run: bool = False,
+        write_memory: bool = True,
+        history_dir: str | Path | None = None,
+    ) -> tuple[DeploymentRecord, Plan, RollbackResult]:
+        """Roll back a recorded deployment using CARVE's reverse-delta diff engine."""
+        settings = resolve_deployment_settings(self.repo.settings, history_dir=history_dir)
+        store = self._deployment_store(settings)
+        record = store.load(deployment_id)
+        if not record.touched_sections:
+            raise CarveError(f"Deployment {deployment_id!r} has no recorded sections to roll back")
+        device = self._device(record.host)
+        if dry_run:
+            _, reverse_plan = self.plan_rollback(deployment_id, history_dir=history_dir)
+            rb = RollbackResult(
+                attempted=False,
+                success=True,
+                plan_hash=reverse_plan.plan_hash,
+                sections=[
+                    SectionApplyResult(
+                        section=sp.section, phase=sp.phase, commands_sent=sp.commands()
+                    )
+                    for sp in reverse_plan.sections
+                ],
+            )
+            return record, reverse_plan, rb
+
+        # Stop any commit-confirmed watcher first.
+        if record.status == "pending_confirm":
+            stop_watcher_process(record.watcher_pid)
+
+        with self.session_factory(device) as session:
+            reverse_plan, rb = self._execute_rollback(
+                device,
+                session,
+                record.touched_sections,
+                record.pre_state,
+                record.post_desired,
+                write_memory=write_memory,
+            )
+            if rb.success and record.reload_fallback_armed:
+                cancel_fn = getattr(session, "cancel_reload", None)
+                if cancel_fn is not None:
+                    try:
+                        cancel_fn()
+                        record.reload_fallback_armed = False
+                    except Exception:  # noqa: BLE001
+                        pass
+
+        record.rollback = rb
+        record.rolled_back_at = utc_now_iso()
+        record.status = "rolled_back" if rb.success else "rollback_failed"
+        store.save(record)
+        return record, reverse_plan, rb
+
+    def run_confirm_watcher(
+        self,
+        deployment_id: str,
+        *,
+        history_dir: str | Path | None = None,
+        poll_interval: float = 1.0,
+    ) -> DeploymentRecord:
+        """Wait until confirm_deadline; if still unconfirmed, revert via CARVE diff engine."""
+        settings = resolve_deployment_settings(self.repo.settings, history_dir=history_dir)
+        store = self._deployment_store(settings)
+        record = store.load(deployment_id)
+        if record.status != "pending_confirm" or not record.confirm_deadline:
+            return record
+
+        deadline = datetime.fromisoformat(record.confirm_deadline)
+        while True:
+            record = store.load(deployment_id)
+            if record.status != "pending_confirm":
+                return record
+            remaining = (deadline - datetime.now(UTC)).total_seconds()
+            if remaining <= 0:
+                break
+            time.sleep(min(poll_interval, remaining))
+
+        # Re-check status right before reverting to avoid racing with carve confirm.
+        record = store.load(deployment_id)
+        if record.status != "pending_confirm":
+            return record
+
+        record.status = "reverting"
+        store.save(record)
+
+        device = self._device(record.host)
+        try:
+            with self.session_factory(device) as session:
+                _, rb = self._execute_rollback(
+                    device,
+                    session,
+                    record.touched_sections,
+                    record.pre_state,
+                    record.post_desired,
+                    write_memory=False,
+                )
+                if rb.success and record.reload_fallback_armed:
+                    cancel_fn = getattr(session, "cancel_reload", None)
+                    if cancel_fn is not None:
+                        try:
+                            cancel_fn()
+                            record.reload_fallback_armed = False
+                        except Exception:  # noqa: BLE001
+                            pass
+            record.rollback = rb
+            record.rolled_back_at = utc_now_iso()
+            record.status = "reverted" if rb.success else "rollback_failed"
+            store.save(record)
+        except Exception as exc:  # noqa: BLE001
+            record.rollback = RollbackResult(
+                attempted=True, success=False, errors=[f"Watcher revert failed: {exc}"]
+            )
+            record.errors.append(f"Watcher revert failed: {exc}")
+            record.status = "rollback_failed"
+            store.save(record)
+        return record
 
 
     # -------------------------------------------------------------- import

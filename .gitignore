@@ -35,3 +35,6 @@ secrets/*.asc
 
 # Documentation build output
 site/
+
+# Local CARVE deployment history
+.carve/

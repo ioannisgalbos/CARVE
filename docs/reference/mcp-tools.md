@@ -1,8 +1,8 @@
 # MCP Tools Reference
 
-`carve mcp` exposes **7 core tools** by default and **5 opt-in GitOps tools** when `CARVE_GITOPS_*` / `CARVE_DEPLOY_*` are configured (12 tools total).
+`carve mcp` exposes **10 core tools** by default and **5 opt-in GitOps tools** when `CARVE_GITOPS_*` / `CARVE_DEPLOY_*` are configured (15 tools total).
 
-## Core Tools (7 — Always Registered)
+## Core Tools (10 — Always Registered)
 
 | Tool | Mutates Device? | Purpose | Key Guardrails |
 |---|---|---|---|
@@ -12,7 +12,10 @@
 | `carve_plan` | No | Compute exact CLI diff, risk flags, and `plan_hash` against live state | Read-only SSH fetch; secret-redacted |
 | `carve_verify` | No | Re-read live state and report per-section drift | Read-only SSH fetch |
 | `carve_import` | No (writes YAML) | Export live running-config to schema-valid YAML with secret placeholders | Read-only on device; redacts secrets |
-| `carve_apply` | **Yes (gated)** | Apply a reviewed plan file to a device | Always requires `plan_file`; non-dry-run requires `approved=True` + live `plan_hash` verification |
+| `carve_apply` | **Yes (gated)** | Apply a reviewed plan file to a device (supports `on_error`, `confirm_timeout`, `reload_fallback`, `transactional_commit`) | Always requires `plan_file`; non-dry-run requires `approved=True` + live `plan_hash` verification |
+| `carve_deployments` | No | List recent local deployment history records | Read-only; secret-redacted |
+| `carve_confirm` | **Yes** | Confirm a pending commit-confirmed deployment (stops watcher, cancels reload, runs `write memory`) | Requires an active `pending_confirm` deployment |
+| `carve_rollback` | **Yes (gated)** | Plan (`dry_run=True`) or execute a reverse-delta rollback for a past deployment | Defaults to `dry_run=True`; non-dry-run requires `approved=True` |
 
 ## Opt-In GitOps Tools (5 — Registered When `CARVE_GITOPS_*` Configured)
 

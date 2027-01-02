@@ -186,15 +186,81 @@ class SectionApplyResult(_Strict):
     error: str | None = None
 
 
+class RollbackResult(_Strict):
+    attempted: bool = False
+    success: bool = False
+    verified: bool | None = None
+    plan_hash: str | None = None
+    sections: list[SectionApplyResult] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    remaining_drift: list[str] = Field(default_factory=list)
+    saved: bool | None = None
+
+
+class ConfirmResult(_Strict):
+    deployment_id: str
+    host: str
+    confirmed: bool = True
+    saved: bool = False
+    reload_cancelled: bool = False
+    watcher_stopped: bool = False
+    confirmed_at: str | None = None
+    errors: list[str] = Field(default_factory=list)
+
+
+class DeploymentRecord(_Strict):
+    id: str
+    timestamp: str
+    host: str
+    environment: str | None = None
+    platform: str = "cisco_asa"
+    status: Literal[
+        "succeeded",
+        "pending_confirm",
+        "confirming",
+        "confirmed",
+        "reverting",
+        "reverted",
+        "rolled_back",
+        "failed",
+        "rollback_failed",
+    ] = "succeeded"
+    on_error: Literal["stop-and-rollback", "stop", "continue"] = "stop-and-rollback"
+    plan_hash: str | None = None
+    snapshot: str | None = None
+    touched_sections: list[str] = Field(default_factory=list)
+    delta_summary: PlanSummary = Field(default_factory=PlanSummary)
+    commands_sent: list[str] = Field(default_factory=list)
+    pre_state: dict[str, Any] = Field(default_factory=dict)
+    post_desired: dict[str, Any] = Field(default_factory=dict)
+    transactional_commit: dict[str, Any] = Field(default_factory=dict)
+    confirm_timeout_s: int | None = None
+    confirm_deadline: str | None = None
+    confirmed_at: str | None = None
+    rolled_back_at: str | None = None
+    reload_fallback_armed: bool = False
+    watcher_pid: int | None = None
+    rollback: RollbackResult | None = None
+    errors: list[str] = Field(default_factory=list)
+
+
 class ApplyResult(_Strict):
     host: str
     success: bool = True
     dry_run: bool = False
     plan_hash: str | None = None
+    deployment_id: str | None = None
+    on_error: Literal["stop-and-rollback", "stop", "continue"] = "stop-and-rollback"
     snapshot: str | None = None
     sections: list[SectionApplyResult] = Field(default_factory=list)
+    connectivity_ok: bool | None = None
+    transactional_commit_used: list[str] = Field(default_factory=list)
     verified: bool | None = None
     saved: bool | None = None
+    rollback: RollbackResult | None = None
+    confirm_pending: bool = False
+    confirm_deadline: str | None = None
+    reload_fallback_armed: bool = False
     errors: list[str] = Field(default_factory=list)
     restore_hint: str | None = None
     meta: dict[str, Any] = Field(default_factory=dict)

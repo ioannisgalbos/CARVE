@@ -2,6 +2,15 @@
 
 All notable changes to CARVE are documented in this file.
 
+
+## [Unreleased]
+
+- **Atomic-style safe deployments & automatic rollback:**
+  - Default `on_error: stop-and-rollback` policy captures pre-deploy section state before apply and reverts automatically via CARVE's own diff engine (never `copy ... running-config`), followed by post-rollback verification and a post-deploy fresh-SSH connectivity check. Also supports `on_error: stop` and `on_error: continue`.
+  - **Commit-confirmed timer** (`carve apply --confirm-timeout 10m`, `carve confirm`) defers `write memory` and spawns a detached watcher process (`start_new_session=True`) that survives terminal loss and auto-reverts on expiry; optional opt-in `--reload-fallback` arms on-device `reload in` for management lockout recovery.
+  - **ASA transactional commit** (`asp rule-engine transactional-commit access-group|nat`) via `deployment.transactional_commit` / `--transactional-commit` in `off`, `deploy` (temporary, restored in `finally`), or `persistent` mode.
+  - **Local deployment history & manual rollback:** `.carve/deployments/`, `carve history`, `carve rollback <id>` (plan-first with `--yes` confirmation), `carve deploy` alias, and MCP tools `carve_deployments`, `carve_confirm`, `carve_rollback`.
+
 ## [1.0.0] - 2026-12-22
 
 ### Cisco ASA Logging Coverage

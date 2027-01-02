@@ -1217,7 +1217,7 @@ def test_create_mcp_server_registers_7_or_12_tools(
     monkeypatch.setitem(sys.modules, "mcp.server.fastmcp", mcp_fastmcp)
 
     srv_default = create_mcp_server(config_dir=tmp_path)
-    assert len(srv_default.tools) == 7
+    assert len(srv_default.tools) == 10
 
     cfg = GitOpsConfig(
         repo_dir=tmp_path,
@@ -1230,7 +1230,7 @@ def test_create_mcp_server_registers_7_or_12_tools(
         git_provider=FakeGitHostProvider(),
         deploy_trigger=FakeDeployTrigger(),
     )
-    assert len(srv_gitops.tools) == 12
+    assert len(srv_gitops.tools) == 15
     assert {
         "carve_propose_change",
         "carve_open_pr",

@@ -193,7 +193,7 @@ def _split_metadata(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
         if isinstance(block, Mapping):
             meta = deep_merge(meta, dict(block))
     settings: dict[str, Any] = {}
-    for sk in ("management_interface", "confirm_removals"):
+    for sk in ("management_interface", "confirm_removals", "deployment"):
         if sk in doc:
             settings[sk] = doc.pop(sk)
     return meta, doc, settings
